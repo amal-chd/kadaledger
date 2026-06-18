@@ -127,7 +127,7 @@ export default function CustomerDetailsPage() {
             const headers = [['Date', 'Description', 'Type', 'Amount']];
             const data = allTransactions.map((tx: any) => [
                 new Date(tx.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-                tx.description || (tx.type === 'PAYMENT' ? 'Payment Received' : 'Credit Given'),
+                tx.description || ((tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'Payment Received' : 'Credit Given'),
                 tx.type,
                 `₹${tx.amount.toLocaleString()}`
             ]);
@@ -254,18 +254,18 @@ export default function CustomerDetailsPage() {
                         customer.transactions.map((tx: any) => (
                             <div key={tx.id} className="p-6 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
                                 <div className="flex items-center gap-4">
-                                    <div className={`w-12 h-12 rounded-full flex items-center justify-center ${tx.type === 'PAYMENT' ? 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400'}`}>
-                                        {tx.type === 'PAYMENT' ? <Plus size={20} /> : <Minus size={20} />}
+                                    <div className={`w-12 h-12 rounded-full flex items-center justify-center ${(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400'}`}>
+                                        {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? <Plus size={20} /> : <Minus size={20} />}
                                     </div>
                                     <div>
-                                        <p className="font-bold text-slate-900 dark:text-white">{tx.description || (tx.type === 'PAYMENT' ? 'Payment Received' : 'Credit Given')}</p>
+                                        <p className="font-bold text-slate-900 dark:text-white">{tx.description || ((tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'Payment Received' : 'Credit Given')}</p>
                                         <p className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                             <Calendar size={12} /> {new Date(tx.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                         </p>
                                     </div>
                                 </div>
-                                <span className={`text-lg font-bold ${tx.type === 'PAYMENT' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
-                                    {tx.type === 'PAYMENT' ? '+' : '-'}₹{tx.amount.toLocaleString()}
+                                <span className={`text-lg font-bold ${(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                                    {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? '+' : '-'}₹{tx.amount.toLocaleString()}
                                 </span>
                             </div>
                         ))

@@ -32,7 +32,7 @@ export default function AddCustomerModal({ isOpen, onClose, onSuccess, customer 
         try {
             const token = localStorage.getItem('token');
             const url = customer ? `/api/customers/${customer.id}` : '/api/customers';
-            const method = customer ? 'PUT' : 'POST';
+            const method = customer ? 'PATCH' : 'POST';
 
             const res = await fetch(url, {
                 method,
@@ -90,14 +90,13 @@ export default function AddCustomerModal({ isOpen, onClose, onSuccess, customer 
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Phone Number</label>
+                        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Phone Number (Optional)</label>
                         <div className="relative">
                             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
                                 <Phone size={18} />
                             </span>
                             <input
                                 type="tel"
-                                required
                                 value={phone}
                                 onChange={(e) => setPhone(e.target.value)}
                                 placeholder="Enter phone number"

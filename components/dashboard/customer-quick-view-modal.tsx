@@ -224,18 +224,18 @@ export default function CustomerQuickViewModal() {
                                     {(customer.transactions?.slice(0, 5) || []).map((tx: any) => (
                                         <div key={tx.id} className="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-white/5 transition-colors group">
                                             <div className="flex items-center gap-3">
-                                                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${tx.type === 'PAYMENT' ? 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400'}`}>
-                                                    {tx.type === 'PAYMENT' ? <Plus size={16} /> : <Minus size={16} />}
+                                                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400'}`}>
+                                                    {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? <Plus size={16} /> : <Minus size={16} />}
                                                 </div>
                                                 <div>
-                                                    <p className="font-medium text-slate-900 dark:text-white text-sm">{tx.description || (tx.type === 'PAYMENT' ? 'Payment Received' : 'Credit Given')}</p>
+                                                    <p className="font-medium text-slate-900 dark:text-white text-sm">{tx.description || ((tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'Payment Received' : 'Credit Given')}</p>
                                                     <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                                         <Calendar size={10} /> {new Date(tx.date).toLocaleDateString()}
                                                     </p>
                                                 </div>
                                             </div>
-                                            <span className={`font-bold ${tx.type === 'PAYMENT' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
-                                                {tx.type === 'PAYMENT' ? '+' : '-'}₹{tx.amount.toLocaleString()}
+                                            <span className={`font-bold ${(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                                                {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? '+' : '-'}₹{tx.amount.toLocaleString()}
                                             </span>
                                         </div>
                                     ))}
