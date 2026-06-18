@@ -1,9 +1,9 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Menu, X } from 'lucide-react';
+import { Menu, X, Home, BarChart3, Users, CreditCard, FileText, Settings } from 'lucide-react';
 
 import GlobalSearch from '@/components/dashboard/global-search';
 import { CustomerViewProvider } from '@/contexts/customer-view-context';
@@ -19,6 +19,7 @@ export default function DashboardLayout({
     children: React.ReactNode;
 }) {
     const router = useRouter();
+    const pathname = usePathname();
     const [checking, setChecking] = useState(true);
     const [profile, setProfile] = useState<any>(null);
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -105,22 +106,32 @@ export default function DashboardLayout({
 
                         <nav className="p-4 space-y-2">
                             {[
-                                { href: '/dashboard', icon: '🏠', label: 'Overview' },
-                                { href: '/dashboard/analytics', icon: '📊', label: 'Analytics' },
-                                { href: '/dashboard/customers', icon: '👥', label: 'Customers' },
-                                { href: '/dashboard/transactions', icon: '💳', label: 'Transactions' },
-                                { href: '/dashboard/reports', icon: '📄', label: 'Reports' },
-                                { href: '/dashboard/settings', icon: '⚙️', label: 'Settings' },
-                            ].map((item) => (
-                                <Link
-                                    key={item.href}
-                                    href={item.href}
-                                    className="flex items-center gap-3 px-4 py-3.5 text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-white/5 hover:text-blue-600 dark:hover:text-white rounded-xl transition-all duration-200 font-medium group"
-                                >
-                                    <span className="group-hover:scale-110 transition-transform">{item.icon}</span>
-                                    {item.label}
-                                </Link>
-                            ))}
+                                { href: '/dashboard', icon: <Home size={20} />, label: 'Overview' },
+                                { href: '/dashboard/analytics', icon: <BarChart3 size={20} />, label: 'Analytics' },
+                                { href: '/dashboard/customers', icon: <Users size={20} />, label: 'Customers' },
+                                { href: '/dashboard/transactions', icon: <CreditCard size={20} />, label: 'Transactions' },
+                                { href: '/dashboard/reports', icon: <FileText size={20} />, label: 'Reports' },
+                                { href: '/dashboard/settings', icon: <Settings size={20} />, label: 'Settings' },
+                            ].map((item) => {
+                                const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
+                                return (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        onClick={() => setIsMobileSidebarOpen(false)}
+                                        className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all duration-200 font-medium group cursor-pointer ${
+                                            isActive 
+                                                ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20' 
+                                                : 'text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-white/5 hover:text-blue-600 dark:hover:text-white'
+                                        }`}
+                                    >
+                                        <span className={`transition-transform duration-200 ${isActive ? 'scale-110' : 'group-hover:scale-110'}`}>
+                                            {item.icon}
+                                        </span>
+                                        {item.label}
+                                    </Link>
+                                );
+                            })}
                         </nav>
 
                         <div className="absolute bottom-8 left-0 w-full px-4">
@@ -151,7 +162,9 @@ export default function DashboardLayout({
                                     <GlobalSearch />
                                 </div>
 
-                                <div className="w-10 md:hidden"></div>
+                                <div className="hidden md:block w-10">
+                                    <ModeToggle />
+                                </div>
                             </header>
 
                             {children}

@@ -13,6 +13,15 @@ const nextConfig: NextConfig = {
   },
   // Skip static optimization for API routes
   skipTrailingSlashRedirect: true,
+  async redirects() {
+    return [
+      {
+        source: '/admin',
+        destination: '/adminpanel',
+        permanent: false,
+      },
+    ];
+  },
   // async rewrites() {
   //   return [
   //     {

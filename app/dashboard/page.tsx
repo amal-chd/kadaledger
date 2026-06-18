@@ -156,7 +156,7 @@ export default function Dashboard() {
                 <div className="flex items-center gap-3">
                     <button
                         onClick={() => setIsAddCustomerOpen(true)}
-                        className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-medium transition-colors shadow-lg shadow-blue-600/20"
+                        className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-medium transition-all duration-200 shadow-lg shadow-blue-600/20 active:scale-95 cursor-pointer"
                     >
                         <Plus size={20} />
                         Add Customer
@@ -178,7 +178,7 @@ export default function Dashboard() {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: index * 0.1 }}
                         key={index}
-                        className="p-6 bg-white dark:bg-white/5 border border-slate-100 dark:border-white/10 rounded-2xl shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group"
+                        className="p-6 bg-white dark:bg-[#0f172a]/80 backdrop-blur-md border border-slate-100 dark:border-white/5 rounded-2xl shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 relative overflow-hidden group cursor-pointer"
                     >
                         <div className="flex justify-between items-start mb-4">
                             <div className={`p-3 rounded-xl ${stat.bg} ${stat.color} group-hover:scale-110 transition-transform duration-300`}>
@@ -205,7 +205,7 @@ export default function Dashboard() {
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.4 }}
-                        className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-3xl p-8 text-white shadow-xl shadow-blue-600/20 relative overflow-hidden"
+                        className="bg-gradient-to-br from-blue-600 to-indigo-800 rounded-3xl p-8 text-white shadow-xl shadow-blue-600/20 relative overflow-hidden border border-blue-500/20"
                     >
                         <div className="absolute top-0 right-0 p-8 opacity-10">
                             <Wallet size={120} />
@@ -217,14 +217,14 @@ export default function Dashboard() {
                             <div className="flex flex-wrap gap-4">
                                 <button
                                     onClick={() => router.push('/dashboard/customers')}
-                                    className="flex items-center gap-2 bg-white/20 hover:bg-white/30 backdrop-blur-sm border border-white/20 px-6 py-3 rounded-xl font-medium transition-all"
+                                    className="flex items-center gap-2 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/10 px-6 py-3 rounded-xl font-medium transition-all duration-200 active:scale-95 cursor-pointer"
                                 >
                                     <Search size={18} />
                                     Search Customer
                                 </button>
                                 <button
                                     onClick={() => router.push('/dashboard/reports')}
-                                    className="flex items-center gap-2 bg-white/20 hover:bg-white/30 backdrop-blur-sm border border-white/20 px-6 py-3 rounded-xl font-medium transition-all"
+                                    className="flex items-center gap-2 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/10 px-6 py-3 rounded-xl font-medium transition-all duration-200 active:scale-95 cursor-pointer"
                                 >
                                     <TrendingUp size={18} />
                                     View Reports
@@ -245,7 +245,7 @@ export default function Dashboard() {
                     initial={{ opacity: 0, x: 20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: 0.5 }}
-                    className="bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-2xl p-6 h-fit"
+                    className="bg-white dark:bg-[#0f172a]/80 backdrop-blur-md border border-slate-200 dark:border-white/5 rounded-2xl p-6 h-fit shadow-sm"
                 >
                     <div className="flex items-center justify-between mb-6">
                         <h3 className="font-bold text-lg text-slate-900 dark:text-white flex items-center gap-2">

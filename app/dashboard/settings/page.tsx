@@ -2,7 +2,6 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { User, Store, Globe, Save, Settings as SettingsIcon, Shield, CreditCard, Sparkles, Check, Download } from 'lucide-react';
-import DriveBackup from '@/components/dashboard/drive-backup';
 
 export default function SettingsPage() {
     const [mounted, setMounted] = useState(false);
@@ -284,15 +283,6 @@ export default function SettingsPage() {
                             </table>
                         </div>
                     </div>
-                </section>
-
-                {/* Data & Backup Section */}
-                <section className="space-y-4">
-                    <div className="flex items-center gap-2 mb-2">
-                        <Shield size={20} className="text-green-500" />
-                        <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200">Data & Security</h2>
-                    </div>
-                    <DriveBackup />
                 </section>
 
                 {/* Fixed Save Button */}
