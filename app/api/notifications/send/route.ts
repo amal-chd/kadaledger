@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
+import { getJwtSecret } from '@/lib/jwt-secret';
 import jwt from 'jsonwebtoken';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { normalizePlanType } from '@/lib/admin-plans';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
 
 type CampaignTarget = 'ALL' | 'PAID' | 'FREE';
 
@@ -31,7 +31,7 @@ async function verifyAdmin(req: Request) {
 
     const token = authHeader.split(' ')[1];
     try {
-        const payload: any = jwt.verify(token, JWT_SECRET);
+        const payload: any = jwt.verify(token, getJwtSecret());
         if (payload.role !== 'ADMIN') {
             return { ok: false, status: 403 as const, error: 'Forbidden' };
         }

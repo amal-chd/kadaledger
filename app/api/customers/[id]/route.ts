@@ -1,5 +1,8 @@
+import { GstInputError, parseTaxIdentity } from '@/lib/gst/gst';
 import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
+import { vendorLedgerLocked } from '@/lib/ledger/outbox';
+import { parseCreditLimit, parseDueDate, TransactionInputError } from '@/lib/ledger/party-entries';
 import { getJwtPayload } from '@/lib/auth';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 
@@ -38,7 +41,7 @@ export async function GET(
             .doc(id)
             .collection('transactions')
             .orderBy('date', 'desc')
-            .limit(20)
+            .limit(Math.min(Math.max(Number(new URL(req.url).searchParams.get('limit')) || 20, 1), 2000))
             .get();
 
         const transactions = transactionsSnapshot.docs.map(doc => doc.data());
@@ -101,7 +104,18 @@ export async function PATCH(
             updateData.phoneNumber = phoneNumber || null;
             updateData.phoneSearchKey = phoneNumber || null;
         }
-        if (creditLimit !== undefined) updateData.creditLimit = creditLimit;
+        try {
+            if (creditLimit !== undefined) {
+                const vendorDoc = await db.collection('vendors').doc(user.sub).get();
+                updateData.creditLimit = parseCreditLimit(creditLimit, String(vendorDoc.get('currency') || 'INR'));
+            }
+            if (body?.dueDate !== undefined) updateData.dueDate = parseDueDate(body.dueDate);
+            Object.assign(updateData, parseTaxIdentity(body ?? {}));
+        } catch (e) {
+            if (e instanceof TransactionInputError) return NextResponse.json({ error: e.message }, { status: 400 });
+            if (e instanceof GstInputError) return NextResponse.json({ error: e.message, field: e.field }, { status: 400 });
+            throw e;
+        }
 
         await customerRef.update(updateData);
 
@@ -125,6 +139,40 @@ export async function DELETE(
         }
 
         const db = firebaseAdmin.firestore();
+        const vendorRef = db.collection('vendors').doc(user.sub);
+        const customerRef = vendorRef.collection('customers').doc(id);
+
+        // Ledger vendors: the ledger keeps the customer's history forever, so a
+        // customer may only be removed once they owe nothing. Check and delete
+        // the customer doc in one transaction so a credit can't land in between.
+        const vendorSnap = await vendorRef.get();
+        if (vendorLedgerLocked(vendorSnap.data())) {
+            const outcome = await db.runTransaction(async (t) => {
+                const [v, c] = await Promise.all([t.get(vendorRef), t.get(customerRef)]);
+                if (!c.exists) return 'NOT_FOUND' as const;
+                if (vendorLedgerLocked(v.data()) && Number(c.get('balance') || 0) !== 0) return 'HAS_BALANCE' as const;
+                t.delete(customerRef);
+                t.update(vendorRef, { totalCustomers: firebaseAdmin.firestore.FieldValue.increment(-1) });
+                return 'DELETED' as const;
+            });
+            if (outcome === 'NOT_FOUND') {
+                return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
+            }
+            if (outcome === 'HAS_BALANCE') {
+                return NextResponse.json(
+                    { error: 'This customer still has a balance. Record a payment or settle it before deleting.' },
+                    { status: 409 }
+                );
+            }
+            // Transaction docs are display copies; the ledger holds the record.
+            const txs = await customerRef.collection('transactions').listDocuments();
+            for (let i = 0; i < txs.length; i += 400) {
+                const b = db.batch();
+                txs.slice(i, i + 400).forEach(r => b.delete(r));
+                await b.commit();
+            }
+            return new NextResponse(null, { status: 204 });
+        }
 
         // Delete all transactions for this customer
         const transactionsSnapshot = await db

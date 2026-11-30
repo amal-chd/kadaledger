@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { X, Phone, Plus, Minus, Calendar, ExternalLink, Loader2 } from 'lucide-react';
 import { useCustomerView } from '@/contexts/customer-view-context';
 import { useDataRefresh } from '@/contexts/data-refresh-context';
 import toast from 'react-hot-toast';
+import { postKhataEntry, newIdempotencyKey } from '@/lib/client/khata-entry';
 import Link from 'next/link';
 
 export default function CustomerQuickViewModal() {
@@ -19,6 +20,9 @@ export default function CustomerQuickViewModal() {
     const [amount, setAmount] = useState('');
     const [description, setDescription] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    // One key per entry attempt: reused on retry, reset when the entry changes or succeeds.
+    const entryKey = useRef<string | null>(null);
+    useEffect(() => { entryKey.current = null; }, [amount, actionType, customer?.id]);
 
     useEffect(() => {
         if (selectedCustomerId) {
@@ -57,26 +61,23 @@ export default function CustomerQuickViewModal() {
 
     const handleTransaction = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!actionType || !customer) return;
+        if (!actionType || !customer || submitting) return;
 
         setSubmitting(true);
+        entryKey.current ??= newIdempotencyKey();
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch('/api/transactions', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
+            const result = await postKhataEntry(
+                {
                     customerId: customer.id,
-                    amount: parseFloat(amount),
+                    amount,
                     type: actionType,
-                    description: description || (actionType === 'CREDIT' ? 'Credit Added' : 'Payment Received')
-                })
-            });
+                    description: description || (actionType === 'CREDIT' ? 'Credit Added' : 'Payment Received'),
+                },
+                { token: localStorage.getItem('token'), idempotencyKey: entryKey.current }
+            );
 
-            if (res.ok) {
+            if (result.ok) {
+                entryKey.current = null;
                 toast.success(`${actionType === 'CREDIT' ? 'Credit' : 'Payment'} added successfully!`);
                 setAmount('');
                 setDescription('');
@@ -88,10 +89,10 @@ export default function CustomerQuickViewModal() {
                 triggerRefresh('customer');
                 triggerRefresh('dashboard');
             } else {
-                toast.error('Failed to add transaction');
+                // Keep the key on retryable errors so a retry cannot double-post.
+                if (!result.retryable) entryKey.current = null;
+                toast.error(result.error);
             }
-        } catch (error) {
-            toast.error('Something went wrong');
         } finally {
             setSubmitting(false);
         }

@@ -1,94 +1,99 @@
 import { NextResponse } from 'next/server';
-import { firebaseAdmin } from '@/lib/firebase-admin';
+import { enforceRateLimits, clientIp, RATE_RULES } from '@/lib/rate-limit';
+import { getJwtSecret } from '@/lib/jwt-secret';
+import { firebaseAdmin, isDatabaseConfigured, databaseUnavailableBody } from '@/lib/firebase-admin';
+import { AuthInputError, validateBusinessName, validatePassword, validatePhone } from '@/lib/auth-validation';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 
 export const dynamic = 'force-dynamic';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
 
+/**
+ * Create a merchant account.
+ * Phone uniqueness is enforced atomically by `phone_index/{searchKey}`
+ * (created in the same transaction as the account), plus a lookup for
+ * accounts that predate the index.
+ */
 export async function POST(req: Request) {
     try {
-        const { businessName, phoneNumber, password } = await req.json();
-        const phoneSearchKey = normalizePhone(phoneNumber);
-
-        if (!phoneNumber || !password || !businessName) {
-            return NextResponse.json({ error: 'All fields are required' }, { status: 400 });
+        if (!isDatabaseConfigured()) {
+            return corsResponse(NextResponse.json(databaseUnavailableBody(), { status: 503 }));
         }
-
-        // Check if user exists in Firestore
         const db = firebaseAdmin.firestore();
-        const existingByRawPhone = await db
-            .collection('vendors')
-            .where('phoneNumber', '==', phoneNumber)
-            .limit(1)
-            .get();
-        const existingBySearchKey = phoneSearchKey
-            ? await db
-                  .collection('vendors')
-                  .where('phoneSearchKey', '==', phoneSearchKey)
-                  .limit(1)
-                  .get()
-            : null;
+        const limited = await enforceRateLimits(db, [
+            { rule: RATE_RULES.registerPerIp, identity: clientIp(req) },
+        ]);
+        if (limited) return corsResponse(limited as NextResponse);
 
-        if (
-            !existingByRawPhone.empty ||
-            (existingBySearchKey && !existingBySearchKey.empty)
-        ) {
-            return NextResponse.json({ error: 'Phone number already registered' }, { status: 400 });
+        let body: any;
+        try {
+            body = await req.json();
+        } catch {
+            return corsResponse(NextResponse.json({ error: 'Invalid request' }, { status: 400 }));
         }
 
-        // Hash password
-        const hashedPassword = await bcrypt.hash(password, 10);
+        let businessName: string, phoneNumber: string, searchKey: string, password: string;
+        try {
+            businessName = validateBusinessName(body?.businessName);
+            ({ phoneNumber, searchKey } = validatePhone(body?.phoneNumber));
+            password = validatePassword(body?.password, { phone: phoneNumber });
+        } catch (e) {
+            if (e instanceof AuthInputError) {
+                return corsResponse(NextResponse.json({ error: e.message, field: e.field }, { status: 400 }));
+            }
+            throw e;
+        }
 
-        // Create Vendor in Firestore
-        const vendorRef = db.collection('vendors').doc(); // Auto-generate ID
-        const vendorId = vendorRef.id;
+        // Accounts created before the phone index existed.
+        const [byRaw, byKey] = await Promise.all([
+            db.collection('vendors').where('phoneNumber', '==', phoneNumber).limit(1).get(),
+            db.collection('vendors').where('phoneSearchKey', '==', searchKey).limit(1).get(),
+        ]);
+        if (!byRaw.empty || !byKey.empty) {
+            return corsResponse(NextResponse.json({ error: 'This phone number is already registered. Sign in instead.', field: 'phoneNumber' }, { status: 409 }));
+        }
+
+        const hashedPassword = await bcrypt.hash(password, 12);
+        const vendorRef = db.collection('vendors').doc();
+        const indexRef = db.collection('phone_index').doc(searchKey);
         const now = new Date();
-        const lifetimeEnd = new Date('2100-01-01');
 
-        await vendorRef.set({
-            id: vendorId,
-            businessName,
-            phoneNumber,
-            phoneSearchKey,
-            password: hashedPassword,
-            language: 'English',
-            createdAt: now,
-            updatedAt: now,
-            plan: 'LIFETIME',
-            planStatus: 'ACTIVE',
-            trialStartDate: now,
-            subscriptionEndDate: lifetimeEnd,
-            preferences: {
-                quietMode: false,
-                quietStart: null,
-                quietEnd: null,
-                enabledCategories: []
-            },
-            totalCustomers: 0,
-            totalPending: 0
+        const created = await db.runTransaction(async (t) => {
+            if ((await t.get(indexRef)).exists) return false;
+            t.create(indexRef, { vendorId: vendorRef.id, createdAt: now });
+            t.create(vendorRef, {
+                id: vendorRef.id,
+                businessName,
+                phoneNumber,
+                phoneSearchKey: searchKey,
+                password: hashedPassword,
+                language: 'English',
+                createdAt: now,
+                updatedAt: now,
+                plan: 'LIFETIME',
+                planStatus: 'ACTIVE',
+                trialStartDate: now,
+                subscriptionEndDate: new Date('2100-01-01'),
+                preferences: { quietMode: false, quietStart: null, quietEnd: null, enabledCategories: [] },
+                totalCustomers: 0,
+                totalPending: 0,
+            });
+            return true;
         });
+        if (!created) {
+            return corsResponse(NextResponse.json({ error: 'This phone number is already registered. Sign in instead.', field: 'phoneNumber' }, { status: 409 }));
+        }
 
-        // Generate JWT
-        const token = jwt.sign(
-            { sub: vendorId, phone: phoneNumber },
-            JWT_SECRET,
-            { expiresIn: '7d' }
-        );
-
+        const token = jwt.sign({ sub: vendorRef.id, phone: phoneNumber, role: 'VENDOR' }, getJwtSecret(), { expiresIn: '7d' });
         return corsResponse(NextResponse.json({
             access_token: token,
-            vendor: {
-                id: vendorId,
-                phone: phoneNumber,
-                businessName: businessName,
-            }
-        }));
-
+            role: 'VENDOR',
+            vendor: { id: vendorRef.id, phone: phoneNumber, businessName },
+        }, { status: 201 }));
     } catch (error) {
-        console.error('Register error:', error);
-        return corsResponse(NextResponse.json({ error: 'Internal server error' }, { status: 500 }));
+        console.error('Register error:', (error as Error)?.message);
+        return corsResponse(NextResponse.json({ error: 'Could not create your account. Please try again.' }, { status: 500 }));
     }
 }
 

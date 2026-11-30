@@ -100,9 +100,9 @@ export default function ReportsPage() {
             // Add summary
             doc.setFontSize(12);
             doc.text(`Total Transactions: ${summary.count}`, 14, 44);
-            doc.text(`Total Credit: ₹${summary.totalCredit.toLocaleString()}`, 14, 50);
-            doc.text(`Total Payment: ₹${summary.totalPayment.toLocaleString()}`, 14, 56);
-            doc.text(`Net Balance: ₹${summary.netBalance.toLocaleString()}`, 14, 62);
+            doc.text(`Total Credit: Rs. ${summary.totalCredit.toLocaleString('en-IN')}`, 14, 50);
+            doc.text(`Total Payment: Rs. ${summary.totalPayment.toLocaleString('en-IN')}`, 14, 56);
+            doc.text(`Net Balance: Rs. ${summary.netBalance.toLocaleString('en-IN')}`, 14, 62);
 
             // Prepare table data
             const headers = [['Date', 'Customer', 'Type', 'Description', 'Amount']];
@@ -110,8 +110,8 @@ export default function ReportsPage() {
                 new Date(tx.date).toLocaleDateString('en-IN'),
                 tx.customer?.name || 'N/A',
                 tx.type,
-                tx.description || '-',
-                `₹${tx.amount.toLocaleString()}`
+                (tx.description || '-') + (tx.reversedBy ? ' (reversed)' : ''),
+                `Rs. ${tx.amount.toLocaleString('en-IN')}`
             ]);
 
             const tableOptions = {

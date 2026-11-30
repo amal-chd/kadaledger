@@ -65,7 +65,7 @@ const Navbar = () => {
             <Link href="/login" className="text-[13px] font-bold text-slate-200/80 hover:text-white transition-colors">
               Login
             </Link>
-            <Link href="/register?plan=trial" className="relative group overflow-hidden bg-blue-600 px-6 py-2.5 rounded-full font-bold text-[13px] text-white hover:bg-blue-700 transition-all shadow-[0_10px_20px_rgba(37,99,235,0.3)] active:scale-95">
+            <Link href="/register?plan=trial" className="relative group overflow-hidden bg-[#C4532B] px-6 py-2.5 rounded-full font-bold text-[13px] text-white hover:bg-[#B4471F] transition-all shadow-[0_10px_20px_rgba(196,83,43,0.3)] active:scale-95">
               <div className="flex items-center gap-2 relative z-10">
                 Get Started <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
               </div>

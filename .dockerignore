@@ -1,0 +1,11 @@
+# Never bake secrets or local artefacts into images
+.env
+.env.*
+!.env.example
+node_modules
+.next
+mobile
+AppMockUp Screenshots
+*.png.tmp
+tsconfig.tsbuildinfo
+.next-local

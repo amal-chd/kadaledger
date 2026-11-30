@@ -1,139 +1,140 @@
-import { TrendingUp, Users, Bell, Store, Cloud, Zap, ArrowRight, Star } from 'lucide-react';
-import Link from 'next/link';
-import Aurora from '@/components/marketing/Aurora';
+import {
+    BarChart3, BookOpenCheck, Boxes, CalendarClock, Camera, Globe2, KeyRound, Lock, QrCode, Receipt,
+    ReceiptText, Smartphone, Truck, Undo2, Users,
+} from 'lucide-react';
+import {
+    ClosingCta, CtaPair, Eyebrow, FeatureCard, JsonLd, MediaPanel, PageHero, Screenshot, Section, SectionHeader, ShowcaseRow,
+} from '@/components/marketing/ui';
 
 export const metadata = {
-    title: "Powerful Features - India's Most Advanced Digital Khata & Ledger",
-    description: "Discover the advanced features of Kada Ledger: AI-driven analytics, automated WhatsApp payment reminders, multi-store management, and biometric security.",
-    keywords: ["khata app features", "digital ledger analytics", "automated payment reminders", "whatsapp khata book", "business management tools india"],
-    openGraph: {
-        title: "Kada Ledger Features - Built for Modern Commerce",
-        description: "Scale your business with the most powerful digital khata tools.",
-        images: ['/brand-logo-final.png'],
-    }
+    title: 'Features — khata, GST invoices, inventory',
+    description:
+        'Customer and supplier khata, due dates, WhatsApp reminders with a UPI pay link, PDF statements, GST tax invoices with CGST/SGST/IGST, GSTR-1 summary, inventory, bill photos and undo with an audit trail.',
+    openGraph: { title: 'Kada Ledger features', description: 'Give credit, collect faster, bill with GST and track stock — with records you can trust.', images: ['/brand-logo-final.png'] },
 };
 
-const featuresJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "name": "Kada Ledger",
-    "applicationCategory": "BusinessApplication",
-    "featureList": [
-        "Real-Time Analytics",
-        "Automated WhatsApp Reminders",
-        "Multi-Store Management",
-        "Secure Cloud Backup",
-        "Offline Capabilities"
+// Structured data lists only what is available today.
+const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'Kada Ledger',
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'iOS, Android, Web',
+    featureList: [
+        'Customer credit ledger', 'Supplier ledger', 'Due dates and overdue tracking', 'WhatsApp reminders with UPI payment link',
+        'PDF account statements', 'GST tax invoices (CGST, SGST, IGST)', 'GSTR-1 working summary', 'Inventory and stock movements',
+        'Bill and receipt attachments', 'Undo entries with audit trail', 'Date-range reports',
     ],
-    "screenshot": "https://thekada.in/brand-logo-final.png"
 };
+
+const more = [
+    { icon: BarChart3, title: 'Reports', body: 'Credit given, collected and net change for today, 7 days, this month, last month or a custom range.' },
+    { icon: Camera, title: 'Bill photos', body: 'Attach a photo or PDF of the bill to any entry (web today). Files are private to your account.' },
+    { icon: KeyRound, title: 'Account security', body: 'Hashed passwords, protection against password guessing, secure session storage on your phone, change password any time.' },
+    { icon: BookOpenCheck, title: 'Settle before delete', body: 'Customers and suppliers with a balance can’t be deleted by accident.' },
+    { icon: Receipt, title: 'Credit limits', body: 'Set a limit per customer and see a warning when a balance goes over it.' },
+    { icon: Globe2, title: 'International-ready money', body: 'Amounts are kept in exact minor units with each currency’s decimal rules (INR, AED, KWD…).' },
+];
+
+const comingNext = ['Works offline', 'Hindi, Malayalam, Tamil and Arabic', 'Automatic reminders on the due date', 'GST invoices and stock in the phone app', 'Credit notes and e-invoicing (IRN)', 'Staff accounts with permissions'];
 
 export default function FeaturesPage() {
     return (
-        <main className="min-h-screen bg-[#050810] selection:bg-blue-500/30 overflow-hidden">
-            <script
-                type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(featuresJsonLd) }}
+        <>
+            <JsonLd data={jsonLd} />
+            <PageHero
+                crumbs={[{ name: 'Home', href: '/' }, { name: 'Features' }]}
+                eyebrow="Features"
+                title={<>Built for how shops<br className="hidden sm:block" /> <span className="text-brand">really work</span></>}
+                lead="Everything on this page is available today in the Kada Ledger app and web dashboard — where something is web-only, it says so."
+                actions={<CtaPair primaryLabel="Start free" secondaryLabel="See pricing" secondaryHref="/pricing" />}
+                media={<MediaPanel><Screenshot src="/screens/app-home.webp" alt="Kada Ledger home screen with balances and overdue customers" width={660} height={1434} chrome="phone" priority /></MediaPanel>}
             />
 
-            {/* Hero Section */}
-            <section className="relative pt-20 pb-16 md:pt-48 md:pb-32">
-                <div className="absolute inset-0 z-0">
-                    <Aurora
-                        colorStops={["#2563EB", "#7cff67", "#4F46E5"]}
-                        blend={0.5}
-                        amplitude={1.2}
-                        speed={0.8}
-                    />
+            <Section>
+                <div className="space-y-24 sm:space-y-32">
+                    <ShowcaseRow id="customers" eyebrow="Customer khata" title="Give credit, keep track"
+                        bullets={['Balances sorted by who owes most; search by name or phone', '“Due in 2 days”, “Overdue 6 days” — and an Overdue list on Home', 'Credit limits with an over-limit warning']}
+                        media={<MediaPanel><Screenshot src="/screens/app-khata.webp" alt="Customer list with balances, due dates and over-limit labels" width={660} height={1434} chrome="phone" /></MediaPanel>}>
+                        Record credit given and payments received in seconds. Every entry shows the new balance before you save it.
+                    </ShowcaseRow>
+                    <ShowcaseRow id="suppliers" reverse eyebrow="Supplier khata" title="Pay suppliers on time"
+                        bullets={['Purchases on credit and payments made', 'Due dates per supplier', '“You owe suppliers” on your home screen']}
+                        media={<MediaPanel><Screenshot src="/screens/app-undo.webp" alt="Supplier history with a reversal entry" width={660} height={1434} chrome="phone" /></MediaPanel>}>
+                        The other side of the khata: what you owe wholesalers and vendors, with the same undo and history rules as customers.
+                    </ShowcaseRow>
+                    <ShowcaseRow id="reminders" eyebrow="Collect" title="Reminders with a UPI pay link"
+                        bullets={['WhatsApp or SMS with the balance and due date', 'UPI link for the exact amount (INR)', 'No app needed for your customers']}
+                        media={<MediaPanel><Screenshot src="/screens/app-entry.webp" alt="Recording a payment with a preview of the new balance" width={660} height={1434} chrome="phone" /></MediaPanel>}>
+                        A polite message your customer can act on in one tap, from the UPI app they already use.
+                    </ShowcaseRow>
+                    <ShowcaseRow id="statements" reverse eyebrow="Statements" title="PDF statements that add up"
+                        bullets={['Full history, this month or last month', 'Opening, running and closing balance', 'Share on WhatsApp or email']}
+                        media={<Screenshot src="/screens/statement.webp" alt="PDF account statement with running balance" width={900} height={1274} chrome="none" className="mx-auto max-w-md" />}>
+                        Calculated from your entries — including reversals — so the totals always match the khata.
+                    </ShowcaseRow>
+                    <ShowcaseRow id="invoices" eyebrow="GST invoicing · web" title="GST tax invoices and GSTR-1"
+                        bullets={[
+                            'HSN/SAC, CGST + SGST (same state) or IGST (other state)',
+                            'Buyer GSTIN validated with its check digit; place of supply',
+                            'Consecutive numbers per financial year, up to 16 characters',
+                            'Prices with or without GST; round-off to the rupee; amount in words',
+                            'Cancel with a reason — the number stays used, balance and stock are restored',
+                            'GSTR-1 working summary: B2B, B2C large/small, HSN and documents, with CSV',
+                        ]}
+                        media={<Screenshot src="/screens/web-invoice.webp" alt="A GST tax invoice with CGST and SGST split" width={2000} height={1250} url="thekada.in/dashboard/invoices" />}>
+                        Add your GSTIN in Settings and every invoice becomes a tax invoice. Issuing it also adds it to the customer’s khata and reduces stock, in one step. Businesses without a GSTIN get a plain invoice.
+                    </ShowcaseRow>
+                    <ShowcaseRow id="inventory" reverse eyebrow="Inventory · web" title="Stock that stays right"
+                        bullets={['Items with HSN, unit, GST rate, sale and purchase price', 'Opening stock, stock in, adjustments with a reason', 'Low-stock alerts and stock value at purchase price', 'Every change kept as a movement — stock can’t go negative']}
+                        media={<Screenshot src="/screens/web-inventory.webp" alt="Inventory list with stock value and low-stock items" width={2000} height={1250} url="thekada.in/dashboard/inventory" />}>
+                        Bill from your item list and stock updates itself. Services (like delivery) are billed without stock.
+                    </ShowcaseRow>
                 </div>
+            </Section>
 
-                <div className="container-width relative z-10 text-center">
-                    <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-bold uppercase tracking-widest mb-8">
-                        <Star size={14} className="fill-blue-400" /> Platform Features
-                    </div>
-                    <h1 className="text-5xl md:text-7xl font-bold text-white mb-8 leading-[1.1]">
-                        Tools Built to Grow Your<br />
-                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">Business Empire</span>
-                    </h1>
-                    <p className="text-blue-100/80 text-lg md:text-xl leading-relaxed max-w-2xl mx-auto font-light">
-                        Experience a suite of features designed to eliminate manual errors,
-                        speed up collections, and give you total control over your financials.
-                    </p>
+            <Section tone="muted" id="security">
+                <SectionHeader eyebrow="And more" title="The details that matter" />
+                <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <FeatureCard icon={Undo2} title="Undo with an audit trail">Fix a mistake with a correcting entry. The original stays visible and marked “Undone”.</FeatureCard>
+                    <FeatureCard icon={Lock} title="Records that don’t quietly change">Entries are append-only; invoices are cancelled, never deleted. Duplicate taps on a slow network never post twice.</FeatureCard>
+                    {more.map((m) => <FeatureCard key={m.title} icon={m.icon} title={m.title}>{m.body}</FeatureCard>)}
                 </div>
-            </section>
+            </Section>
 
-            {/* Feature Bento Grid */}
-            <section className="container-width relative z-10 pb-20 md:pb-32">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {[
-                        {
-                            title: "AI-Driven Analytics",
-                            icon: TrendingUp,
-                            color: "blue",
-                            desc: "Deep insights into your cash flow, seasonal trends, and customer payment behavior."
-                        },
-                        {
-                            title: "Smart Reminders",
-                            icon: Bell,
-                            color: "emerald",
-                            desc: "Automated WhatsApp & SMS reminders that help you collect payments 3x faster."
-                        },
-                        {
-                            title: "Multi-Store Sync",
-                            icon: Store,
-                            color: "purple",
-                            desc: "Centralized control for all your branches. Track sales and stock across every location."
-                        },
-                        {
-                            title: "Cloud-Native Security",
-                            icon: Cloud,
-                            color: "indigo",
-                            desc: "Military-grade encryption for all your data. Automatic backups mean you never lose a record."
-                        },
-                        {
-                            title: "Hyper-Fast Performance",
-                            icon: Zap,
-                            color: "amber",
-                            desc: "Lightning quick interface that works even on low-end devices and slow networks."
-                        },
-                        {
-                            title: "Merchant Community",
-                            icon: Users,
-                            color: "pink",
-                            desc: "Join a network of thousands of vendors and share insights to grow together."
-                        },
-                    ].map((feature, i) => (
-                        <div key={i} className="glass-card p-10 rounded-[2.5rem] border border-white/5 hover:bg-white/5 transition-all group">
-                            <div className={`w-14 h-14 rounded-2xl bg-${feature.color}-500/10 border border-${feature.color}-500/20 flex items-center justify-center text-${feature.color}-400 mb-8 group-hover:scale-110 transition-transform`}>
-                                <feature.icon size={28} />
+            <Section id="apps">
+                <div className="grid items-center gap-12 lg:grid-cols-2">
+                    <SectionHeader eyebrow="Phone and web" title="One account, the same numbers everywhere"
+                        lead="Use the app at the counter and the web dashboard at your desk. Balances, invoices and stock are the same on both." />
+                    <div className="grid grid-cols-3 gap-4">
+                        {[
+                            { icon: Smartphone, label: 'iPhone' }, { icon: Smartphone, label: 'Android' }, { icon: Globe2, label: 'Web' },
+                            { icon: Users, label: 'Customers' }, { icon: Truck, label: 'Suppliers' }, { icon: ReceiptText, label: 'Invoices' },
+                            { icon: Boxes, label: 'Stock' }, { icon: CalendarClock, label: 'Due dates' }, { icon: QrCode, label: 'UPI' },
+                        ].map(({ icon: Icon, label }) => (
+                            <div key={label} className="flex flex-col items-center gap-2 rounded-[24px] border border-slate-200 bg-white p-5 text-center">
+                                <Icon className="h-6 w-6 text-brand" aria-hidden="true" />
+                                <span className="text-sm font-medium text-ink">{label}</span>
                             </div>
-                            <h3 className="text-2xl font-bold text-white mb-4">{feature.title}</h3>
-                            <p className="text-blue-200/60 leading-relaxed mb-6">
-                                {feature.desc}
-                            </p>
-                            <div className="flex items-center gap-2 text-blue-400 text-sm font-bold opacity-0 group-hover:opacity-100 transition-opacity">
-                                Learn more <ArrowRight size={14} />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Call to Action */}
-                <div className="mt-32 glass-card p-12 md:p-20 rounded-[3.5rem] border border-blue-500/20 text-center relative overflow-hidden">
-                    <div className="absolute inset-0 bg-blue-600/5 z-0"></div>
-                    <div className="relative z-10">
-                        <h2 className="text-4xl md:text-5xl font-bold text-white mb-8">Ready to modernize your khata?</h2>
-                        <div className="flex flex-col md:flex-row gap-6 justify-center">
-                            <Link href="/register" className="bg-blue-600 text-white px-10 py-5 rounded-2xl font-bold text-xl hover:bg-blue-700 transition-all shadow-xl shadow-blue-600/30">
-                                Get Started Specifically
-                            </Link>
-                            <Link href="/contact" className="bg-white/5 border border-white/10 text-white px-10 py-5 rounded-2xl font-bold text-xl hover:bg-white/10 transition-all">
-                                Talk to an Expert
-                            </Link>
-                        </div>
+                        ))}
                     </div>
                 </div>
-            </section>
-        </main>
+            </Section>
+
+            <Section tone="brand" tight>
+                <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
+                    <div>
+                        <Eyebrow>Coming next</Eyebrow>
+                        <h2 className="mt-4 font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">In development — not available yet</h2>
+                    </div>
+                    <ul className="flex flex-wrap gap-2 lg:max-w-2xl lg:justify-end">
+                        {comingNext.map((c) => <li key={c} className="rounded-full bg-white px-4 py-2 text-sm font-medium text-ink ring-1 ring-inset ring-brand-wash">{c}</li>)}
+                    </ul>
+                </div>
+            </Section>
+
+            <ClosingCta />
+        </>
     );
 }
+

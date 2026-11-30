@@ -51,9 +51,36 @@ export default function TransactionsPage() {
         return matchesSearch && matchesFilter;
     });
 
-    const exportData = () => {
-        toast.success('Exporting data...');
-        // Placeholder implementation
+    const [exporting, setExporting] = useState(false);
+    // Exports EVERY entry (not just the 100 shown here) from the server.
+    const exportData = async () => {
+        if (exporting) return;
+        setExporting(true);
+        const toastId = toast.loading('Exporting all entries...');
+        try {
+            const token = localStorage.getItem('token');
+            const res = await fetch('/api/vendor/export-data?format=transactions-csv', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || 'Export failed');
+            }
+            const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || 'KadaLedger_Transactions.csv';
+            const url = URL.createObjectURL(await res.blob());
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = name;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            toast.success('CSV downloaded', { id: toastId });
+        } catch (error: any) {
+            toast.error(error.message || 'Export failed', { id: toastId });
+        } finally {
+            setExporting(false);
+        }
     };
 
     return (
@@ -71,7 +98,8 @@ export default function TransactionsPage() {
                 </div>
                 <button
                     onClick={exportData}
-                    className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 rounded-xl hover:bg-slate-50 dark:hover:bg-white/10 transition-colors shadow-sm font-medium text-sm"
+                    disabled={exporting}
+                    className="disabled:opacity-50 flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 rounded-xl hover:bg-slate-50 dark:hover:bg-white/10 transition-colors shadow-sm font-medium text-sm"
                 >
                     <Download size={18} />
                     Export CSV

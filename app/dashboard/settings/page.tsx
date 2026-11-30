@@ -1,6 +1,9 @@
 'use client';
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
+import GstSettingsCard from '@/components/dashboard/gst-settings-card';
+import ChangePasswordCard from '@/components/dashboard/change-password-card';
+import DriveBackup from '@/components/dashboard/drive-backup';
 import { User, Store, Globe, Save, Settings as SettingsIcon, Shield, CreditCard, Sparkles, Check, Download } from 'lucide-react';
 
 export default function SettingsPage() {
@@ -185,17 +188,17 @@ export default function SettingsPage() {
                                     <div className="flex items-start justify-between">
                                         <div>
                                             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-400/25 border border-amber-400/50 text-amber-200 uppercase tracking-wider mb-3">
-                                                <Sparkles size={12} className="animate-spin" /> Premium Member
+                                                <Sparkles size={12} /> {subscription?.status === 'EXPIRED' ? 'Expired' : 'Active'}
                                             </div>
-                                            <h3 className="text-3xl font-extrabold tracking-tight">Lifetime Unlimited</h3>
-                                        </div>
-                                        <div className="text-right">
-                                            <span className="text-3xl font-black">₹0</span>
-                                            <p className="text-xs text-purple-200 font-medium">Free Forever</p>
+                                            <h3 className="text-3xl font-extrabold tracking-tight">{planTitle(subscription?.planType)}</h3>
                                         </div>
                                     </div>
                                     <p className="mt-4 text-purple-100 text-sm leading-relaxed max-w-md">
-                                        Your account has been transitioned to the lifetime premium tier. Enjoy full access to all professional ledger tools without any monthly subscription fees or ads.
+                                        {String(subscription?.planType || '').toUpperCase().includes('LIFETIME')
+                                            ? 'Your plan does not need renewing.'
+                                            : subscription?.endDate
+                                                ? `${subscription?.status === 'EXPIRED' ? 'Expired on' : 'Renews or ends on'} ${new Date(subscription.endDate).toLocaleDateString()}.`
+                                                : 'Plan details are shown as recorded on your account.'}
                                     </p>
                                 </div>
 
@@ -302,6 +305,16 @@ export default function SettingsPage() {
                 </div>
 
             </form>
+            <DriveBackup />
+            <GstSettingsCard />
+            <ChangePasswordCard />
         </div>
     );
+}
+
+/** "MONTHLY STARTER" → "Monthly Starter"; empty → "Free". */
+function planTitle(planType?: string) {
+    const t = String(planType || '').trim();
+    if (!t) return 'Free';
+    return t.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 }

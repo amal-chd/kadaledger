@@ -1,24 +1,32 @@
 import { NextResponse } from 'next/server';
+import { enforceRateLimits, clientIp, RATE_RULES } from '@/lib/rate-limit';
+import { firebaseAdmin } from '@/lib/firebase-admin';
+import { getJwtSecret } from '@/lib/jwt-secret';
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
     try {
+        const limited = await enforceRateLimits(firebaseAdmin.firestore(), [
+            { rule: RATE_RULES.adminLoginPerIp, identity: clientIp(req) },
+        ]);
+        if (limited) return limited;
+
         const body = await req.json();
         const email = String(body?.email ?? '').trim();
         const password = String(body?.password ?? '');
 
-        const isDefaultAdmin = (email === 'admin' || email === 'admin@kadaledger.com') && password === 'admin123';
+        const envAdminPassword = process.env.ADMIN_PASSWORD || (process.env.NODE_ENV !== 'production' ? 'admin123' : null);
+        const isDefaultAdmin = (email === 'admin' || email === 'admin@kadaledger.com') && envAdminPassword && password === envAdminPassword;
         if (!isDefaultAdmin) {
             return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
         }
 
         const accessToken = jwt.sign(
             { sub: 'admin', role: 'ADMIN', email: email || 'admin@kadaledger.com' },
-            JWT_SECRET,
+            getJwtSecret(),
             { expiresIn: '7d' }
         );
 

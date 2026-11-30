@@ -1,11 +1,14 @@
 'use client';
+import EntryAttachments from '@/components/dashboard/entry-attachments';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Phone, Plus, Minus, Calendar, Download, MessageSquare, MessageCircle } from 'lucide-react';
 import Link from 'next/link';
 import toast, { Toaster } from 'react-hot-toast';
 import { getDeviceTimeHeaders, getLocalDateInputValue } from '@/lib/client-time';
+import { buildReminder, formatMoney, whatsAppNumber } from '@/lib/client/reminder';
+import { postKhataEntry, newIdempotencyKey } from '@/lib/client/khata-entry';
 
 export default function CustomerDetailsPage() {
     const params = useParams();
@@ -16,12 +19,55 @@ export default function CustomerDetailsPage() {
     const [amount, setAmount] = useState('');
     const [description, setDescription] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [profile, setProfile] = useState<{ businessName?: string; upiId?: string | null; currency?: string }>({});
+    const [dueDraft, setDueDraft] = useState('');
+    // One key per entry attempt: reused on retry, reset when the entry changes or succeeds.
+    const entryKey = useRef<string | null>(null);
+    useEffect(() => { entryKey.current = null; }, [amount, modal.type, customer?.id]);
 
     useEffect(() => {
         if (params.id) {
             fetchCustomer();
         }
     }, [params.id]);
+
+    useEffect(() => {
+        fetch('/api/vendor/profile', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((p) => p && setProfile(p))
+            .catch(() => undefined);
+    }, []);
+    useEffect(() => { setDueDraft(customer?.dueDate || ''); }, [customer?.dueDate]);
+
+    const currency = profile.currency || 'INR';
+    const reminderText = customer
+        ? buildReminder({ business: profile.businessName || 'us', customerName: customer.name, balance: Number(customer.balance || 0), currency, dueDate: customer.dueDate, upiId: profile.upiId })
+        : '';
+
+    const saveDueDate = async (value: string | null) => {
+        const res = await fetch(`/api/customers/${params.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+            body: JSON.stringify({ dueDate: value }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return toast.error(data.error || 'Could not save the due date');
+        toast.success(value ? 'Due date saved' : 'Due date cleared');
+        fetchCustomer();
+    };
+
+    const undoEntry = async (tx: any) => {
+        if (!window.confirm(`Undo this entry of ${formatMoney(Number(tx.amount), currency)}?\n\nAn opposite entry will be added and the balance corrected. Both stay in the history.`)) return;
+        const res = await fetch(`/api/transactions/${encodeURIComponent(tx.id)}/reverse`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+            body: JSON.stringify({ customerId: params.id }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return toast.error(data.error || 'Could not undo the entry');
+        toast.success('Entry undone — a reversal was added');
+        fetchCustomer();
+    };
 
     const fetchCustomer = async () => {
         try {
@@ -44,35 +90,33 @@ export default function CustomerDetailsPage() {
 
     const handleTransaction = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (submitting) return;
         setSubmitting(true);
+        entryKey.current ??= newIdempotencyKey();
 
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch('/api/transactions', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
+            const result = await postKhataEntry(
+                {
                     customerId: customer.id,
-                    amount: parseFloat(amount),
+                    amount,
                     type: modal.type,
-                    description: description || (modal.type === 'CREDIT' ? 'Credit Added' : 'Payment Received')
-                })
-            });
+                    description: description || (modal.type === 'CREDIT' ? 'Credit Added' : 'Payment Received'),
+                },
+                { token: localStorage.getItem('token'), idempotencyKey: entryKey.current }
+            );
 
-            if (res.ok) {
+            if (result.ok) {
+                entryKey.current = null;
                 toast.success('Transaction added successfully!');
                 setModal({ ...modal, isOpen: false });
                 setAmount('');
                 setDescription('');
                 fetchCustomer(); // Refresh data
             } else {
-                toast.error('Failed to add transaction');
+                // Keep the key on retryable errors so a retry cannot double-post.
+                if (!result.retryable) entryKey.current = null;
+                toast.error(result.error);
             }
-        } catch (error) {
-            toast.error('Something went wrong');
         } finally {
             setSubmitting(false);
         }
@@ -120,16 +164,16 @@ export default function CustomerDetailsPage() {
 
             // Balance summary
             doc.setFontSize(12);
-            doc.text(`Current Balance: ₹${Math.abs(customer.balance).toLocaleString()}`, 14, 50);
+            doc.text(`Current Balance: Rs. ${Math.abs(customer.balance).toLocaleString('en-IN')}`, 14, 50);
             doc.text(`Status: ${customer.balance < 0 ? 'You will Give' : customer.balance > 0 ? 'You will Get' : 'Settled'}`, 14, 56);
 
             // Prepare table data
             const headers = [['Date', 'Description', 'Type', 'Amount']];
             const data = allTransactions.map((tx: any) => [
                 new Date(tx.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-                tx.description || ((tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'Payment Received' : 'Credit Given'),
+                (tx.description || ((tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'Payment Received' : 'Credit Given')) + (tx.reversedBy ? ' (reversed)' : ''),
                 tx.type,
-                `₹${tx.amount.toLocaleString()}`
+                `Rs. ${tx.amount.toLocaleString('en-IN')}`
             ]);
 
             autoTable(doc, {
@@ -187,14 +231,14 @@ export default function CustomerDetailsPage() {
                         <Phone size={20} />
                     </a>
                     <a
-                        href={`sms:${customer.phoneNumber}?body=${encodeURIComponent(`Hello ${customer.name}, your current balance is ₹${Math.abs(customer.balance)} ${customer.balance < 0 ? 'pending' : 'advance'}. Please check details.`)}`}
+                        href={`sms:${customer.phoneNumber}?body=${encodeURIComponent(reminderText)}`}
                         className="bg-blue-50 dark:bg-blue-900/10 hover:bg-blue-100 dark:hover:bg-blue-900/20 p-3 rounded-xl text-blue-600 dark:text-blue-400 transition-colors"
                         title="SMS Reminder"
                     >
                         <MessageSquare size={20} />
                     </a>
                     <a
-                        href={`https://wa.me/${customer.phoneNumber}?text=${encodeURIComponent(`Hello ${customer.name}, your current balance with us is ₹${Math.abs(customer.balance)} ${customer.balance < 0 ? 'pending' : 'advance'}. Please pay the pending amount at your earliest convenience.`)}`}
+                        href={`https://wa.me/${whatsAppNumber(String(customer.phoneNumber || ''))}?text=${encodeURIComponent(reminderText)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="bg-green-50 dark:bg-green-900/10 hover:bg-green-100 dark:hover:bg-green-900/20 p-3 rounded-xl text-green-600 dark:text-green-400 transition-colors"
@@ -212,10 +256,21 @@ export default function CustomerDetailsPage() {
                 <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-8">
                     <div>
                         <p className="text-blue-100/80 font-medium mb-2">Current Balance</p>
-                        <h2 className="text-5xl font-bold mb-2">₹{Math.abs(customer.balance).toLocaleString()}</h2>
+                        <h2 className="text-5xl font-bold mb-2">{formatMoney(Math.abs(Number(customer.balance || 0)), currency)}</h2>
                         <p className={`text-sm font-bold px-3 py-1 rounded-full w-fit ${customer.balance < 0 ? 'bg-red-500/20 text-red-100' : 'bg-emerald-500/20 text-emerald-100'}`}>
                             {customer.balance < 0 ? 'You will Give' : customer.balance > 0 ? 'You will Get' : 'Settled'}
                         </p>
+                        <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+                            <label htmlFor="due" className="text-blue-100/80">Payment due</label>
+                            <input id="due" type="date" value={dueDraft} onChange={(e) => setDueDraft(e.target.value)}
+                                className="rounded-lg bg-white/15 px-2 py-1 text-white [color-scheme:dark]" />
+                            {dueDraft !== (customer.dueDate || '') && (
+                                <button type="button" onClick={() => saveDueDate(dueDraft || null)} className="rounded-lg bg-white px-3 py-1 font-semibold text-blue-700">Save</button>
+                            )}
+                            {customer.dueDate && dueDraft === customer.dueDate && (
+                                <button type="button" onClick={() => saveDueDate(null)} className="rounded-lg px-2 py-1 text-blue-100 underline">Clear</button>
+                            )}
+                        </div>
                     </div>
 
                     <div className="flex gap-4">
@@ -258,15 +313,28 @@ export default function CustomerDetailsPage() {
                                         {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? <Plus size={20} /> : <Minus size={20} />}
                                     </div>
                                     <div>
-                                        <p className="font-bold text-slate-900 dark:text-white">{tx.description || ((tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'Payment Received' : 'Credit Given')}</p>
+                                        <p className={`font-bold text-slate-900 dark:text-white ${tx.reversedBy ? 'line-through opacity-60' : ''}`}>{tx.description || ((tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'Payment Received' : 'Credit Given')}</p>
+                                        {(tx.reversedBy || tx.reversalOf) && (
+                                            <span className="text-xs font-semibold text-slate-500">{tx.reversedBy ? 'Undone' : 'Reversal'}</span>
+                                        )}
                                         <p className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                             <Calendar size={12} /> {new Date(tx.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                         </p>
+                                        {tx.invoiceId && <Link href={`/dashboard/invoices/${tx.invoiceId}`} className="text-xs font-semibold text-[#C4532B] hover:underline">View invoice</Link>}
+                                        <EntryAttachments kind="customer" partyId={String(params.id)} entryId={tx.id} attachments={tx.attachments} onChange={fetchCustomer} />
                                     </div>
                                 </div>
-                                <span className={`text-lg font-bold ${(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
-                                    {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? '+' : '-'}₹{tx.amount.toLocaleString()}
-                                </span>
+                                <div className="flex items-center gap-3">
+                                    <span className={`text-lg font-bold ${(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'} ${tx.reversedBy ? 'line-through opacity-60' : ''}`}>
+                                        {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? '+' : '-'}{formatMoney(Number(tx.amount), currency)}
+                                    </span>
+                                    {!tx.reversedBy && !tx.reversalOf && tx.source !== 'INVOICE' && (
+                                        <button type="button" onClick={() => undoEntry(tx)} title="Undo this entry"
+                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10">
+                                            Undo
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         ))
                     ) : (

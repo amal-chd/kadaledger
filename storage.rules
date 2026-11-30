@@ -1,0 +1,10 @@
+rules_version = '2';
+// Attachments are written and read only by the server (Admin SDK), which
+// checks the signed-in business on every request. Clients get no direct access.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

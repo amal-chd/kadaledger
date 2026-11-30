@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Separate build dir for the local emulator stack (scripts/dev/local-stack.sh),
+  // so it can run next to a normal `next dev`. Unset everywhere else.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
@@ -13,15 +16,6 @@ const nextConfig: NextConfig = {
   },
   // Skip static optimization for API routes
   skipTrailingSlashRedirect: true,
-  async redirects() {
-    return [
-      {
-        source: '/admin',
-        destination: '/adminpanel',
-        permanent: false,
-      },
-    ];
-  },
   // async rewrites() {
   //   return [
   //     {

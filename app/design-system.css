@@ -1,0 +1,103 @@
+/*
+ * Kada product family — design tokens.
+ *
+ * Shared by every product site (Kada Ledger, Sellix, …): the same ink, gold,
+ * neutrals, type, radii, shadows and organic "wash" shapes. Each product sets
+ * ONLY the accent block below. Copy this file into another product and change
+ * the five --color-brand* values to its own hue; every component follows.
+ *
+ * See docs/DESIGN_SYSTEM.md for usage rules.
+ */
+
+@theme {
+  /* ---------------------------------------------------------------- family */
+  --color-ink: #0b1b33;          /* headings, primary buttons, dark bands, footer */
+  --color-ink-soft: #13294b;     /* ink hover */
+  --color-sun: #ffd149;          /* gold accent: CTA on dark, chips, eyebrow dot */
+  --color-sun-deep: #f5b800;
+  --color-sun-soft: #fff4cc;     /* gold wash shapes */
+
+  --font-display: var(--font-outfit), 'Outfit', ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-inter), 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 28px;           /* cards and panels */
+  --radius-panel: 32px;          /* media stages, dark bands */
+  --shadow-lift: 0 18px 40px -16px rgb(11 27 51 / 0.22);
+  --shadow-float: 0 12px 32px -12px rgb(11 27 51 / 0.25);
+
+  /* ------------------------------------------------- product accent: Kada Ledger
+     Terracotta from the Kada Ledger mark (design-system/brand). Sellix uses
+     cobalt here: brand #2d7ef7, strong #1e6fe6, deep #102c55, soft #d4eaff, wash #a9d3ff. */
+  --color-brand: #c4532b;        /* links, emphasis words, active states, focus */
+  --color-brand-strong: #a8431f; /* hover / pressed; AA on white for text */
+  --color-brand-deep: #5c2410;   /* text on brand-soft */
+  --color-brand-soft: #ffeee4;   /* hero wash, icon tiles, active nav pill */
+  --color-brand-wash: #ffd9c4;   /* stronger wash shapes */
+}
+
+/* Floating marketing header: content slides under it so hero colour runs to the top.
+   A section marked data-hero pads itself; other pages get the offset on <main>. */
+:root { --header-h: 84px; }
+.marketing-body { margin-top: calc(-1 * var(--header-h)); }
+.marketing-body > main { padding-top: var(--header-h); }
+.marketing-body > main:has([data-hero]) { padding-top: 0; }
+[data-hero] { padding-top: var(--header-h); }
+
+.font-display, .marketing h1, .marketing h2, .marketing h3, .marketing h4 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+.kada-wordmark {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+
+.skip-link {
+  position: fixed;
+  top: .75rem;
+  left: .75rem;
+  z-index: 100;
+  transform: translateY(-180%);
+  border-radius: 999px;
+  background: var(--color-ink);
+  padding: .75rem 1rem;
+  color: white;
+  font-size: .875rem;
+  font-weight: 700;
+  transition: transform .18s ease;
+}
+.skip-link:focus { transform: translateY(0); }
+
+.marketing :focus-visible {
+  outline: 3px solid var(--color-brand-strong);
+  outline-offset: 3px;
+}
+.marketing ::selection { background: var(--color-brand-soft); color: var(--color-brand-deep); }
+
+/* Legal and long-form pages: one readable style for hand-written markup. */
+.prose-kada { color: #334155; font-size: 1rem; line-height: 1.75; }
+.prose-kada section + section { margin-top: 2.5rem; }
+.prose-kada h2 { color: var(--color-ink); font-family: var(--font-display); font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; margin: 2rem 0 .75rem; }
+.prose-kada h3 { color: var(--color-ink); font-family: var(--font-display); font-weight: 700; margin: 1.5rem 0 .5rem; }
+.prose-kada p, .prose-kada li { color: #475569; }
+.prose-kada p + p { margin-top: 1rem; }
+.prose-kada ul { list-style: disc; padding-left: 1.25rem; margin: .75rem 0; }
+.prose-kada ol { list-style: decimal; padding-left: 1.25rem; margin: .75rem 0; }
+.prose-kada a { color: var(--color-brand-strong); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.prose-kada strong { color: var(--color-ink); }
+
+@media (max-width: 768px) {
+  .marketing input, .marketing select, .marketing textarea { font-size: 16px; }
+}
+
+/* Blog articles (HTML from content/posts) */
+.prose-kada .lead-paragraph { font-size: 1.25rem; line-height: 1.8; color: #334155; margin-bottom: 2rem; }
+.prose-kada .highlight-box { margin: 2rem 0; border-left: 4px solid var(--color-brand); border-radius: 0 20px 20px 0; background: var(--color-brand-soft); padding: 1.25rem 1.5rem; }
+.prose-kada .highlight-box p, .prose-kada .highlight-box li { color: var(--color-brand-deep); }
+.prose-kada img { border-radius: 20px; margin: 1.5rem 0; }
+.prose-kada blockquote { border-left: 4px solid var(--color-sun); padding-left: 1rem; color: #475569; font-style: italic; margin: 1.5rem 0; }
+.prose-kada table { width: 100%; border-collapse: collapse; margin: 1.5rem 0; font-size: .95rem; }
+.prose-kada th, .prose-kada td { border-bottom: 1px solid #e2e8f0; padding: .6rem .5rem; text-align: left; }

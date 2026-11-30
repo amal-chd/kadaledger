@@ -1,38 +1,43 @@
 const API_URL = '/api/auth';
 
+/** Turns any auth response into data or a readable Error (never "Unexpected token <"). */
+async function handle(res: Response, fallback: string) {
+    let data: any = null;
+    try {
+        data = await res.json();
+    } catch {
+        /* non-JSON (e.g. a proxy error page) */
+    }
+    if (res.ok) return data;
+    if (res.status === 429) throw new Error('Too many attempts. Please wait a few minutes and try again.');
+    if (res.status === 503) {
+        // In development the server explains what is misconfigured.
+        throw new Error(data?.detail ? `Service unavailable: ${data.detail}` : (data?.error || 'Service temporarily unavailable. Please try again shortly.'));
+    }
+    throw new Error(data?.error || (res.status >= 500 ? 'Something went wrong on our side. Please try again.' : fallback));
+}
+
+async function post(path: string, body: unknown, token?: string) {
+    try {
+        return await fetch(`${API_URL}${path}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            body: JSON.stringify(body),
+        });
+    } catch {
+        throw new Error('Could not reach the server. Check your connection and try again.');
+    }
+}
+
+export const PASSWORD_MIN = 8;
+
 export const authApi = {
-    login: async (credentials: { phoneNumber: string; password?: string }) => {
-        const res = await fetch(`${API_URL}/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(credentials),
-        });
+    login: async (credentials: { phoneNumber: string; password?: string }) =>
+        handle(await post('/login', credentials), 'Login failed'),
 
-        const data = await res.json();
+    register: async (credentials: { businessName: string; phoneNumber: string; password?: string }) =>
+        handle(await post('/register', credentials), 'Registration failed'),
 
-        if (!res.ok) {
-            throw new Error(data.error || 'Login failed');
-        }
-
-        return data;
-    },
-
-    register: async (credentials: { businessName: string; phoneNumber: string; password?: string }) => {
-        const res = await fetch(`${API_URL}/register`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(credentials),
-        });
-
-        const data = await res.json();
-
-        if (!res.ok) {
-            throw new Error(data.error || 'Registration failed');
-        }
-
-        return data;
-    },
-
-    // Verify method removed as we are switching to password auth
-    // forcing OTP verification for password reset (future) would be a separate flow
+    changePassword: async (token: string, currentPassword: string, newPassword: string) =>
+        handle(await post('/change-password', { currentPassword, newPassword }, token), 'Could not change password'),
 };

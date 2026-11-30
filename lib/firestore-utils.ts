@@ -40,3 +40,14 @@ export function serializeFirestoreData(data: any): any {
     // Return primitives as-is
     return data;
 }
+
+/** Firestore rejects `undefined`; drop such fields from plain objects/arrays (Dates/Timestamps kept). */
+export function withoutUndefined<T>(v: T): T {
+    if (Array.isArray(v)) return v.map(withoutUndefined) as T;
+    if (v && typeof v === 'object' && (v as object).constructor === Object) {
+        return Object.fromEntries(
+            Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined).map(([k, x]) => [k, withoutUndefined(x)])
+        ) as T;
+    }
+    return v;
+}

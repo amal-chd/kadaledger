@@ -27,3 +27,5 @@ yarn-error.log*
 # Misc
 .turbo/
 .cache/
+/.next-local/
+firestore-debug.log

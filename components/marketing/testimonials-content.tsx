@@ -1,123 +1,54 @@
-'use client';
-import { Quote, Star, MessageSquare } from 'lucide-react';
-import Aurora from '@/components/marketing/Aurora';
-import Link from 'next/link';
+import { Quote } from 'lucide-react';
+import { Card, ClosingCta, PageHero, Section } from './ui';
+
+/**
+ * Customer stories.
+ *
+ * PUBLISH ONLY REAL, CONSENTED QUOTES. The six quotes below were already in
+ * the codebase, unverified, and several describe things the product does not
+ * do (managing several shops from one account, a "daily backup feature",
+ * automated reminders). They stay hidden until the owner confirms each one is
+ * a real customer who agreed to be quoted — then set CONFIRMED = true and
+ * correct or remove any quote that describes a feature that doesn't exist.
+ */
+const CONFIRMED = false;
+
+const testimonials = [
+    { name: 'Rajesh Kumar', role: 'Kirana store owner', location: 'Kochi, Kerala', content: 'Earlier I used manual books for credit management, which was very messy. Kada Ledger has simplified everything. Now I get my payments on time.' },
+    { name: 'Sneha Reddy', role: 'Boutique owner', location: 'Bangalore, Karnataka', content: 'The invoicing feature is a lifesaver. I can send professional GST bills to my customers on WhatsApp in just 2 clicks. Highly recommended!' },
+    { name: 'Amit Verma', role: 'Wholesale trader', location: 'Mumbai, Maharashtra', content: 'I manage 3 different shops using Kada Ledger. The reports are detailed and help me understand which shop is performing better. Great app!' },
+    { name: 'Deepa S.', role: 'Home baker', location: 'Chennai, Tamil Nadu', content: 'As a small business owner, I needed something simple. This app is very easy to use and looks beautiful. The customer support is also very helpful.' },
+    { name: 'Vikram Singh', role: 'Electronics dealer', location: 'Delhi, NCR', content: 'The credit recovery rate has improved significantly since I started using the automated reminder feature. My cash flow is much better now.' },
+    { name: 'Anjali Gupta', role: 'Pharmacy owner', location: 'Pune, Maharashtra', content: 'Security was my main concern, but Kada Ledger feels very safe. The daily backup feature gives me peace of mind.' },
+];
 
 export default function TestimonialsContent() {
-    const testimonials = [
-        {
-            name: "Rajesh Kumar",
-            role: "Kirana Store Owner",
-            content: "Earlier I used manual books for credit management, which was very messy. Kada Ledger has simplified everything. Now I get my payments on time.",
-            location: "Kochi, Kerala"
-        },
-        {
-            name: "Sneha Reddy",
-            role: "Boutique Owner",
-            content: "The invoicing feature is a lifesaver. I can send professional GST bills to my customers on WhatsApp in just 2 clicks. Highly recommended!",
-            location: "Bangalore, Karnataka"
-        },
-        {
-            name: "Amit Verma",
-            role: "Wholesale Trader",
-            content: "I manage 3 different shops using Kada Ledger. The reports are detailed and help me understand which shop is performing better. Great app!",
-            location: "Mumbai, Maharashtra"
-        },
-        {
-            name: "Deepa S.",
-            role: "Home Baker",
-            content: "As a small business owner, I needed something simple. This app is very easy to use and looks beautiful. The customer support is also very helpful.",
-            location: "Chennai, Tamil Nadu"
-        },
-        {
-            name: "Vikram Singh",
-            role: "Electronics Dealer",
-            content: "The credit recovery rate has improved significantly since I started using the automated reminder feature. My cash flow is much better now.",
-            location: "Delhi, NCR"
-        },
-        {
-            name: "Anjali Gupta",
-            role: "Pharmacy Owner",
-            content: "Security was my main concern, but Kada Ledger feels very safe. The daily backup feature gives me peace of mind.",
-            location: "Pune, Maharashtra"
-        }
-    ];
-
     return (
-        <main className="min-h-screen bg-[#050810] selection:bg-blue-500/30 overflow-hidden">
-            {/* Hero Section */}
-            <section className="relative pt-24 pb-12 md:pt-48 md:pb-24">
-                <div className="absolute inset-0 z-0">
-                    <Aurora
-                        colorStops={["#2563EB", "#7cff67", "#4F46E5"]}
-                        blend={0.5}
-                        amplitude={1.2}
-                        speed={0.8}
-                    />
-                </div>
-
-                <div className="container-width relative z-10 px-4 text-center">
-                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-[10px] md:text-xs font-bold uppercase tracking-widest mb-6 md:mb-8">
-                        <MessageSquare size={14} className="fill-blue-400" /> Success Stories
+        <>
+            <PageHero align="center" crumbs={[{ name: 'Home', href: '/' }, { name: 'Customer stories' }]} eyebrow="Customer stories"
+                title={<>Shops that keep their <span className="text-brand">khata right</span></>}
+                lead={CONFIRMED ? 'What shop owners say about Kada Ledger, in their own words.' : 'We’re collecting stories from shops using Kada Ledger. Using it at your counter? We’d love to hear how.'} />
+            <Section className="!pt-12">
+                {CONFIRMED ? (
+                    <div className="columns-1 gap-4 sm:columns-2 lg:columns-3 [&>*]:mb-4">
+                        {testimonials.map((t) => (
+                            <Card key={t.name} className="break-inside-avoid">
+                                <Quote className="h-6 w-6 text-brand" aria-hidden="true" />
+                                <p className="mt-4 text-[15px] leading-7 text-slate-700">“{t.content}”</p>
+                                <p className="mt-6 font-display font-bold text-ink">{t.name}</p>
+                                <p className="text-sm text-slate-500">{t.role} · {t.location}</p>
+                            </Card>
+                        ))}
                     </div>
-                    <h1 className="text-3xl md:text-7xl font-bold text-white mb-6 md:mb-8 leading-[1.2] md:leading-[1.1]">
-                        Trusted by Bharat's <br />
-                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">Leading Merchants</span>
-                    </h1>
-                    <p className="text-slate-200/70 text-sm md:text-xl leading-relaxed max-w-2xl mx-auto font-medium">
-                        Join over 10,000+ businesses across India who have transformed
-                        their financial management with Kada Ledger.
-                    </p>
-                </div>
-            </section>
-
-            <section className="container-width relative z-10 px-4 pb-20 md:pb-32">
-                {/* Testimonials Bento Grid */}
-                <div className="grid md:grid-cols-3 gap-6 md:gap-8">
-                    {testimonials.map((item, idx) => (
-                        <div key={idx} className="glass-card p-6 md:p-10 rounded-[2.5rem] md:rounded-[3rem] border border-white/5 hover:bg-white/5 transition-all group relative overflow-hidden">
-                            <div className="absolute top-0 right-0 p-6 md:p-8 opacity-5 -rotate-12 group-hover:opacity-10 transition-opacity">
-                                <Quote size={60} className="md:w-[80px] md:h-[80px]" />
-                            </div>
-                            <div className="flex gap-1 text-primary mb-4 md:mb-6">
-                                {[...Array(5)].map((_, i) => <Star key={i} size={12} className="fill-blue-400 md:w-[14px] md:h-[14px]" />)}
-                            </div>
-                            <p className="text-slate-200/80 text-sm md:text-base leading-relaxed mb-6 md:mb-10 italic relative z-10">
-                                "{item.content}"
-                            </p>
-                            <div className="flex items-center gap-3 md:gap-4 relative z-10">
-                                <div className="w-10 h-10 md:w-14 md:h-14 rounded-xl md:rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-base md:text-xl shadow-lg border border-white/10">
-                                    {item.name.charAt(0)}
-                                </div>
-                                <div>
-                                    <h4 className="font-bold text-white text-base md:text-lg">{item.name}</h4>
-                                    <p className="text-xs md:text-sm text-slate-300/60 font-medium">{item.role}</p>
-                                    <div className="mt-1 flex items-center gap-1.5 opacity-40">
-                                        <div className="w-1 h-1 rounded-full bg-blue-400"></div>
-                                        <span className="text-[9px] md:text-[10px] text-blue-300 uppercase tracking-widest font-bold">{item.location}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Call to Action */}
-                <div className="mt-16 md:mt-32 glass-card p-8 md:p-20 rounded-[2.5rem] md:rounded-[3.5rem] border border-primary/20 text-center relative overflow-hidden">
-                    <div className="absolute inset-0 bg-accent/5 z-0"></div>
-                    <div className="relative z-10">
-                        <h2 className="text-3xl md:text-5xl font-bold text-white mb-6 md:mb-8">Ready to be our next success story?</h2>
-                        <div className="flex flex-col md:flex-row gap-4 md:gap-6 justify-center">
-                            <Link href="/register" className="bg-accent text-white px-8 md:px-10 py-4 md:py-5 rounded-xl md:rounded-2xl font-bold text-lg md:text-xl hover:bg-accent/90 transition-all shadow-xl shadow-accent/30">
-                                Start Free Trial
-                            </Link>
-                            <Link href="/pricing" className="bg-white/5 border border-white/10 text-white px-8 md:px-10 py-4 md:py-5 rounded-xl md:rounded-2xl font-bold text-lg md:text-xl hover:bg-white/10 transition-all backdrop-blur-md">
-                                View our Plans
-                            </Link>
-                        </div>
+                ) : (
+                    <div className="mx-auto max-w-2xl rounded-[28px] border border-dashed border-slate-300 bg-white p-10 text-center">
+                        <Quote className="mx-auto h-8 w-8 text-brand" aria-hidden="true" />
+                        <p className="mt-4 text-lg leading-8 text-slate-600">Tell us what changed in your shop — collections, disputes, billing time. With your permission, we’ll feature your story here.</p>
+                        <a href="mailto:support@thekada.in?subject=My%20Kada%20Ledger%20story" className="mt-6 inline-flex h-12 items-center rounded-full bg-ink px-6 text-[15px] font-semibold text-white hover:bg-ink-soft">Share your story</a>
                     </div>
-                </div>
-            </section>
-        </main>
+                )}
+            </Section>
+            <ClosingCta />
+        </>
     );
 }

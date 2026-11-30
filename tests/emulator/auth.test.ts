@@ -1,0 +1,68 @@
+/** Register, login and change password — real routes on the Firestore emulator. */
+jest.mock('@/lib/auth', () => ({ ...jest.requireActual('@/lib/auth'), getJwtPayload: jest.fn() }));
+
+import admin from 'firebase-admin';
+import { getJwtPayload, verifyVendorToken } from '@/lib/auth';
+import { POST as register } from '@/app/api/auth/register/route';
+import { POST as login } from '@/app/api/auth/login/route';
+import { POST as changePassword } from '@/app/api/auth/change-password/route';
+
+let n = 0;
+const phone = () => `9${String(Date.now()).slice(-7)}${(n++ % 90) + 10}`;
+const ip = () => ({ 'x-real-ip': `10.9.${n % 250}.${(n * 7) % 250}` });
+const json = (url: string, body: unknown, headers: Record<string, string> = {}) =>
+    new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+test('register → 201 with a vendor token; the password is stored hashed', async () => {
+    const p = phone();
+    const res = await register(json('http://t', { businessName: ' New  Shop ', phoneNumber: p, password: 'a-good-password' }, ip()));
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(verifyVendorToken(body.access_token)).toMatchObject({ sub: body.vendor.id, role: 'VENDOR' });
+    const v = (await admin.firestore().doc(`vendors/${body.vendor.id}`).get()).data()!;
+    expect(v.businessName).toBe('New Shop');
+    expect(v.password).toMatch(/^\$2[aby]\$12\$/);
+    expect((await admin.firestore().doc(`phone_index/${p}`).get()).get('vendorId')).toBe(body.vendor.id);
+});
+
+test('weak password, bad phone or missing name → 400 with the field', async () => {
+    const cases: [object, string][] = [
+        [{ businessName: 'S', phoneNumber: phone(), password: 'short' }, 'password'],
+        [{ businessName: 'S', phoneNumber: '12', password: 'a-good-password' }, 'phoneNumber'],
+        [{ businessName: '', phoneNumber: phone(), password: 'a-good-password' }, 'businessName'],
+    ];
+    for (const [body, field] of cases) {
+        const res = await register(json('http://t', body, ip()));
+        expect(res.status).toBe(400);
+        expect((await res.json()).field).toBe(field);
+    }
+});
+
+test('the same phone registered twice at once → exactly one account, one 409', async () => {
+    const p = phone();
+    const results = await Promise.all([0, 1, 2].map(() =>
+        register(json('http://t', { businessName: 'Race', phoneNumber: p, password: 'a-good-password' }, ip()))));
+    const statuses = results.map(r => r.status).sort();
+    expect(statuses.filter(s => s === 201)).toHaveLength(1);
+    expect(statuses.filter(s => s === 409)).toHaveLength(2);
+    const accounts = await admin.firestore().collection('vendors').where('phoneSearchKey', '==', p).get();
+    expect(accounts.size).toBe(1);
+});
+
+test('change password: wrong current refused; new one works for login, old one no longer does', async () => {
+    const p = phone();
+    const reg = await (await register(json('http://t', { businessName: 'Pw', phoneNumber: p, password: 'first-password' }, ip()))).json();
+    (getJwtPayload as jest.Mock).mockResolvedValue({ sub: reg.vendor.id, phone: p });
+
+    const wrong = await changePassword(json('http://t', { currentPassword: 'nope-nope', newPassword: 'second-password' }));
+    expect(wrong.status).toBe(400);
+    expect((await wrong.json()).field).toBe('currentPassword');
+    expect((await changePassword(json('http://t', { currentPassword: 'first-password', newPassword: 'short' }))).status).toBe(400);
+    expect((await changePassword(json('http://t', { currentPassword: 'first-password', newPassword: 'first-password' }))).status).toBe(400);
+    expect((await changePassword(json('http://t', { currentPassword: 'first-password', newPassword: 'second-password' }))).status).toBe(200);
+
+    expect((await login(json('http://t', { phoneNumber: p, password: 'first-password' }, ip()))).status).toBe(401);
+    const ok = await login(json('http://t', { phoneNumber: p, password: 'second-password' }, ip()));
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).role).toBe('VENDOR');
+});

@@ -7,7 +7,13 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "firestore:bootstrap": "node scripts/firestore-bootstrap.js"
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
+    "firestore:bootstrap": "node scripts/firestore-bootstrap.js",
+    "ledger:migrate": "ts-node -O '{\"module\":\"commonjs\",\"moduleResolution\":\"node\"}' scripts/ledger/migrate.ts",
+    "ledger:reconcile": "ts-node -O '{\"module\":\"commonjs\",\"moduleResolution\":\"node\"}' scripts/ledger/reconcile.ts",
+    "ledger:cutover": "ts-node -O '{\"module\":\"commonjs\",\"moduleResolution\":\"node\"}' scripts/ledger/cutover.ts",
+    "test:emulator": "bash scripts/test-emulator.sh",
+    "dev:local": "bash scripts/dev/local-stack.sh"
   },
   "dependencies": {
     "@types/gapi": "^0.0.47",
@@ -28,6 +34,7 @@
     "next-themes": "^0.4.6",
     "node-fetch": "^3.3.2",
     "ogl": "^1.0.11",
+    "pg": "8.23.1",
     "razorpay": "^2.9.6",
     "react": "19.2.3",
     "react-dom": "19.2.3",
@@ -38,15 +45,20 @@
     "tailwind-merge": "^3.4.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.15",
     "@tailwindcss/postcss": "^4",
     "@types/bcryptjs": "^2.4.6",
+    "@types/jest": "^30.0.0",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^20.19.30",
+    "@types/pg": "8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.1.1",
+    "jest": "^30.5.2",
     "tailwindcss": "^4",
+    "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"
   }

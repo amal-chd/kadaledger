@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
+import { getJwtSecret } from '@/lib/jwt-secret';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import jwt from 'jsonwebtoken';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
 
 function getDefaults() {
     return {
@@ -23,7 +23,7 @@ async function verifyAdmin(req: Request) {
 
     const token = authHeader.split(' ')[1];
     try {
-        const payload: any = jwt.verify(token, JWT_SECRET);
+        const payload: any = jwt.verify(token, getJwtSecret());
         if (payload.role !== 'ADMIN') {
             return { ok: false, status: 403 as const, error: 'Forbidden' };
         }

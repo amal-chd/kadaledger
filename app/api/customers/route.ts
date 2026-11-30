@@ -1,5 +1,8 @@
+import { parseCreditLimit, TransactionInputError } from '@/lib/ledger/party-entries';
+import { GstInputError, parseTaxIdentity } from '@/lib/gst/gst';
 import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
+import { vendorLedgerLocked } from '@/lib/ledger/outbox';
 import { getJwtPayload } from '@/lib/auth';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 
@@ -49,6 +52,20 @@ export async function POST(req: Request) {
         }
 
         const db = firebaseAdmin.firestore();
+        let limit: number | null = null;
+        let taxIdentity: Record<string, string | null> = {};
+        try {
+            if (creditLimit !== undefined && creditLimit !== null && creditLimit !== '') {
+                const vendorDoc = await db.collection('vendors').doc(user.sub).get();
+                limit = parseCreditLimit(creditLimit, String(vendorDoc.get('currency') || 'INR'));
+            }
+            taxIdentity = parseTaxIdentity(body ?? {});
+        } catch (e: any) {
+            if (e instanceof TransactionInputError || e instanceof GstInputError) {
+                return NextResponse.json({ error: e.message, field: (e as GstInputError).field }, { status: 400 });
+            }
+            throw e;
+        }
 
         // Check for duplicates
         if (phoneNumber) {
@@ -74,26 +91,26 @@ export async function POST(req: Request) {
             phoneNumber: phoneNumber || null,
             phoneSearchKey: phoneNumber || null,
             balance: 0,
-            creditLimit: creditLimit ? parseFloat(creditLimit) : null,
+            creditLimit: limit,
+            ...taxIdentity,
             vendorId: user.sub,
             createdAt: now,
             updatedAt: now
         };
 
-        // Use batch write for atomic operation and better performance
-        const batch = db.batch();
-
-        batch.set(customerRef, newCustomer);
-
-        // Update vendor's customer count
+        // Transaction (not a batch) so the vendor's ledger state is read atomically
+        // with the create: a customer created once a cutover has started is
+        // ledger-tracked from birth, so none of its entries can bypass the ledger.
         const vendorRef = db.collection('vendors').doc(user.sub);
-        batch.update(vendorRef, {
-            totalCustomers: firebaseAdmin.firestore.FieldValue.increment(1)
+        const created = await db.runTransaction(async (t) => {
+            const vendorSnap = await t.get(vendorRef);
+            const doc = vendorLedgerLocked(vendorSnap.data()) ? { ...newCustomer, ledgerTracked: true } : newCustomer;
+            t.set(customerRef, doc);
+            t.update(vendorRef, { totalCustomers: firebaseAdmin.firestore.FieldValue.increment(1) });
+            return doc;
         });
 
-        await batch.commit();
-
-        return NextResponse.json(newCustomer);
+        return NextResponse.json(created);
     } catch (error) {
         console.error('Add customer error:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

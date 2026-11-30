@@ -1,10 +1,29 @@
 import "server-only";
 import admin from 'firebase-admin';
 
+/** Why the database is unavailable, if it is (shown in logs and 503 responses). */
+let configProblem: string | null = null;
+
+function describeKeyProblem(raw: string | undefined): string {
+    const key = (raw || '').replace(/\\n/g, '\n');
+    if (!key) return 'FIREBASE_PRIVATE_KEY is empty';
+    if (!key.includes('BEGIN PRIVATE KEY')) {
+        return `FIREBASE_PRIVATE_KEY is not a PEM private key (length ${key.length}; a service-account key is ~1,700 characters and starts with "-----BEGIN PRIVATE KEY-----")`;
+    }
+    return 'FIREBASE_PRIVATE_KEY could not be parsed';
+}
+
 // Check if app is already initialized
 if (!admin.apps.length) {
     try {
-        if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
+        const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
+        if (emulatorHost && process.env.NODE_ENV !== 'production' && /^(127\.0\.0\.1|localhost):\d+$/.test(emulatorHost)) {
+            // Local development against the Firestore emulator (scripts/dev/local-stack.sh).
+            // Never used in production builds; needs no credentials.
+            const projectId = process.env.FIREBASE_PROJECT_ID || 'demo-kadaledger';
+            admin.initializeApp({ projectId, storageBucket: process.env.FIREBASE_STORAGE_BUCKET || `${projectId}.appspot.com` });
+            console.log(`Firebase Admin Initialized (emulator at ${emulatorHost})`);
+        } else if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
             admin.initializeApp({
                 credential: admin.credential.cert({
                     projectId: process.env.FIREBASE_PROJECT_ID,
@@ -12,14 +31,34 @@ if (!admin.apps.length) {
                     // Replace newlines in private key which might be escaped in env vars
                     privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
                 }),
+                // Attachments bucket (server-only access; see storage.rules).
+                storageBucket: process.env.FIREBASE_STORAGE_BUCKET || process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
             });
             console.log('Firebase Admin Initialized');
         } else {
-            console.warn('Firebase Admin: Missing environment variables. Skipping initialization.');
+            configProblem = 'FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY are not set';
+            console.warn(`Firebase Admin not initialised: ${configProblem}. For local development without credentials run \`npm run dev:local\`.`);
         }
     } catch (error) {
-        console.error('Firebase Admin Initialization Error:', error);
+        configProblem = describeKeyProblem(process.env.FIREBASE_PRIVATE_KEY);
+        console.error(`Firebase Admin not initialised: ${configProblem}. Every database request will fail until this is fixed. For local development without credentials run \`npm run dev:local\`.`, (error as Error)?.message);
     }
+}
+
+/** True when Firestore can be used. */
+export function isDatabaseConfigured(): boolean {
+    return admin.apps.length > 0;
+}
+
+/**
+ * A 503 JSON body for routes to return when the database isn't configured,
+ * instead of an opaque 500. The detail is for operators; it names no secret.
+ */
+export function databaseUnavailableBody() {
+    return {
+        error: 'The service is temporarily unavailable. Please try again shortly.',
+        ...(process.env.NODE_ENV !== 'production' ? { detail: configProblem ?? 'Firebase Admin is not initialised' } : {}),
+    };
 }
 
 export const firebaseAdmin = admin;

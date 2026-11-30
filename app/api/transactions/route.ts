@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { getJwtPayload } from '@/lib/auth';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
+import { validateLegacyTransactionInput, TransactionInputError } from '@/lib/ledger/legacy-transaction-input';
+import { buildKhataOutboxEvent, customerRequiresOutbox } from '@/lib/ledger/outbox';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +42,7 @@ export async function GET(req: Request) {
             const customerData = customerDoc.exists ? customerDoc.data() : null;
             const customer = customerData ? {
                 id: customerId,
-                name: customerData.name,
+                name: customerData.name ?? null,
                 phoneNumber: customerData.phoneNumber
             } : null;
 
@@ -113,6 +115,10 @@ export async function GET(req: Request) {
 }
 
 // POST: Add a new transaction (Credit or Payment)
+//
+// Send an `Idempotency-Key` header (or body.idempotencyKey) generated once per
+// user action on the client; retries with the same key return the original
+// transaction instead of posting it twice.
 export async function POST(req: Request) {
     try {
         const user = await getJwtPayload();
@@ -120,92 +126,120 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const body = await req.json();
-        const { customerId, type, amount, description, date } = body;
-
-        if (!customerId || !type || !amount) {
-            return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
-        }
-
-        const transactionDate = date ? new Date(date) : new Date();
-        if (isNaN(transactionDate.getTime())) {
-            return NextResponse.json({ error: 'Invalid date format' }, { status: 400 });
-        }
-
-        const transactionAmount = Number(amount);
-        if (isNaN(transactionAmount)) {
-            return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
+        let body: unknown;
+        try {
+            body = await req.json();
+        } catch {
+            return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
         }
 
         const db = firebaseAdmin.firestore();
-        const batch = db.batch();
-
-        // Get customer details to include in transaction
-        const customerDoc = await db
-            .collection('vendors')
-            .doc(user.sub)
-            .collection('customers')
-            .doc(customerId)
-            .get();
-
-        const customerData = customerDoc.exists ? customerDoc.data() : null;
-        const customer = customerData ? {
-            id: customerId,
-            name: customerData.name,
-            phoneNumber: customerData.phoneNumber
-        } : null;
-
-        // 1. Create transaction in customer's subcollection
-        const transactionRef = db
-            .collection('vendors')
-            .doc(user.sub)
-            .collection('customers')
-            .doc(customerId)
-            .collection('transactions')
-            .doc();
-
-        const transaction = {
-            id: transactionRef.id,
-            vendorId: user.sub,
-            customerId,
-            type,
-            amount: transactionAmount,
-            description: description || null,
-            date: transactionDate,
-            createdAt: transactionDate,
-            customer
-        };
-
-        batch.set(transactionRef, transaction);
-
-        // 2. Also store in vendor's main transactions collection for efficient queries
-        const vendorTransactionRef = db
-            .collection('vendors')
-            .doc(user.sub)
-            .collection('transactions')
-            .doc(transactionRef.id);
-
-        batch.set(vendorTransactionRef, transaction);
-
-        // 3. Update customer balance
-        const balanceChange = type === 'CREDIT' ? transactionAmount : -transactionAmount;
-        const customerRef = db.collection('vendors').doc(user.sub).collection('customers').doc(customerId);
-
-        batch.update(customerRef, {
-            balance: firebaseAdmin.firestore.FieldValue.increment(balanceChange),
-            updatedAt: new Date()
-        });
-
-        // 4. Update vendor's total pending
         const vendorRef = db.collection('vendors').doc(user.sub);
-        batch.update(vendorRef, {
-            totalPending: firebaseAdmin.firestore.FieldValue.increment(balanceChange)
+        const vendorSnap = await vendorRef.get();
+        if (!vendorSnap.exists) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const vendorData = vendorSnap.data() || {};
+        const currency = String(vendorData.currency || 'INR').toUpperCase();
+        let input;
+        try {
+            input = validateLegacyTransactionInput(body, {
+                currency,
+                idempotencyHeader: req.headers.get('idempotency-key'),
+            });
+        } catch (e) {
+            if (e instanceof TransactionInputError) {
+                return NextResponse.json({ error: e.message }, { status: 400 });
+            }
+            throw e;
+        }
+
+        const customerRef = vendorRef.collection('customers').doc(input.customerId);
+        const transactionRef = input.idempotencyKey
+            ? customerRef.collection('transactions').doc(input.idempotencyKey)
+            : customerRef.collection('transactions').doc();
+        const vendorTransactionRef = vendorRef.collection('transactions').doc(transactionRef.id);
+
+        const result = await db.runTransaction(async (t) => {
+            const [customerDoc, existing] = await Promise.all([
+                t.get(customerRef),
+                input.idempotencyKey ? t.get(transactionRef) : Promise.resolve(null),
+            ]);
+
+            if (!customerDoc.exists) {
+                return { status: 404 as const };
+            }
+            if (existing && existing.exists) {
+                const prior = existing.data()!;
+                // Same key re-used for a different payload is a client bug, not a retry.
+                if (prior.type !== input.type || Number(prior.amount) !== input.amountNumber) {
+                    return { status: 409 as const };
+                }
+                return { status: 200 as const, transaction: prior };
+            }
+
+            const customerData = customerDoc.data()!;
+            const transaction = {
+                id: transactionRef.id,
+                vendorId: user.sub,
+                customerId: input.customerId,
+                type: input.type,
+                amount: input.amountNumber,
+                amountMinor: input.amountMinor.toString(),
+                description: input.description,
+                date: input.date,
+                // Legacy semantics: createdAt mirrors the entry date (existing
+                // screens sort on it). recordedAt is the server write time.
+                createdAt: input.date,
+                recordedAt: new Date(),
+                customer: {
+                    id: input.customerId,
+                    name: customerData.name ?? null,
+                    phoneNumber: customerData.phoneNumber ?? null, // Firestore rejects undefined
+                },
+            };
+
+            t.create(transactionRef, transaction);
+            t.create(vendorTransactionRef, transaction);
+            t.update(customerRef, {
+                balance: firebaseAdmin.firestore.FieldValue.increment(input.balanceChange),
+                updatedAt: new Date(),
+            });
+            t.update(vendorRef, {
+                totalPending: firebaseAdmin.firestore.FieldValue.increment(input.balanceChange),
+            });
+            // customer.ledgerTracked is read in THIS transaction, so a cutover snapshot
+            // (which sets it) is either entirely before or entirely after this write.
+            if (customerRequiresOutbox(customerData)) {
+                // Same transaction as the Khata write: the ledger event exists iff the transaction does.
+                t.create(
+                    vendorRef.collection('ledger_outbox').doc(transactionRef.id),
+                    buildKhataOutboxEvent({
+                        businessId: user.sub,
+                        transactionId: transactionRef.id,
+                        customerId: input.customerId,
+                        type: input.type,
+                        amountMinor: input.amountMinor,
+                        currency,
+                        date: input.date,
+                        timeZone: vendorData.timezone || vendorData.timeZone || 'Asia/Kolkata',
+                    })
+                );
+            }
+            return { status: 201 as const, transaction };
         });
 
-        // Commit all operations atomically
-        await batch.commit();
-
-        return NextResponse.json(transaction, { status: 201 });
+        if (result.status === 404) {
+            return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
+        }
+        if (result.status === 409) {
+            return NextResponse.json(
+                { error: 'Idempotency key was already used for a different transaction' },
+                { status: 409 }
+            );
+        }
+        return NextResponse.json(serializeFirestoreData(result.transaction), { status: result.status });
     } catch (error) {
         console.error('Add transaction error:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

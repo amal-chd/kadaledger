@@ -1,643 +1,245 @@
-'use client';
-
 import Link from 'next/link';
-import Image from 'next/image';
 import {
-    ArrowRight,
-    Play,
-    ChevronDown,
-    Plus,
-    Star,
-    CheckCircle2,
-    Users,
-    TrendingUp,
-    FileText,
-    Shield,
-    Smartphone,
-    CreditCard,
-    Zap,
-    Crown
+    BarChart3, BellRing, Boxes, Camera, Check, FileText, History, Lock, MessageCircle,
+    ReceiptText, ShieldCheck, Truck, Users, X,
 } from 'lucide-react';
-import { useState, useEffect } from 'react';
-import Aurora from './Aurora';
+import {
+    BrandBlobs, Button, Card, ClosingCta, Container, CtaPair, DarkBand, Eyebrow, FeatureCard, IconTile,
+    JsonLd, MediaPanel, Screenshot, Section, SectionHeader, ShowcaseRow, Stat,
+} from './ui';
+
+const features = [
+    { icon: Users, title: 'Customer khata', body: 'Every customer’s balance at a glance. Record credit given and payments received in seconds.' },
+    { icon: Truck, title: 'Supplier khata', body: 'What you owe wholesalers — purchases on credit and the payments you make, with due dates.' },
+    { icon: ReceiptText, title: 'GST invoices', body: 'Tax invoices with HSN, CGST + SGST or IGST by place of supply, numbered for each financial year.' },
+    { icon: Boxes, title: 'Inventory', body: 'Stock on hand, low-stock alerts and a movement history. Invoices reduce stock automatically.' },
+    { icon: BellRing, title: 'Reminders with UPI', body: 'A polite WhatsApp message with the balance and a UPI link for the exact amount.' },
+    { icon: FileText, title: 'PDF statements', body: 'Opening, running and closing balance — shared in one tap, accepted by any accountant.' },
+    { icon: Camera, title: 'Bill photos', body: 'Attach the bill or receipt to the entry it belongs to, so disputes end with one look.' },
+    { icon: BarChart3, title: 'GSTR-1 summary', body: 'B2B, B2C and HSN tables for the month from the invoices you issued, with CSV downloads.' },
+];
+
+const faqs: [string, string][] = [
+    ['Is Kada Ledger free?', 'You can start free and record customers, suppliers and entries straight away. See the pricing page for plans.'],
+    ['Do my customers need the app?', 'No. Reminders and statements go through WhatsApp or any app on your phone, and customers pay with their own UPI app.'],
+    ['Can I issue GST invoices?', 'Yes, from the web dashboard. Add your GSTIN in Settings and invoices become tax invoices with HSN, CGST + SGST or IGST by place of supply, and a GSTR-1 summary each month. Credit notes and e-invoicing (IRN) are not available yet.'],
+    ['Does it track stock?', 'Yes. Add items with opening stock; invoices reduce it, purchases and adjustments change it, and every change is kept in the item’s history. Low-stock items are flagged.'],
+    ['What if I record a wrong entry?', 'Choose Undo. Kada Ledger adds a correcting entry and fixes the balance; both stay in the history. Issued invoices are cancelled the same way — never deleted.'],
+    ['Can I delete a customer who still owes me?', 'Not by accident. A customer or supplier with a balance has to be settled first, so money records are never one tap from disappearing.'],
+    ['Is my data safe?', 'Passwords are stored hashed, repeated wrong sign-ins are blocked, attachments are only reachable by your signed-in account, and connections are encrypted.'],
+];
+
+const comingNext = ['Works offline', 'Hindi, Malayalam, Tamil and Arabic', 'Automatic due-date reminders', 'GST invoices and stock in the phone app', 'Credit notes and e-invoicing'];
+
+const compare: [string, boolean | string, boolean | string, boolean | string][] = [
+    ['Balance always adds up', true, false, 'If formulas are right'],
+    ['Reminder with a UPI pay link', true, false, false],
+    ['GST split (CGST/SGST/IGST)', true, false, 'Manual'],
+    ['Stock reduces when you bill', true, false, false],
+    ['Mistakes fixed without erasing', true, 'Overwriting', 'Overwriting'],
+    ['Same numbers on phone and desk', true, false, 'Sometimes'],
+];
+
+function Mark({ v }: { v: boolean | string }) {
+    if (v === true) return <span className="inline-grid h-6 w-6 place-items-center rounded-full bg-brand-soft text-brand-strong"><Check className="h-3.5 w-3.5" strokeWidth={3} aria-label="Yes" /></span>;
+    if (v === false) return <span className="inline-grid h-6 w-6 place-items-center rounded-full bg-slate-100 text-slate-400"><X className="h-3.5 w-3.5" strokeWidth={3} aria-label="No" /></span>;
+    return <span className="text-sm text-slate-500">{v}</span>;
+}
 
 export default function HomeContent() {
-    // FAQ State
-    const [openFaq, setOpenFaq] = useState<number | null>(0);
-    const [isScrolled, setIsScrolled] = useState(false);
-    // Pricing State
-    const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
-    const [isReportModalOpen, setIsReportModalOpen] = useState(false);
-
-    // Dynamic Pricing
-    const [plans, setPlans] = useState<any[]>([]);
-
-    useEffect(() => {
-        const fetchPlans = async () => {
-            try {
-                const res = await fetch('/api/plans');
-                if (res.ok) {
-                    const data = await res.json();
-                    setPlans(data);
-                }
-            } catch (error) {
-                console.error("Failed to fetch plans");
-            }
-        };
-        fetchPlans();
-    }, []);
-
-    const getPlanPrice = (planId: string) => {
-        const plan = plans.find(p => (p.id || p.name || '').toUpperCase() === planId.toUpperCase());
-        return plan ? plan.price : '...';
-    };
-
-
-    const scrollToFeatures = () => {
-        const element = document.getElementById('features');
-        if (element) {
-            element.scrollIntoView({ behavior: 'smooth' });
-        }
-    };
-
     return (
-        <main className="min-h-screen selection:bg-blue-500/30 overflow-hidden">
-            {/* View Report Modal */}
-            {isReportModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in text-white">
-                    <div className="bg-[#0B0F19] border border-white/10 rounded-3xl w-full max-w-lg overflow-hidden relative shadow-2xl shadow-accent/20 animate-scale-in">
-                        <div className="p-6 border-b border-white/10 flex justify-between items-center bg-white/5">
-                            <h3 className="font-bold text-xl text-white">Monthly Financial Report</h3>
-                            <button onClick={() => setIsReportModalOpen(false)} className="p-2 hover:bg-white/10 rounded-full transition-colors text-slate-400 hover:text-white">
-                                <ArrowRight className="rotate-45" size={20} />
-                            </button>
-                        </div>
-                        <div className="p-6 space-y-6">
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="p-4 rounded-2xl bg-primary/10 border border-primary/20">
-                                    <p className="text-sm text-slate-300/70 mb-1">Total Sales</p>
-                                    <p className="text-2xl font-bold text-primary">₹1,24,500</p>
-                                </div>
-                                <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
-                                    <p className="text-sm text-emerald-200/70 mb-1">Net Profit</p>
-                                    <p className="text-2xl font-bold text-emerald-400">₹45,200</p>
-                                </div>
-                            </div>
+        <>
+            <JsonLd data={{
+                '@context': 'https://schema.org',
+                '@type': 'FAQPage',
+                mainEntity: faqs.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
+            }} />
 
-                            <div>
-                                <h4 className="font-bold text-white mb-4 text-sm uppercase tracking-wider opacity-70">Top Transactions</h4>
-                                <div className="space-y-3">
-                                    {[
-                                        { name: 'Rahul S.', amount: '+₹12,000', type: 'Payment' },
-                                        { name: 'Inventory Restock', amount: '-₹45,000', type: 'Expense' },
-                                        { name: 'Priya M.', amount: '+₹8,500', type: 'Payment' },
-                                    ].map((tx, i) => (
-                                        <div key={i} className="flex justify-between items-center p-3 hover:bg-white/5 rounded-xl transition-colors border border-transparent hover:border-white/5">
-                                            <div className="flex items-center gap-3">
-                                                <div className={`w-8 h-8 rounded-full flex items-center justify-center ${tx.amount.startsWith('+') ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
-                                                    {tx.amount.startsWith('+') ? '↓' : '↑'}
-                                                </div>
-                                                <div>
-                                                    <p className="font-bold text-sm text-white">{tx.name}</p>
-                                                    <p className="text-xs text-slate-300/60">{tx.type}</p>
-                                                </div>
-                                            </div>
-                                            <span className={`font-bold ${tx.amount.startsWith('+') ? 'text-emerald-400' : 'text-red-400'}`}>{tx.amount}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <button onClick={() => setIsReportModalOpen(false)} className="w-full py-3 rounded-xl bg-accent text-white font-bold hover:bg-accent/90 transition-colors shadow-lg shadow-accent/20">
-                                Close Preview
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* HERO SECTION */}
-            <section className="relative pt-20 pb-8 md:pt-48 md:pb-32 overflow-hidden bg-[#050810]">
-                {/* Aurora Background */}
-                <div className="absolute inset-0 z-0">
-                    <Aurora
-                        colorStops={["#2563EB", "#7cff67", "#4F46E5"]}
-                        blend={0.5}
-                        amplitude={1.0}
-                        speed={1}
-                    />
-                </div>
-
-                {/* Ambient Background Overlays */}
-                <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
-                    <div className="absolute top-[-10%] left-[20%] w-[500px] h-[500px] bg-accent/10 rounded-full blur-[120px] mix-blend-screen animate-pulse"></div>
-                    <div className="absolute bottom-[10%] right-[20%] w-[400px] h-[400px] bg-indigo-600/10 rounded-full blur-[100px] mix-blend-screen animate-float"></div>
-                </div>
-
-                <div className="container-width relative z-10">
-                    <div className="text-center max-w-5xl mx-auto mb-8 md:mb-20">
-                        <h1 className="text-[34px] md:text-7xl xl:text-8xl font-bold text-white mb-4 md:mb-8 leading-[1.2] md:leading-[1.1] tracking-tight">
-                            India's Best <br />
-                            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400 text-glow">
-                                Online Khata App
-                            </span>
-                        </h1>
-
-                        <p className="text-slate-200/70 text-sm md:text-xl xl:text-2xl leading-relaxed mb-8 md:mb-10 max-w-3xl mx-auto font-medium">
-                            The most premium and secure online ledger book designed
-                            for Indian businesses to track customer credits and collect payments faster.
-                        </p>
-
-                        <div className="flex flex-row items-center justify-center gap-3 md:gap-4">
-                            <Link href="/register" className="bg-blue-600 text-white px-5 py-3 md:px-8 md:py-4 rounded-2xl font-bold text-sm md:text-lg hover:bg-blue-700 transition-all shadow-[0_0_40px_rgba(37,99,235,0.4)] hover:shadow-[0_0_60px_rgba(37,99,235,0.6)] flex items-center gap-2 group whitespace-nowrap">
-                                Get Started Free <ArrowRight className="w-4 h-4 md:w-5 md:h-5 group-hover:translate-x-1 transition-transform" />
-                            </Link>
-                            <button onClick={scrollToFeatures} className="bg-white/5 border border-white/10 text-white px-5 py-3 md:px-8 md:py-4 rounded-2xl font-bold text-sm md:text-lg hover:bg-white/10 transition-all backdrop-blur-md flex items-center gap-2 group whitespace-nowrap">
-                                Explore <Play size={16} className="fill-white" />
-                            </button>
-                        </div>
-
-                        {/* Social Proof */}
-                        <div className="mt-12 flex flex-col items-center gap-4">
-                            <div className="flex -space-x-3">
-                                {[1, 2, 3, 4].map(i => (
-                                    <div key={i} className="w-10 h-10 rounded-full border-2 border-[#0B0F19] overflow-hidden">
-                                        <Image
-                                            src={`/testimonials/vendor${i}.png`}
-                                            alt={`Vendor ${i}`}
-                                            width={40}
-                                            height={40}
-                                            className="w-full h-full object-cover"
-                                        />
-                                    </div>
-                                ))}
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <div className="flex">
-                                    {[1, 2, 3, 4, 5].map(i => <Star key={i} size={14} className="fill-yellow-500 text-yellow-500" />)}
-                                </div>
-                                <p className="text-slate-300/60 text-sm">Trusted by <span className="text-white font-bold">10,000+</span> vendors across India</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* App Mockup */}
-                    <div className="relative max-w-6xl mx-auto animate-fade-in-up">
-                        <div className="absolute -inset-1 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-[2.5rem] blur opacity-20 group-hover:opacity-40 transition duration-1000"></div>
-                        <div className="relative bg-[#0B0F19] rounded-[2rem] border border-white/10 p-2 md:p-4 shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-4 gap-4">
-                            {/* Dashboard Preview Cards - Integrated within the "mockup" effect */}
-                            <div className="hidden md:flex flex-col gap-4">
-                                <div className="glass-card p-4 rounded-2xl border border-white/5 bg-gradient-to-br from-blue-600/5 to-transparent">
-                                    <p className="text-[10px] text-slate-300/50 uppercase font-bold tracking-widest mb-1">Daily Collections</p>
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <p className="text-xl font-bold text-white">₹14,240</p>
-                                        <span className="text-[8px] text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded-full">+12%</span>
-                                    </div>
-                                    <div className="w-full bg-white/5 h-1.5 rounded-full overflow-hidden">
-                                        <div className="bg-gradient-to-r from-blue-600 to-indigo-500 h-full w-[70%] shadow-[0_0_10px_rgba(59,130,246,0.5)]"></div>
-                                    </div>
-                                </div>
-                                <div className="glass-card p-4 rounded-2xl border border-white/5 flex-1 flex flex-col">
-                                    <p className="text-[10px] text-slate-300/50 uppercase font-bold tracking-widest mb-4">Customer Growth</p>
-                                    <div className="flex-1 flex items-end gap-2">
-                                        {[60, 40, 80, 50, 90, 60, 75].map((h, i) => (
-                                            <div key={i} className="flex-1 bg-gradient-to-t from-blue-600/20 to-indigo-600/20 rounded-t-md hover:from-blue-500 hover:to-indigo-500 transition-all duration-500 cursor-pointer" style={{ height: `${h}%` }}></div>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Center App Preview */}
-                            <div className="md:col-span-2 relative aspect-[14/10] bg-[#0F172A] rounded-2xl overflow-hidden border border-white/10 shadow-2xl group/app">
-                                <div className="absolute inset-0 bg-gradient-to-br from-blue-600/5 to-transparent"></div>
-
-                                {/* Status Bar */}
-                                <div className="h-6 bg-white/5 border-b border-white/5 px-4 flex justify-between items-center">
-                                    <div className="text-[8px] text-white/40 font-bold">10:45 AM</div>
-                                    <div className="flex gap-1.5">
-                                        <div className="w-1.5 h-1.5 rounded-full bg-white/20"></div>
-                                        <div className="w-1.5 h-1.5 rounded-full bg-white/20"></div>
-                                        <div className="w-3 h-1.5 rounded-sm bg-blue-500/60"></div>
-                                    </div>
-                                </div>
-
-                                {/* Mock UI Elements */}
-                                <div className="p-4 h-full flex flex-col">
-                                    <div className="flex justify-between items-center mb-6">
-                                        <div className="flex items-center gap-2">
-                                            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center font-bold text-white text-xs shadow-lg">K</div>
-                                            <span className="text-[10px] font-bold text-white/60">Kada Ledger</span>
-                                        </div>
-                                        <div className="flex gap-2">
-                                            <div className="w-20 h-7 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center text-[10px] font-bold text-primary">Add Customer </div>
-                                            <div className="w-7 h-7 rounded-full bg-white/5 border border-white/5 flex items-center justify-center">
-                                                <Plus size={12} className="text-white/40" />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="space-y-3">
-                                        {[
-                                            { n: 'Rahul Sharma', r: 'Payment Received', a: '+₹5,000', img: 'bg-blue-500', t: '5m ago' },
-                                            { n: 'Priya Singh', r: 'Invoice Sent', a: '₹2,200', img: 'bg-purple-500', t: '12m ago' },
-                                            { n: 'Amit Kumar', r: 'Payment Pending', a: '₹12,000', img: 'bg-indigo-500', t: '1h ago' },
-                                            { n: 'Modern Bakers', r: 'Balance Updated', a: '₹4,500', img: 'bg-emerald-500', t: '2h ago' },
-                                        ].map((u, i) => (
-                                            <div key={i} className="flex items-center gap-3 p-2.5 rounded-xl bg-white/[0.02] border border-white/5 hover:bg-white/[0.05] hover:border-white/10 transition-all cursor-pointer group/item">
-                                                <div className={`w-9 h-9 rounded-full ${u.img} flex items-center justify-center text-white font-bold text-xs shadow-lg group-hover/item:scale-110 transition-transform`}>
-                                                    {u.n.charAt(0)}
-                                                </div>
-                                                <div className="flex-1">
-                                                    <div className="flex justify-between items-center">
-                                                        <h4 className="text-xs font-bold text-white group-hover/item:text-blue-300 transition-colors">{u.n}</h4>
-                                                        <span className="text-[8px] text-white/30">{u.t}</span>
-                                                    </div>
-                                                    <p className="text-[10px] text-slate-300/50">{u.r}</p>
-                                                </div>
-                                                <span className={`text-xs font-bold ${u.a.includes('+') ? 'text-emerald-400' : 'text-slate-300'}`}>{u.a}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Tab Bar Mockup */}
-                                <div className="absolute bottom-0 w-full h-12 bg-[#0B0F19]/90 backdrop-blur-md border-t border-white/5 flex justify-around items-center px-4">
-                                    {[1, 2, 3, 4].map(i => (
-                                        <div key={i} className={`h-1.5 rounded-full transition-all ${i === 1 ? 'w-6 bg-blue-500' : 'w-1.5 bg-white/10'}`}></div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {/* Card 3: Balance */}
-                            <div className="glass-card p-8 md:row-span-2 flex flex-col animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
-                                <h3 className="text-sm font-medium text-slate-300/80 mb-2">Total Balance</h3>
-                                <div className="flex items-end gap-3 mb-8">
-                                    <span className="text-5xl font-bold text-white">₹78,500</span>
-
-                                </div>
-
-                                <div className="flex-1 flex items-end justify-between gap-1.5 h-[160px] md:h-[200px]">
-                                    {[40, 65, 30, 85, 50, 90, 60].map((h, i) => (
-                                        <div key={i} className="flex-1 bg-white/10 rounded-t-lg relative group overflow-hidden" style={{ height: `${h}%` }}>
-                                            <div className="absolute inset-0 bg-gradient-to-t from-blue-600/40 to-indigo-600/40 opacity-50 group-hover:opacity-100 transition-opacity duration-500"></div>
-                                            {i === 5 && <div className="absolute inset-0 bg-blue-500 shadow-[0_0_20px_rgba(59,130,246,0.5)]"></div>}
-                                        </div>
-                                    ))}
-                                </div>
-                                <div className="flex justify-between mt-6 text-[10px] text-slate-300/30 font-bold uppercase tracking-tighter">
-                                    <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
-                                </div>
-                            </div>
-
-                            {/* Card 4: Data Analysis */}
-                            <div className="md:col-span-3 glass-card p-6 flex items-center justify-between animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
-                                <div className="flex items-center gap-4">
-                                    <div className="w-12 h-12 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center">
-                                        <TrendingUp className="text-primary" size={24} />
-                                    </div>
-                                    <div>
-                                        <h3 className="font-bold text-white">Advanced Recovery & Growth Analysis</h3>
-                                        <p className="text-sm text-slate-300/40">Real-time financial insights for your business</p>
-                                    </div>
-                                </div>
-                                <button
-                                    onClick={() => setIsReportModalOpen(true)}
-                                    className="font-bold text-white bg-blue-600 px-6 py-2.5 rounded-xl hover:bg-blue-700 transition-all shadow-lg shadow-accent/20"
-                                >
-                                    View Full Report
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* PARTNERS */}
-            <section className="py-6 md:py-10 border-t border-white/5 border-b bg-[#0B0F19]">
-                <div className="container-width">
-                    <div className="relative w-full overflow-hidden">
-                        <div className="flex w-max animate-marquee gap-12 md:gap-24 opacity-50 hover:opacity-100 transition-opacity duration-500">
-                            {[...Array(2)].map((_, widthIndex) => (
-                                <div key={widthIndex} className="flex gap-12 md:gap-24 items-center shrink-0">
-                                    {['Sharma General Store', 'Kerala Mart', 'Gupta Traders', 'Lakshmi Textiles', 'Deccan Spices', 'Yummy Resturant', 'Sai Electronics'].map((logo, i) => (
-                                        <div key={i} className="text-xl md:text-2xl font-bold text-white flex items-center gap-2 font-serif tracking-widest whitespace-nowrap">
-                                            {logo}
-                                        </div>
-                                    ))}
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* FEATURES / ABOUT */}
-            {/* CORE FEATURES SECTION */}
-            <section className="py-16 md:py-40 relative" id="features">
-                {/* Decorative Elements */}
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full pointer-events-none">
-                    <div className="absolute top-1/4 left-0 w-[500px] h-[500px] bg-accent/5 rounded-full blur-[120px]"></div>
-                    <div className="absolute bottom-1/4 right-0 w-[500px] h-[500px] bg-indigo-600/5 rounded-full blur-[120px]"></div>
-                </div>
-
-                <div className="container-width relative z-10">
-                    <div className="text-center mb-10 md:mb-24">
-                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold uppercase tracking-widest mb-6">
-                            <Zap size={14} /> Powering Modern India
-                        </div>
-                        <h2 className="text-3xl md:text-6xl font-bold text-white mb-6 tracking-tight">
-                            Everything you need to <br />
-                            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">Scale Digitally</span>
-                        </h2>
-                        <p className="text-slate-200/70 text-lg md:text-xl leading-relaxed font-light">
-                            Stop relying on paper ledgers and confusing spreadsheets. Kada Ledger brings all your business financial needs into one secure, easy-to-use mobile application.
-                            Manage staff, track customer credits, and generate invoices in seconds.
-                        </p>
-                    </div>
-
-                    {/* Bento Grid Layout */}
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-6 h-auto md:h-[700px]">
-                        {/* 1. Team Management (Large Left) */}
-                        <div className="md:col-span-7 group relative overflow-hidden glass-card rounded-[2.5rem] border border-white/5 p-8 md:p-12 flex flex-col justify-between hover:border-primary/30 transition-all duration-500">
-                            <div className="absolute top-0 right-0 p-12 opacity-5 scale-150 rotate-12 group-hover:opacity-10 transition-opacity">
-                                <Users size={300} strokeWidth={1} className="text-primary" />
-                            </div>
-                            <div className="relative z-10">
-                                <div className="w-16 h-16 rounded-2xl bg-accent/20 flex items-center justify-center text-primary mb-8 border border-primary/20 group-hover:scale-110 transition-transform">
-                                    <Users size={32} />
-                                </div>
-                                <h3 className="text-3xl font-bold text-white mb-4">Team Management</h3>
-                                <p className="text-slate-200/60 text-lg max-w-md leading-relaxed">
-                                    Add staff and assign specific roles to manage your shop effectively. Control access and track staff performance in real-time.
-                                </p>
-                            </div>
-                            {/* Mock Staff List Visual */}
-                            <div className="mt-12 flex flex-wrap gap-4">
-                                {[
-                                    { name: 'Arjun', role: 'Manager' },
-                                    { name: 'Sita', role: 'Sales' },
-                                    { name: 'Kushal', role: 'Staff' }
-                                ].map((staff, i) => (
-                                    <div key={i} className="flex items-center gap-3 px-4 py-2 rounded-xl bg-white/5 border border-white/10 backdrop-blur-sm">
-                                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-indigo-500"></div>
-                                        <div>
-                                            <p className="text-xs font-bold text-white">{staff.name}</p>
-                                            <p className="text-[10px] text-primary">{staff.role}</p>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* 2. Data Security (Right Top) */}
-                        <div className="md:col-span-5 group relative overflow-hidden glass-card rounded-[2.5rem] border border-white/5 p-8 md:p-10 flex flex-col hover:border-emerald-500/30 transition-all duration-500">
-                            <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 flex items-center justify-center text-emerald-400 mb-6 border border-emerald-500/20 group-hover:scale-110 transition-transform">
-                                <Shield size={28} />
-                            </div>
-                            <h3 className="text-2xl font-bold text-white mb-3">Data Security</h3>
-                            <p className="text-slate-200/60 leading-relaxed mb-8">
-                                Automatic backups and industrial-grade encryption keep your business data safe and always recoverable.
-                            </p>
-                            <div className="mt-auto flex justify-center py-4 bg-white/5 rounded-2xl border border-white/5">
-                                <div className="flex items-center gap-3 text-emerald-400 text-sm font-bold animate-pulse">
-                                    <CheckCircle2 size={20} /> Encrypted & Secure
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* 3. GST Billing (Left Bottom) */}
-                        <div className="md:col-span-5 group relative overflow-hidden glass-card rounded-[2.5rem] border border-white/5 p-8 md:p-10 flex flex-col hover:border-purple-500/30 transition-all duration-500">
-                            <div className="w-14 h-14 rounded-2xl bg-purple-500/10 flex items-center justify-center text-purple-400 mb-6 border border-purple-500/20 group-hover:scale-110 transition-transform">
-                                <FileText size={28} />
-                            </div>
-                            <h3 className="text-2xl font-bold text-white mb-3">GST Billing</h3>
-                            <p className="text-slate-200/60 leading-relaxed mb-6">
-                                Generate professional, GST-compliant invoices in a single tap. Manage tax filings with ease.
-                            </p>
-                            {/* Mock Invoice Visual */}
-                            <div className="mt-auto bg-slate-900/50 rounded-2xl p-4 border border-white/5">
-                                <div className="flex justify-between items-center mb-4">
-                                    <div className="w-12 h-2 bg-white/10 rounded-full"></div>
-                                    <div className="w-8 h-2 bg-purple-500/30 rounded-full"></div>
-                                </div>
-                                <div className="space-y-2">
-                                    <div className="w-full h-1 bg-white/5 rounded-full"></div>
-                                    <div className="w-2/3 h-1 bg-white/5 rounded-full"></div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* 4. Mobile First (Right Bottom - Large) */}
-                        <div className="md:col-span-7 group relative overflow-hidden bg-gradient-to-br from-blue-600/10 to-indigo-600/10 rounded-[2.5rem] border border-primary/10 p-8 md:p-12 flex flex-col md:flex-row gap-12 hover:border-primary/30 transition-all duration-500">
-                            <div className="flex-1 flex flex-col justify-center">
-                                <div className="w-16 h-16 rounded-2xl bg-accent/20 flex items-center justify-center text-primary mb-8 border border-primary/20 group-hover:scale-110 transition-transform">
-                                    <Smartphone size={32} />
-                                </div>
-                                <h3 className="text-3xl font-bold text-white mb-4">Mobile First</h3>
-                                <p className="text-slate-200/60 text-lg leading-relaxed">
-                                    A slick, fast application optimized for any Android or iOS device. Manage your business from anywhere in the world.
-                                </p>
-                            </div>
-                            <div className="flex-1 flex items-center justify-center">
-                                {/* Simple Mock Phone */}
-                                <div className="w-32 h-64 bg-[#0B0F19] border-[6px] border-white/10 rounded-[2rem] shadow-2xl relative overflow-hidden group-hover:rotate-6 transition-transform duration-700">
-                                    <div className="absolute top-0 left-1/2 -translate-x-1/2 w-12 h-4 bg-white/10 rounded-b-xl"></div>
-                                    <div className="p-4 pt-10 space-y-3">
-                                        <div className="w-12 h-12 rounded-lg bg-accent/20 mx-auto"></div>
-                                        <div className="w-full h-2 bg-white/5 rounded-full"></div>
-                                        <div className="w-1/2 h-2 bg-white/5 rounded-full mx-auto"></div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* TRUST SECTION */}
-            {/* NUMBERS SECTION */}
-            <section className="py-10 md:py-24 relative overflow-hidden">
-                <div className="container-width">
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-12">
-                        {[
-                            { label: "Active Merchants", value: "100K+" },
-                            { label: "Daily Transactions", value: "₹50Cr+" },
-                            { label: "Trust Score", value: "4.9/5" },
-                            { label: "India Locations", value: "500+" }
-                        ].map((stat, i) => (
-                            <div key={i} className="text-center group">
-                                <div className="text-2xl md:text-5xl font-extrabold text-white mb-1 md:mb-2 text-glow group-hover:scale-110 transition-transform duration-500">{stat.value}</div>
-                                <div className="text-[10px] md:text-sm text-blue-300/50 font-bold uppercase tracking-[0.2em]">{stat.label}</div>
-                            </div>
+            {/* Hero */}
+            <section data-hero className="relative isolate overflow-hidden bg-[#fff8f3]">
+                <BrandBlobs />
+                <Container className="pb-10 pt-14 text-center sm:pt-20">
+                    <Link href="/features#invoices" className="inline-flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-3 text-[13px] font-medium text-ink ring-1 ring-inset ring-slate-200 hover:ring-slate-300">
+                        <span className="rounded-full bg-sun px-2 py-0.5 text-xs font-semibold">New</span>
+                        GST invoices and inventory
+                    </Link>
+                    <h1 className="mx-auto mt-6 max-w-4xl font-display text-5xl font-extrabold leading-[1.02] tracking-[-0.045em] text-ink sm:text-6xl lg:text-7xl">
+                        Every balance.<br /><span className="text-brand">Recorded right.</span>
+                    </h1>
+                    <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-8 text-slate-600 sm:text-xl">
+                        The khata for shops that give credit: record what customers owe and what you owe suppliers, send reminders with a UPI link, bill with GST and keep stock in check.
+                    </p>
+                    <CtaPair className="mt-9 justify-center" primaryLabel="Start free" secondaryLabel="See how it works" secondaryHref="#how" />
+                    <ul className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-slate-500">
+                        {['Free to start', 'No card needed', 'Phone and web'].map((t) => (
+                            <li key={t} className="flex items-center gap-1.5"><Check className="h-4 w-4 text-brand" strokeWidth={3} aria-hidden="true" />{t}</li>
                         ))}
-                    </div>
-                </div>
-            </section>
-
-            {/* PRICING PREVIEW SECTION */}
-            <section className="py-16 md:py-32 relative overflow-hidden" id="pricing">
-                <div className="container-width relative z-10">
-                    <div className="glass-card rounded-[3.5rem] border border-white/5 bg-gradient-to-br from-blue-600/5 via-transparent to-indigo-600/5 p-8 md:p-20 overflow-hidden relative">
-                        {/* Background Accents */}
-                        <div className="absolute top-0 right-0 w-96 h-96 bg-accent/10 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/2"></div>
-                        <div className="absolute bottom-0 left-0 w-80 h-80 bg-indigo-600/10 rounded-full blur-[100px] translate-y-1/2 -translate-x-1/2"></div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center relative z-10">
-                            <div>
-                                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-bold uppercase tracking-widest mb-6">
-                                    <CreditCard size={14} /> Transparent Pricing
-                                </div>
-                                <h2 className="text-4xl md:text-6xl font-bold text-white mb-8 leading-[1.1]">
-                                    Plans designed to <br />
-                                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">Scale with You</span>
-                                </h2>
-                                <p className="text-slate-200/60 text-lg md:text-xl leading-relaxed mb-10">
-                                    Whether you're a small roadside shop or a multi-city retail chain, we have a plan that fits your business needs. No hidden fees, just pure value.
-                                </p>
-                                <div className="flex flex-col sm:flex-row gap-4">
-                                    <Link href="/pricing" className="bg-blue-600 text-white px-8 py-4 rounded-2xl font-bold text-lg hover:bg-blue-700 transition-all shadow-[0_0_40px_rgba(37,99,235,0.3)] flex items-center justify-center gap-2 group">
-                                        View All Plans <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
-                                    </Link>
-                                    <Link href="/register?plan=trial" className="bg-white/5 border border-white/10 text-white px-8 py-4 rounded-2xl font-bold text-lg hover:bg-white/10 transition-all backdrop-blur-md flex items-center justify-center">
-                                        Start 14-Day Free Trial
-                                    </Link>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                {[
-                                    {
-                                        title: 'Starter',
-                                        desc: 'Perfect for local merchants exploring digital ledger solutions.',
-                                        icon: <Smartphone className="text-primary" />
-                                    },
-                                    {
-                                        title: 'Premium',
-                                        desc: 'Advanced tools for growing businesses with staff management.',
-                                        icon: <Crown className="text-indigo-400" />
-                                    }
-                                ].map((item, i) => (
-                                    <div key={i} className="p-6 rounded-3xl bg-white/5 border border-white/5 hover:border-white/20 transition-all hover:-translate-y-1">
-                                        <div className="w-12 h-12 rounded-xl bg-white/5 flex items-center justify-center mb-4 border border-white/5">
-                                            {item.icon}
-                                        </div>
-                                        <h4 className="text-lg font-bold text-white mb-2">{item.title}</h4>
-                                        <p className="text-sm text-slate-200/40 leading-relaxed font-medium">
-                                            {item.desc}
-                                        </p>
-                                    </div>
-                                ))}
-                            </div>
+                    </ul>
+                </Container>
+                <Container className="relative pb-16 sm:pb-24">
+                    <div className="relative mx-auto max-w-5xl">
+                        <Screenshot src="/screens/web-invoice.webp" alt="A GST tax invoice in the Kada Ledger web dashboard with CGST and SGST split" width={2000} height={1250} url="thekada.in/dashboard/invoices" priority sizes="(min-width: 1024px) 1024px, 100vw" />
+                        <div className="absolute -bottom-10 -left-14 hidden w-[220px] lg:block">
+                            <Screenshot src="/screens/app-home.webp" alt="Kada Ledger phone app home screen with balances and overdue customers" width={660} height={1434} chrome="phone" />
+                        </div>
+                        <div className="absolute -right-10 top-1/3 hidden items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-xl shadow-ink/10 ring-1 ring-ink/5 xl:flex">
+                            <span className="grid h-10 w-10 place-items-center rounded-full bg-[#25D366] text-white"><MessageCircle className="h-5 w-5" aria-hidden="true" /></span>
+                            <span><span className="block text-sm font-semibold text-ink">Reminder on WhatsApp</span><span className="block text-xs text-slate-500">with a UPI link for the exact amount</span></span>
                         </div>
                     </div>
-                </div>
+                </Container>
             </section>
+
+            {/* Facts band */}
+            <Section tight>
+                <div className="grid grid-cols-2 gap-8 divide-slate-200 text-center md:grid-cols-4 md:divide-x">
+                    <Stat value="₹0" label="to start — no card needed" />
+                    <Stat value="0.01" label="every amount exact to the paisa" />
+                    <Stat value="3 taxes" label="CGST, SGST, IGST split for you" />
+                    <Stat value="100%" label="of corrections kept in the history" />
+                </div>
+            </Section>
+
+            {/* Walkthrough */}
+            <Section id="how" tone="muted">
+                <SectionHeader align="center" eyebrow="One app" title={<>From credit given<br className="hidden sm:block" /> to money collected</>}
+                    lead="Kada Ledger replaces the notebook, the reminder calls and the billing spreadsheet with one flow your customers already understand." />
+                <div className="mt-16 space-y-24 sm:mt-20 sm:space-y-32">
+                    <ShowcaseRow eyebrow="Khata" title="Know who owes what, at a glance"
+                        bullets={['Customers sorted by who owes most', 'Due dates and “overdue 6 days” labels', 'Credit limits with an over-limit warning']}
+                        link={{ href: '/features#customers', label: 'Customer and supplier khata' }}
+                        media={<MediaPanel><Screenshot src="/screens/app-khata.webp" alt="Customer list with balances, due dates and over-limit labels" width={660} height={1434} chrome="phone" /></MediaPanel>}>
+                        Record credit and payments in seconds at the counter. Suppliers get their own khata, so you also see what you owe and when.
+                    </ShowcaseRow>
+                    <ShowcaseRow reverse eyebrow="Collect" title="Reminders customers actually pay"
+                        bullets={['WhatsApp message with balance and due date', 'UPI link for the exact amount', 'PDF statement with running balance']}
+                        link={{ href: '/features#reminders', label: 'Reminders and statements' }}
+                        media={<MediaPanel><Screenshot src="/screens/app-entry.webp" alt="Recording a payment with a preview of the new balance" width={660} height={1434} chrome="phone" /></MediaPanel>}>
+                        One tap opens WhatsApp with a polite message. Your customer pays from the UPI app they already use — no app for them to install.
+                    </ShowcaseRow>
+                    <ShowcaseRow eyebrow="Bill" title="GST invoices without the spreadsheet"
+                        bullets={['HSN, CGST + SGST or IGST by place of supply', 'Numbered for each financial year (INV/26-27/0001)', 'GSTR-1 summary with B2B, B2C and HSN CSVs']}
+                        link={{ href: '/features#invoices', label: 'GST invoicing' }}
+                        media={<Screenshot src="/screens/web-gst.webp" alt="GSTR-1 working summary with taxable value, CGST and SGST totals" width={2000} height={1250} url="thekada.in/dashboard/gst" />}>
+                        Pick the customer and items; tax, round-off and amount in words are worked out for you. The invoice lands in the customer’s khata in the same step.
+                    </ShowcaseRow>
+                    <ShowcaseRow reverse eyebrow="Stock" title="Stock that keeps itself up to date"
+                        bullets={['Invoices reduce stock automatically', 'Low-stock alerts per item', 'Every change kept in the item’s history']}
+                        link={{ href: '/features#inventory', label: 'Inventory' }}
+                        media={<Screenshot src="/screens/web-inventory.webp" alt="Inventory list with stock value and low-stock items" width={2000} height={1250} url="thekada.in/dashboard/inventory" />}>
+                        Add items once with HSN and GST rate, then bill from them. Stock in, adjustments and sales are recorded as movements — stock can’t go below zero by mistake.
+                    </ShowcaseRow>
+                </div>
+            </Section>
+
+            {/* Everything band */}
+            <div className="bg-white py-6 sm:py-10">
+                <DarkBand>
+                    <SectionHeader dark align="center" eyebrow="Everything in one place" title="Built for how shops really work" lead="Available today on the Kada Ledger app and web dashboard." />
+                    <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        {features.map((f) => <FeatureCard key={f.title} dark icon={f.icon} title={f.title}>{f.body}</FeatureCard>)}
+                    </div>
+                    <div className="mt-12 flex justify-center"><Button href="/features" variant="light" arrow>See all features</Button></div>
+                </DarkBand>
+            </div>
+
+            {/* Trust */}
+            <Section>
+                <SectionHeader eyebrow="Records you can trust" title="Money records that never quietly change" lead="The rules accountants use, built in — so your khata stands up when it matters." />
+                <div className="mt-12 grid gap-4 md:grid-cols-3">
+                    {[
+                        { icon: History, title: 'Corrections stay visible', body: 'Undo adds an opposite entry instead of erasing, and cancelled invoices keep their number. Everyone sees the same honest history.' },
+                        { icon: ShieldCheck, title: 'Exact to the paisa', body: 'Amounts are stored as whole paise and “1,000” is never misread as 1. Tax is rounded per line, so printed lines add up to the printed total.' },
+                        { icon: Lock, title: 'Protected account', body: 'Hashed passwords, blocked guessing, private attachments, and the phone session kept in the device’s secure keychain.' },
+                    ].map((t) => (
+                        <Card key={t.title}>
+                            <IconTile icon={t.icon} />
+                            <h3 className="mt-5 font-display text-xl font-bold text-ink">{t.title}</h3>
+                            <p className="mt-2 text-[15px] leading-7 text-slate-600">{t.body}</p>
+                        </Card>
+                    ))}
+                </div>
+            </Section>
+
+            {/* Compare */}
+            <Section tone="muted">
+                <SectionHeader align="center" eyebrow="Why switch" title="Better than the notebook and the spreadsheet" />
+                <div className="mx-auto mt-12 max-w-4xl overflow-x-auto rounded-[28px] border border-slate-200 bg-white">
+                    <table className="w-full min-w-[560px] text-left">
+                        <thead>
+                            <tr className="border-b border-slate-100 text-sm">
+                                <th className="p-5 font-medium text-slate-500"><span className="sr-only">Feature</span></th>
+                                <th className="p-5 text-center font-display font-bold text-ink">Kada Ledger</th>
+                                <th className="p-5 text-center font-medium text-slate-500">Paper khata</th>
+                                <th className="p-5 text-center font-medium text-slate-500">Spreadsheet</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {compare.map(([label, a, b, c]) => (
+                                <tr key={label}>
+                                    <td className="p-5 text-[15px] font-medium text-ink">{label}</td>
+                                    <td className="bg-brand-soft/40 p-5 text-center"><Mark v={a} /></td>
+                                    <td className="p-5 text-center"><Mark v={b} /></td>
+                                    <td className="p-5 text-center"><Mark v={c} /></td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </Section>
+
+            {/* Steps */}
+            <Section>
+                <SectionHeader align="center" eyebrow="Get started" title="Up and running in three steps" />
+                <ol className="mt-14 grid gap-4 md:grid-cols-3">
+                    {[
+                        ['Create your account', 'Sign up with your phone number. Add your business name — and your GSTIN if you bill with GST.'],
+                        ['Add customers and items', 'Add the people you give credit to, your suppliers, and the items you sell with opening stock.'],
+                        ['Record, bill and collect', 'Record entries at the counter, issue invoices, and send reminders with a UPI link.'],
+                    ].map(([title, body], i) => (
+                        <li key={title}>
+                            <Card className="h-full">
+                                <span className="grid h-10 w-10 place-items-center rounded-full bg-ink font-display text-lg font-bold text-sun">{i + 1}</span>
+                                <h3 className="mt-5 font-display text-xl font-bold text-ink">{title}</h3>
+                                <p className="mt-2 text-[15px] leading-7 text-slate-600">{body}</p>
+                            </Card>
+                        </li>
+                    ))}
+                </ol>
+            </Section>
+
+            {/* Coming next */}
+            <Section tone="brand" tight>
+                <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
+                    <div>
+                        <Eyebrow>Coming next</Eyebrow>
+                        <h2 className="mt-4 font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">In development — not available yet</h2>
+                    </div>
+                    <ul className="flex flex-wrap gap-2 lg:max-w-2xl lg:justify-end">
+                        {comingNext.map((c) => <li key={c} className="rounded-full bg-white px-4 py-2 text-sm font-medium text-ink ring-1 ring-inset ring-brand-wash">{c}</li>)}
+                    </ul>
+                </div>
+            </Section>
 
             {/* FAQ */}
-            <section className="py-12 md:py-24 relative overflow-hidden">
-                <div className="container-width max-w-4xl mx-auto">
-                    <h2 className="text-3xl md:text-5xl font-bold text-white mb-10 md:mb-16 text-center">Frequently Asked Questions</h2>
-
-                    <div className="space-y-4">
-                        {[
-                            {
-                                q: 'What is Kada Ledger?',
-                                a: 'Kada Ledger is India\'s most premium digital khata and credit management app. It replaces traditional paper ledgers with a secure, cloud-based system that helps you track customer dues, manage staff, and automate payment reminders.'
-                            },
-                            {
-                                q: 'Is my data safe if I lose my phone?',
-                                a: 'Yes, 100%. Your data is securely synced to our cloud servers in real-time. Even if you lose your phone, you can simply log in to your account on a new device using your registered phone number, and all your data will be restored instantly.'
-                            },
-                            {
-                                q: 'How do WhatsApp reminders work?',
-                                a: 'Kada Ledger allows you to send automated or manual payment reminders directly to your customers via WhatsApp. This professional approach helps you collect payments 3x faster without the need for awkward personal follow-ups.'
-                            },
-                            {
-                                q: 'Can I accept online payments?',
-                                a: 'Absolutely. You can send payment links along with invoices or reminders. Customers can pay you using UPI (Google Pay, PhonePe, Paytm), Credit Cards, or Net Banking, and the amount is settled directly to your bank account.'
-                            },
-                            {
-                                q: 'Is it suitable for my business?',
-                                a: 'Kada Ledger is built for any business that offers credit (udhar). It is perfect for Kirana stores, Wholesalers, Distributors, Mobile Shops, Pharmacies, Garment Stores, and even Freelancers.'
-                            },
-                            {
-                                q: 'Is it GST compliant?',
-                                a: 'Yes, our invoicing system is fully GST compliant. You can generate professional invoices with your branding and easily export GSTR-1 and GSTR-3B reports for seamless tax filing.'
-                            },
-                            {
-                                q: 'How much does it cost?',
-                                a: `We offer a feature-rich "Starter" plan that is free forever for small businesses. For advanced features like Staff Management, Custom Branding, and Priority Support, our Premium plans start at just ₹${getPlanPrice('MONTHLY')}/month.`
-                            }
-                        ].map((faq, i) => (
-                            <div key={i} className="glass-panel border border-white/5 overflow-hidden">
-                                <button
-                                    onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                                    className="w-full flex items-center justify-between p-6 text-left"
-                                >
-                                    <span className="font-bold text-lg text-slate-200">{faq.q}</span>
-                                    <ChevronDown className={`text-slate-500 transition-transform duration-300 ${openFaq === i ? 'rotate-180' : ''}`} />
-                                </button>
-                                <div
-                                    className={`px-6 text-slate-400 leading-relaxed overflow-hidden transition-all duration-300 ${openFaq === i ? 'max-h-48 pb-6 opacity-100' : 'max-h-0 opacity-0'}`}
-                                >
-                                    {faq.a}
-                                </div>
-                            </div>
+            <Section id="faq">
+                <div className="grid gap-12 lg:grid-cols-[1fr_1.6fr]">
+                    <SectionHeader eyebrow="FAQ" title="Questions shop owners ask" lead={<>Something else? <Link href="/contact" className="font-semibold text-brand-strong underline underline-offset-4">Talk to us</Link>.</>} />
+                    <div className="divide-y divide-slate-200 rounded-[28px] border border-slate-200 bg-white">
+                        {faqs.map(([q, a]) => (
+                            <details key={q} className="group p-6">
+                                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 font-display text-lg font-semibold text-ink [&::-webkit-details-marker]:hidden">
+                                    {q}
+                                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 transition group-open:rotate-45 group-open:bg-ink group-open:text-sun" aria-hidden="true">+</span>
+                                </summary>
+                                <p className="mt-3 text-[15px] leading-7 text-slate-600">{a}</p>
+                            </details>
                         ))}
                     </div>
                 </div>
-            </section>
+            </Section>
 
-            {/* DOWNLOAD CTA */}
-            <section className="py-12 md:py-20 relative overflow-hidden">
-                <div className="container-width">
-                    <div className="bg-gradient-to-r from-blue-900 to-indigo-900 rounded-[3rem] p-12 md:p-20 relative overflow-hidden border border-white/10 text-center">
-                        <div className="relative z-10 max-w-3xl mx-auto">
-                            <h2 className="text-3xl md:text-5xl font-bold text-white mb-8">Ready to grow your business?</h2>
-                            <p className="text-slate-200/70 text-lg mb-12">
-                                Join 10,000+ merchants who are already using Kada Ledger to manage their credits
-                                and payments more effectively. Download the app today.
-                            </p>
-                            <div className="flex flex-col sm:flex-row items-center justify-center gap-6">
-                                {/* Google Play Button */}
-                                <Link
-                                    href="#"
-                                    className="group relative px-8 py-4 bg-black hover:bg-gray-900 rounded-2xl transition-all hover:scale-105 active:scale-95 shadow-xl hover:shadow-blue-500/20 border border-white/10 flex items-center gap-4 min-w-[200px]"
-                                >
-                                    <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none">
-                                        <path d="M3.609 1.814L13.792 12 3.61 22.186a.996.996 0 01-.61-.92V2.734a1 1 0 01.609-.92z" fill="#32BBFF" />
-                                        <path d="M14.5 12.707l3.607 3.606-10.49 5.873a1.004 1.004 0 01-.618.001l10.5-5.874-3-3.006z" fill="#32BBFF" />
-                                        <path d="M18.106 16.313l3.888-2.178a1 1 0 000-1.77l-3.888-2.178-3.606 3.606 3.606 3.606v-.086z" fill="#32BBFF" />
-                                        <path d="M14.5 11.293L7.617 4.314 18.106 10.187l-3.606 3.606z" fill="#32BBFF" />
-                                    </svg>
-                                    <div className="text-left">
-                                        <div className="text-[10px] text-white/70 font-medium">GET IT ON</div>
-                                        <div className="text-lg font-bold text-white">Google Play</div>
-                                    </div>
-                                </Link>
-
-                                {/* App Store Button */}
-                                <Link
-                                    href="#"
-                                    className="group relative px-8 py-4 bg-black hover:bg-gray-900 rounded-2xl transition-all hover:scale-105 active:scale-95 shadow-xl hover:shadow-indigo-500/20 border border-white/10 flex items-center gap-4 min-w-[200px]"
-                                >
-                                    <svg className="w-8 h-8" viewBox="0 0 24 24" fill="white">
-                                        <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
-                                    </svg>
-                                    <div className="text-left">
-                                        <div className="text-[10px] text-white/70 font-medium">Download on the</div>
-                                        <div className="text-lg font-bold text-white">App Store</div>
-                                    </div>
-                                </Link>
-                            </div>
-                        </div>
-
-                        {/* Abstract Background Decor */}
-                        <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500 rounded-full blur-[150px] -translate-y-1/2 translate-x-1/2 opacity-20"></div>
-                        <div className="absolute bottom-0 left-0 w-64 h-64 bg-indigo-500 rounded-full blur-[120px] translate-y-1/2 -translate-x-1/2 opacity-20"></div>
-                    </div>
-                </div>
-            </section>
-        </main>
+            <ClosingCta />
+        </>
     );
 }

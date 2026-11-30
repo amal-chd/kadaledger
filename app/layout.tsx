@@ -1,24 +1,28 @@
 import type { Metadata, Viewport } from "next";
+import { Inter, Outfit } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from "./components/theme-provider";
 
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit", display: "swap" });
+
+// Pinch-zoom stays enabled (WCAG 1.4.4); the old maximumScale/userScalable lock is gone.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
+  themeColor: "#0b1b33",
 };
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://thekada.in'),
   title: {
-    default: "Kada Ledger - Online Credit Book, Ledger & Khata App in India",
+    default: "Kada Ledger — khata, GST invoices and inventory",
     template: "%s | Kada Ledger"
   },
-  description: "The best online credit book and digital khata app for Indian businesses. Manage your ledger, track udhar, and collect payments faster with automated WhatsApp reminders.",
+  description: "Customer and supplier khata, GST invoices, inventory and WhatsApp reminders with a UPI link — on phone and web. Free to start.",
   keywords: ["online credit book", "digital khata book", "ledger book app", "business accounting india", "udhar khata", "cash book app", "Kada Ledger"],
   authors: [{ name: "Kada Ledger Team" }],
   openGraph: {
@@ -26,8 +30,8 @@ export const metadata: Metadata = {
     locale: "en_IN",
     url: "https://thekada.in",
     siteName: "Kada Ledger",
-    title: "Kada Ledger - Premium Digital Ledger & Khata App",
-    description: "Digitize your business with India's most premium khata book. Track customer credit and collect payments with ease.",
+    title: "Kada Ledger — khata, GST invoices and inventory",
+    description: "Give credit, collect faster, bill with GST and track stock — with records you can trust.",
     images: [
       {
         url: "/brand-logo-final.png",
@@ -62,10 +66,7 @@ const jsonLd = {
         "@type": "ImageObject",
         "url": "https://thekada.in/brand-logo-final.png"
       },
-      "sameAs": [
-        "https://twitter.com/kadaledger",
-        "https://linkedin.com/company/kadaledger"
-      ]
+      "email": "support@thekada.in"
     },
     {
       "@type": "WebSite",
@@ -85,11 +86,6 @@ const jsonLd = {
         "@type": "Offer",
         "price": "0",
         "priceCurrency": "INR"
-      },
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": "4.9",
-        "ratingCount": "1250"
       }
     }
   ]
@@ -101,7 +97,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en-IN" suppressHydrationWarning data-scroll-behavior="smooth" className={`${inter.variable} ${outfit.variable}`}>
       <body
         className="antialiased bg-background text-foreground font-sans"
       >

@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
+import { getJwtSecret } from '@/lib/jwt-secret';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import jwt from 'jsonwebtoken';
 import { SyncService } from '@/lib/sync-service';
 import { ADMIN_PLAN_TYPES, normalizePlanType } from '@/lib/admin-plans';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
 
 // Helper to verify Admin
 async function verifyAdmin(req: Request) {
@@ -14,7 +14,7 @@ async function verifyAdmin(req: Request) {
 
     try {
         const token = authHeader.split(' ')[1];
-        const decoded: any = jwt.verify(token, JWT_SECRET);
+        const decoded: any = jwt.verify(token, getJwtSecret());
         return decoded.role === 'ADMIN';
     } catch (error) {
         return false;

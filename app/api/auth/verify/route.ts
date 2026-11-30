@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
+import { getJwtSecret } from '@/lib/jwt-secret';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import jwt from 'jsonwebtoken';
 
 export const dynamic = 'force-dynamic';
 
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
 
 export async function POST(req: Request) {
     try {
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
         // 3. Generate JWT
         const token = jwt.sign(
             { sub: vendor.id, phone: vendor.phoneNumber },
-            JWT_SECRET,
+            getJwtSecret(),
             { expiresIn: '7d' }
         );
 

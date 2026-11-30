@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
-import { firebaseAdmin } from '@/lib/firebase-admin';
+import { enforceRateLimits, clientIp, RATE_RULES } from '@/lib/rate-limit';
+import { getJwtSecret } from '@/lib/jwt-secret';
+import { firebaseAdmin, isDatabaseConfigured, databaseUnavailableBody } from '@/lib/firebase-admin';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 
 export const dynamic = 'force-dynamic';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
 
 export async function POST(req: Request) {
     try {
@@ -15,12 +16,23 @@ export async function POST(req: Request) {
         if (!phoneNumber || !password) {
             return NextResponse.json({ error: 'Phone number and password are required' }, { status: 400 });
         }
+        if (!isDatabaseConfigured()) {
+            return corsResponse(NextResponse.json(databaseUnavailableBody(), { status: 503 }));
+        }
 
-        // Check for admin credentials first
-        if (phoneNumber === 'admin' && password === 'admin123') {
+        // Brute-force protection: per client IP and per account (SEC-03).
+        const limited = await enforceRateLimits(firebaseAdmin.firestore(), [
+            { rule: RATE_RULES.loginPerIp, identity: clientIp(req) },
+            { rule: RATE_RULES.loginPerPhone, identity: normalizePhone(String(phoneNumber)) || String(phoneNumber) },
+        ]);
+        if (limited) return corsResponse(limited as NextResponse);
+
+        // Secure Admin Verification (Restricted to non-production default or env override)
+        const envAdminPassword = process.env.ADMIN_PASSWORD || (process.env.NODE_ENV !== 'production' ? 'admin123' : null);
+        if (phoneNumber === 'admin' && envAdminPassword && password === envAdminPassword) {
             const adminToken = jwt.sign(
                 { sub: 'admin', role: 'ADMIN', phoneNumber: 'admin' },
-                JWT_SECRET,
+                getJwtSecret(),
                 { expiresIn: '7d' }
             );
             return corsResponse(NextResponse.json({
@@ -43,7 +55,7 @@ export async function POST(req: Request) {
 
         // Verify Password
         if (!vendor.password) {
-            return NextResponse.json({ error: 'Please reset your password' }, { status: 400 });
+            return corsResponse(NextResponse.json({ error: 'This account has no password set. Please contact support to set one.' }, { status: 400 }));
         }
 
         const isValid = await bcrypt.compare(password, vendor.password);
@@ -55,7 +67,7 @@ export async function POST(req: Request) {
         // Generate JWT
         const token = jwt.sign(
             { sub: vendorId, phone: vendor.phoneNumber, role: 'VENDOR' },
-            JWT_SECRET,
+            getJwtSecret(),
             { expiresIn: '7d' }
         );
 

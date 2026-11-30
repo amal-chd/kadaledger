@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getJwtSecret } from '@/lib/jwt-secret';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 import jwt from 'jsonwebtoken';
@@ -6,7 +7,6 @@ import { normalizePlanType, getPlanDurationDays } from '@/lib/admin-plans';
 
 export const dynamic = 'force-dynamic';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
 
 export async function GET(
     req: Request,
@@ -21,7 +21,7 @@ export async function GET(
 
         const token = authHeader.split(' ')[1];
         try {
-            const payload: any = jwt.verify(token, JWT_SECRET);
+            const payload: any = jwt.verify(token, getJwtSecret());
             if (payload.role !== 'ADMIN') {
                 return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
             }
@@ -77,8 +77,10 @@ export async function GET(
             totalPending += Number(customer.balance || 0);
         });
 
+        // Never send password hashes to the client, admin console included.
+        const { password: _password, ...safeVendor } = vendor || {};
         return NextResponse.json(serializeFirestoreData({
-            ...vendor,
+            ...safeVendor,
             id: vendor?.id || vendorId,
             plan: normalizedPlanType,
             subscription: {
@@ -115,7 +117,7 @@ export async function PATCH(
 
         const token = authHeader.split(' ')[1];
         try {
-            const payload: any = jwt.verify(token, JWT_SECRET);
+            const payload: any = jwt.verify(token, getJwtSecret());
             if (payload.role !== 'ADMIN') {
                 return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
             }
@@ -205,7 +207,7 @@ export async function DELETE(
 
         const token = authHeader.split(' ')[1];
         try {
-            const payload: any = jwt.verify(token, JWT_SECRET);
+            const payload: any = jwt.verify(token, getJwtSecret());
             if (payload.role !== 'ADMIN') {
                 return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
             }

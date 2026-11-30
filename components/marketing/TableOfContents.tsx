@@ -1,68 +1,34 @@
-
 'use client';
 
 import { useEffect, useState } from 'react';
 
+/** Sticky table of contents built from the article's own h2/h3 (scoped to [data-article], not the whole page). */
 export default function TableOfContents() {
     const [headings, setHeadings] = useState<{ id: string; text: string; level: number }[]>([]);
-    const [activeId, setActiveId] = useState<string>('');
+    const [activeId, setActiveId] = useState('');
 
     useEffect(() => {
-        const elements = Array.from(document.querySelectorAll('h2, h3'));
-        const items = elements.map((elem, index) => {
-            if (!elem.id) {
-                elem.id = `heading-${index}`;
-            }
-            return {
-                id: elem.id,
-                text: elem.textContent || '',
-                level: Number(elem.tagName.substring(1)),
-            };
-        });
-        setHeadings(items);
-
-        const observer = new IntersectionObserver(
-            (entries) => {
-                entries.forEach((entry) => {
-                    if (entry.isIntersecting) {
-                        setActiveId(entry.target.id);
-                    }
-                });
-            },
-            { rootMargin: '-100px 0px -60% 0px' }
-        );
-
-        elements.forEach((elem) => observer.observe(elem));
+        const elements = Array.from(document.querySelectorAll('[data-article] h2, [data-article] h3'));
+        setHeadings(elements.map((el, i) => {
+            if (!el.id) el.id = `heading-${i}`;
+            return { id: el.id, text: el.textContent || '', level: Number(el.tagName.substring(1)) };
+        }));
+        const observer = new IntersectionObserver((entries) => entries.forEach((e) => e.isIntersecting && setActiveId(e.target.id)), { rootMargin: '-100px 0px -60% 0px' });
+        elements.forEach((el) => observer.observe(el));
         return () => observer.disconnect();
     }, []);
 
     if (headings.length === 0) return null;
-
     return (
-        <nav className="hidden lg:block sticky top-32 w-64 p-6 bg-white/5 backdrop-blur-md rounded-2xl border border-white/10 h-fit max-h-[80vh] overflow-y-auto">
-            <h4 className="text-white font-bold mb-6 uppercase tracking-wider text-xs border-b border-white/10 pb-4">
-                Table of Contents
-            </h4>
-            <ul className="space-y-4">
-                {headings.map((heading) => (
-                    <li
-                        key={heading.id}
-                        className={`text-sm transition-all duration-300 ${heading.level === 3 ? 'pl-4' : ''
-                            }`}
-                    >
-                        <a
-                            href={`#${heading.id}`}
-                            className={`block border-l-2 pl-4 py-1 leading-relaxed ${activeId === heading.id
-                                    ? 'border-primary text-primary font-bold bg-primary/10 rounded-r-lg'
-                                    : 'border-transparent text-gray-400 hover:text-gray-200 hover:border-gray-600'
-                                }`}
-                            onClick={(e) => {
-                                e.preventDefault();
-                                document.getElementById(heading.id)?.scrollIntoView({ behavior: 'smooth' });
-                                setActiveId(heading.id);
-                            }}
-                        >
-                            {heading.text}
+        <nav aria-label="On this page" className="sticky top-28 max-h-[75vh] overflow-y-auto rounded-[24px] border border-slate-200 bg-white p-6">
+            <p className="text-xs font-semibold text-slate-500">On this page</p>
+            <ul className="mt-4 space-y-1">
+                {headings.map((h) => (
+                    <li key={h.id} className={h.level === 3 ? 'pl-3' : ''}>
+                        <a href={`#${h.id}`}
+                            onClick={(e) => { e.preventDefault(); document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth' }); setActiveId(h.id); }}
+                            className={`block rounded-lg px-3 py-1.5 text-sm leading-6 transition-colors ${activeId === h.id ? 'bg-brand-soft font-semibold text-brand-deep' : 'text-slate-600 hover:bg-slate-50 hover:text-ink'}`}>
+                            {h.text}
                         </a>
                     </li>
                 ))}

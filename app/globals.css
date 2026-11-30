@@ -1,8 +1,9 @@
 @import "tailwindcss";
+@import "./design-system.css";
 
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  --font-heading: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-heading: var(--font-outfit), "Outfit", ui-sans-serif, system-ui, sans-serif;
 
   --color-border: var(--border);
   --color-input: var(--input);
@@ -116,6 +117,17 @@
 
 /* Design System Tokens */
 :root {
+  /* Kada Luxury Financial Design Tokens (Matching Reference Images) */
+  --kada-terracotta: #D9653B;
+  --kada-terracotta-secondary: #E8855F;
+  --kada-terracotta-light: #F4D3C5;
+  --kada-alabaster: #FAF7F2;
+  --kada-obsidian-bg: #0B0E14;
+  --kada-obsidian-card: #151B26;
+  --kada-obsidian-border: #232B3B;
+  --kada-coral-accent: #EF4444;
+  --kada-cobalt-accent: #2563EB;
+
   --app-container-max: 80rem;
   --app-container-pad: clamp(1rem, 3.2vw, 2rem);
 
@@ -155,8 +167,8 @@
   --popover: #ffffff;
   --popover-foreground: #0f172a;
 
-  --primary: #2563eb;
-  /* blue-600 */
+  --primary: #c4532b;
+  /* Kada brand (design-system.css) */
   --primary-foreground: #ffffff;
 
   --secondary: #e2e8f0;
@@ -168,10 +180,9 @@
   --muted-foreground: #64748b;
   /* slate-500 */
 
-  --accent: #eff6ff;
-  /* blue-50 */
-  --accent-foreground: #1e40af;
-  /* blue-800 */
+  --accent: #ffeee4;
+  /* brand-soft */
+  --accent-foreground: #5c2410;
 
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
@@ -179,7 +190,7 @@
   --border: #e2e8f0;
   /* slate-200 */
   --input: #e2e8f0;
-  --ring: #3b82f6;
+  --ring: #c4532b;
 
   --radius: 1rem;
 }
@@ -198,9 +209,9 @@
   --popover: #1E293B;
   --popover-foreground: #F8FAFC;
 
-  --primary: #3B82F6;
-  /* Blue 500 - Trust & Professionalism */
-  --primary-foreground: #0F172A;
+  --primary: #E8855F;
+  /* Kada brand, lifted for dark surfaces */
+  --primary-foreground: #0B1B33;
 
   --secondary: #60A5FA;
   /* Blue 400 - Accents */
@@ -210,9 +221,9 @@
   /* Slate 700 */
   --muted-foreground: #CBD5E1;
 
-  --accent: #8B5CF6;
-  /* Purple - CTA/Innovation */
-  --accent-foreground: #FFFFFF;
+  --accent: #3A2218;
+  /* brand tint on dark */
+  --accent-foreground: #FFD9C4;
 
   --destructive: #EF4444;
   /* Red - Errors */

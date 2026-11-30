@@ -1,310 +1,191 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
-import {
-    Users, TrendingUp, TrendingDown, AlertCircle,
-    Plus, Search, ArrowRight, IndianRupee, AlertTriangle,
-    Wallet, Calendar, ChevronRight
-} from 'lucide-react';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Boxes, CalendarClock, FileText, Plus, Truck, UserPlus, Users } from 'lucide-react';
+import AddCustomerModal from '@/components/dashboard/add-customer-modal';
 import { useCustomerView } from '@/contexts/customer-view-context';
 import { useDataRefresh } from '@/contexts/data-refresh-context';
-import AddCustomerModal from '@/components/dashboard/add-customer-modal';
-import toast from 'react-hot-toast';
-import { useFirestoreVendorStats } from '@/hooks/use-firestore';
+import { api } from '@/lib/client/api';
+import { formatMoney } from '@/lib/client/reminder';
 
-// Helper to decode JWT on client
-function getVendorIdFromToken() {
-    if (typeof window === 'undefined') return undefined;
-    const token = localStorage.getItem('token');
-    if (!token) return undefined;
-    try {
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        return payload.userId || payload.sub;
-    } catch (e) {
-        return undefined;
-    }
-}
+type Customer = { id: string; name?: string | null; phoneNumber?: string | null; balance: number; dueDate?: string | null };
+type Supplier = { id: string; name: string; currentPayable: number; dueDate?: string | null };
+type Entry = { id: string; type: string; amount: number; description?: string | null; date: string; customer?: { id?: string; name?: string | null }; customerId?: string; reversedBy?: string; reversalOf?: string };
+type Invoice = { id: string; invoiceNumber: string; customerName?: string | null; buyer?: { name?: string | null }; totalAmount: number; currency: string; status: string; issueDate: string };
+type Item = { id: string; name: string; stock: number; unit: string; lowStock: boolean };
+type Dash = { totalOutstanding: number; totalCustomers: number; todaysActivity: { credits: number; payments: number; count: number } };
 
-const API_URL = '/api';
+/** Sum major-unit amounts in paise so floating-point drift can't creep into totals. */
+const sum = (xs: number[]) => xs.reduce((s, x) => s + Math.round(x * 100), 0) / 100;
+const today = () => new Date().toLocaleDateString('en-CA');
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
-export default function Dashboard() {
-    const [vendor, setVendor] = useState<any>(null);
-    const [dashboardStats, setDashboardStats] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
-    const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false);
-
-    const router = useRouter();
+/** Dashboard home: what's owed to you, what you owe, who's overdue, today's activity, stock alerts — all from your records. */
+export default function DashboardHome() {
     const { openCustomer } = useCustomerView();
-    const { refreshTrigger, lastUpdate, triggerRefresh } = useDataRefresh();
+    const { refreshTrigger } = useDataRefresh();
+    const [profile, setProfile] = useState<any>(null);
+    const [dash, setDash] = useState<Dash | null>(null);
+    const [customers, setCustomers] = useState<Customer[]>([]);
+    const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+    const [entries, setEntries] = useState<Entry[]>([]);
+    const [invoices, setInvoices] = useState<Invoice[]>([]);
+    const [items, setItems] = useState<Item[]>([]);
+    const [error, setError] = useState<string | null>(null);
+    const [adding, setAdding] = useState(false);
 
-    // Real-Time Stats
-    const vendorId = getVendorIdFromToken();
-    const { stats: realtimeStats } = useFirestoreVendorStats(vendorId);
-
-    // Merge API and Realtime Stats
-    const statsData = {
-        ...dashboardStats,
-        ...(realtimeStats || {})
-    };
-
-    useEffect(() => {
-        fetchData();
-    }, []);
-
-    useEffect(() => {
-        if (lastUpdate.customer || lastUpdate.dashboard) {
-            fetchData();
-        }
-    }, [lastUpdate.customer, lastUpdate.dashboard]);
-
-    const fetchData = async () => {
-        const token = localStorage.getItem('token');
-        if (!token) {
-            router.push('/login');
-            return;
-        }
-
+    const load = useCallback(async () => {
         try {
-            const headers = { 'Authorization': `Bearer ${token}` };
-
-            const [resProfile, resStats] = await Promise.all([
-                fetch(`${API_URL}/vendor/profile`, { headers }),
-                fetch(`${API_URL}/vendor/dashboard`, { headers })
+            const [p, d, c, s, e, i, it] = await Promise.all([
+                api('/api/vendor/profile'), api<Dash>('/api/vendor/dashboard'), api<Customer[]>('/api/customers'),
+                api<Supplier[]>('/api/suppliers').catch(() => []), api<Entry[]>('/api/transactions').catch(() => []),
+                api<Invoice[]>('/api/invoices').catch(() => []), api<Item[]>('/api/items').catch(() => []),
             ]);
-
-            if (!resProfile.ok) throw new Error('Failed to fetch data');
-
-            const profileData = await resProfile.json();
-            const statsData = await resStats.json();
-
-            setVendor(profileData);
-            setDashboardStats(statsData);
-        } catch (e) {
-            console.error(e);
-            // toast.error('Failed to load dashboard data');
-            if (!vendor) {
-                // only redirect if we really don't have user info (first load)
-                // localStorage.removeItem('token');
-                // router.push('/login');
-            }
-        } finally {
-            setLoading(false);
+            setProfile(p); setDash(d); setCustomers(c); setSuppliers(s); setEntries(e); setInvoices(i); setItems(it);
+            setError(null);
+        } catch (err: any) {
+            setError(err.message);
         }
-    };
+    }, []);
+    useEffect(() => { load(); }, [load, refreshTrigger]);
 
-    if (loading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center">
-                <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
-            </div>
-        );
-    }
+    const currency = profile?.currency || 'INR';
+    const m = (n: number) => formatMoney(n, currency);
+    const t = today();
+    const payable = useMemo(() => sum(suppliers.map((s) => Number(s.currentPayable || 0)).filter((x) => x > 0)), [suppliers]);
+    const overdue = useMemo(() => customers
+        .filter((c) => c.balance > 0 && c.dueDate && c.dueDate < t)
+        .map((c) => ({ ...c, days: daysBetween(c.dueDate!, t) }))
+        .sort((a, b) => b.balance - a.balance), [customers, t]);
+    const dueSoon = useMemo(() => suppliers.filter((s) => s.currentPayable > 0 && s.dueDate && daysBetween(t, s.dueDate) <= 7).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)), [suppliers, t]);
+    const topOwing = useMemo(() => [...customers].filter((c) => c.balance > 0).sort((a, b) => b.balance - a.balance).slice(0, 5), [customers]);
+    const lowStock = items.filter((i) => i.lowStock);
 
-    const stats = [
-        {
-            label: 'Total Outstanding',
-            value: `₹${statsData?.totalOutstanding?.toLocaleString() || '0'}`,
-            icon: Wallet,
-            color: 'text-red-600',
-            bg: 'bg-red-50 dark:bg-red-500/10',
-            desc: 'Total amount to receive'
-        },
-        {
-            label: "Today's Collection",
-            value: `₹${statsData?.todaysActivity?.payments?.toLocaleString() || '0'}`,
-            icon: TrendingDown,
-            color: 'text-emerald-600',
-            bg: 'bg-emerald-50 dark:bg-emerald-500/10',
-            desc: 'Received today'
-        },
-        {
-            label: "Today's Credit",
-            value: `₹${statsData?.todaysActivity?.credits?.toLocaleString() || '0'}`,
-            icon: TrendingUp,
-            color: 'text-amber-600',
-            bg: 'bg-amber-50 dark:bg-amber-500/10',
-            desc: 'Given today'
-        },
-        {
-            label: 'Total Customers',
-            value: statsData?.totalCustomers || '0',
-            // Actually stats doesn't strictly return total customers count, only "defaulterSummary" count. 
-            // Let's assume fetching profile returns a count or we rely on what we have.
-            // The previous code fetched /customers which is heavy. Let's stick to what we have or display "N/A" if missing.
-            // Wait, previous code fetched /customers. I removed that to save bandwidth. 
-            // I'll leave this as generic Stats or use a safe fallback.
-            icon: Users,
-            color: 'text-blue-600',
-            bg: 'bg-blue-50 dark:bg-blue-500/10',
-            desc: 'Active profiles'
-        }
-    ];
+    if (error) return <div className="mx-auto max-w-3xl rounded-[20px] border border-red-200 bg-white p-8 text-center text-red-600 dark:bg-white/5">{error} <button onClick={load} className="font-semibold underline">Try again</button></div>;
+    if (!dash || !profile) return <div className="flex justify-center p-20"><span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" aria-label="Loading" /></div>;
+
+    const greeting = (() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; })();
 
     return (
-        <div className="min-h-screen p-4 md:p-8 max-w-7xl mx-auto space-y-8 animate-fade-in">
-            {/* Header */}
-            <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div className="mx-auto max-w-7xl space-y-6">
+            <AddCustomerModal isOpen={adding} onClose={() => setAdding(false)} onSuccess={() => { setAdding(false); load(); }} />
+
+            <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-                        Dashboard
-                    </h1>
-                    <p className="text-slate-500 dark:text-slate-400 mt-1">
-                        Welcome back, <span className="font-semibold text-slate-900 dark:text-slate-200">{vendor?.businessName || 'Business Owner'}</span>
-                    </p>
+                    <p className="text-[13px] font-semibold text-brand">{greeting}</p>
+                    <h1 className="mt-1 font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white sm:text-[30px]">{profile.businessName}</h1>
+                    <p className="mt-1 text-sm text-slate-500">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={() => setIsAddCustomerOpen(true)}
-                        className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-medium transition-all duration-200 shadow-lg shadow-blue-600/20 active:scale-95 cursor-pointer"
-                    >
-                        <Plus size={20} />
-                        Add Customer
-                    </button>
-                    {vendor?.subscription?.planType === 'TRIAL' && (
-                        <div className="hidden md:flex flex-col items-end px-4 py-2 bg-amber-50 dark:bg-amber-500/10 rounded-xl border border-amber-200 dark:border-amber-500/20">
-                            <span className="text-xs font-bold text-amber-700 dark:text-amber-500 uppercase tracking-wider">Free Trial</span>
-                            <span className="text-sm font-medium text-amber-900 dark:text-amber-400">{vendor?.subscription?.daysLeft || 14} days left</span>
-                        </div>
-                    )}
+                <div className="flex flex-wrap gap-2">
+                    <button onClick={() => setAdding(true)} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-[13px] font-semibold text-ink hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-white"><UserPlus className="h-4 w-4" /> Add customer</button>
+                    <Link href="/dashboard/invoices/new" className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-ink px-3.5 text-[13px] font-semibold text-white hover:bg-ink-soft dark:bg-white dark:text-ink"><Plus className="h-4 w-4" strokeWidth={2.5} /> New invoice</Link>
                 </div>
             </header>
 
-            {/* Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {stats.map((stat, index) => (
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: index * 0.1 }}
-                        key={index}
-                        className="p-6 bg-white dark:bg-[#0f172a]/80 backdrop-blur-md border border-slate-100 dark:border-white/5 rounded-2xl shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 relative overflow-hidden group cursor-pointer"
-                    >
-                        <div className="flex justify-between items-start mb-4">
-                            <div className={`p-3 rounded-xl ${stat.bg} ${stat.color} group-hover:scale-110 transition-transform duration-300`}>
-                                <stat.icon size={24} />
-                            </div>
-                            {index === 0 && <span className="flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span></span>}
+            {/* Headline balances */}
+            <section className="grid gap-4 lg:grid-cols-3">
+                <div className="relative overflow-hidden rounded-[24px] bg-ink p-6 text-white lg:col-span-2">
+                    <div aria-hidden="true" className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand/30 blur-3xl" />
+                    <div className="relative grid gap-6 sm:grid-cols-2">
+                        <div>
+                            <p className="flex items-center gap-1.5 text-sm text-slate-300"><ArrowDownLeft className="h-4 w-4 text-sun" /> Customers owe you</p>
+                            <p className="mt-2 font-display text-4xl font-bold tracking-tight">{m(dash.totalOutstanding)}</p>
+                            <p className="mt-1 text-sm text-slate-400">{topOwing.length ? `across ${customers.filter((c) => c.balance > 0).length} customers` : 'Nothing outstanding'}</p>
                         </div>
-                        <div className="space-y-1">
-                            <h3 className="text-slate-500 dark:text-slate-400 text-sm font-medium">{stat.label}</h3>
-                            <div className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">{stat.value}</div>
+                        <div>
+                            <p className="flex items-center gap-1.5 text-sm text-slate-300"><ArrowUpRight className="h-4 w-4 text-brand-wash" /> You owe suppliers</p>
+                            <p className="mt-2 font-display text-4xl font-bold tracking-tight">{m(payable)}</p>
+                            <p className="mt-1 text-sm text-slate-400">{suppliers.filter((s) => s.currentPayable > 0).length} suppliers with a balance</p>
                         </div>
-                        <div className="mt-4 text-xs text-slate-400 dark:text-slate-500 font-medium">
-                            {stat.desc}
-                        </div>
-                    </motion.div>
-                ))}
-            </div>
-
-            <div className="grid lg:grid-cols-3 gap-8">
-                {/* Main Content - Quick Actions & Recent */}
-                <div className="lg:col-span-2 space-y-8">
-                    {/* Quick Actions */}
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.4 }}
-                        className="bg-gradient-to-br from-blue-600 to-indigo-800 rounded-3xl p-8 text-white shadow-xl shadow-blue-600/20 relative overflow-hidden border border-blue-500/20"
-                    >
-                        <div className="absolute top-0 right-0 p-8 opacity-10">
-                            <Wallet size={120} />
-                        </div>
-                        <div className="relative z-10">
-                            <h2 className="text-2xl font-bold mb-2">Quick Actions</h2>
-                            <p className="text-blue-100 mb-8 max-w-md">Manage your business efficiently. Record transactions, manage customers, or view reports.</p>
-
-                            <div className="flex flex-wrap gap-4">
-                                <button
-                                    onClick={() => router.push('/dashboard/customers')}
-                                    className="flex items-center gap-2 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/10 px-6 py-3 rounded-xl font-medium transition-all duration-200 active:scale-95 cursor-pointer"
-                                >
-                                    <Search size={18} />
-                                    Search Customer
-                                </button>
-                                <button
-                                    onClick={() => router.push('/dashboard/reports')}
-                                    className="flex items-center gap-2 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/10 px-6 py-3 rounded-xl font-medium transition-all duration-200 active:scale-95 cursor-pointer"
-                                >
-                                    <TrendingUp size={18} />
-                                    View Reports
-                                </button>
-                            </div>
-                        </div>
-                    </motion.div>
-
-                    {/* Recent Transactions / Activity Placeholder */}
-                    {/* Since we don't have a simple recent activity API ready in the dashboard response, 
-                        we'll show a call to action or a simplified list if we had data within dashboardStats.
-                        For now, let's show a useful "High Priority" card or tips.
-                    */}
+                    </div>
                 </div>
+                <div className="rounded-[24px] border border-slate-200/80 bg-white p-6 dark:border-white/5 dark:bg-white/[0.03]">
+                    <p className="text-sm font-medium text-slate-500">Today</p>
+                    <dl className="mt-4 space-y-3">
+                        <div className="flex justify-between text-sm"><dt className="text-slate-600 dark:text-slate-400">Credit given</dt><dd className="font-semibold text-ink dark:text-white">{m(dash.todaysActivity.credits)}</dd></div>
+                        <div className="flex justify-between text-sm"><dt className="text-slate-600 dark:text-slate-400">Payments received</dt><dd className="font-semibold text-emerald-600">{m(dash.todaysActivity.payments)}</dd></div>
+                        <div className="flex justify-between border-t border-slate-100 pt-3 text-sm dark:border-white/5"><dt className="text-slate-600 dark:text-slate-400">Entries recorded</dt><dd className="font-semibold text-ink dark:text-white">{dash.todaysActivity.count}</dd></div>
+                    </dl>
+                </div>
+            </section>
 
-                {/* Right Sidebar - High Risk Customers */}
-                <motion.div
-                    initial={{ opacity: 0, x: 20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.5 }}
-                    className="bg-white dark:bg-[#0f172a]/80 backdrop-blur-md border border-slate-200 dark:border-white/5 rounded-2xl p-6 h-fit shadow-sm"
-                >
-                    <div className="flex items-center justify-between mb-6">
-                        <h3 className="font-bold text-lg text-slate-900 dark:text-white flex items-center gap-2">
-                            <AlertTriangle size={18} className="text-red-500" />
-                            High Risk
-                        </h3>
-                        <button
-                            onClick={() => router.push('/dashboard/customers')}
-                            className="text-xs font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400"
-                        >
-                            VIEW ALL
-                        </button>
-                    </div>
+            {/* Attention */}
+            <section className="grid gap-4 lg:grid-cols-3">
+                <Panel title="Overdue" icon={CalendarClock} count={overdue.length} href="/dashboard/customers" empty="No one is overdue.">
+                    {overdue.slice(0, 5).map((c) => (
+                        <Row key={c.id} onClick={() => openCustomer(c.id)} title={c.name || c.phoneNumber || 'Customer'} sub={`Overdue ${c.days} day${c.days === 1 ? '' : 's'}`} subTone="text-red-600" value={m(c.balance)} />
+                    ))}
+                </Panel>
+                <Panel title="Suppliers due this week" icon={Truck} count={dueSoon.length} href="/dashboard/suppliers" empty="No supplier payments due this week.">
+                    {dueSoon.slice(0, 5).map((s) => (
+                        <Row key={s.id} href={`/dashboard/suppliers/${s.id}`} title={s.name} sub={s.dueDate! < t ? `Overdue since ${s.dueDate}` : `Due ${s.dueDate}`} subTone={s.dueDate! < t ? 'text-red-600' : 'text-slate-500'} value={m(s.currentPayable)} />
+                    ))}
+                </Panel>
+                <Panel title="Low stock" icon={Boxes} count={lowStock.length} href="/dashboard/inventory" empty={items.length ? 'Stock levels look fine.' : 'Add items to track stock.'}>
+                    {lowStock.slice(0, 5).map((i) => (
+                        <Row key={i.id} href="/dashboard/inventory" title={i.name} sub="At or below alert level" subTone="text-amber-600" value={`${i.stock} ${i.unit}`} />
+                    ))}
+                </Panel>
+            </section>
 
-                    <div className="space-y-4">
-                        {statsData?.highRiskCustomers?.length > 0 ? (
-                            statsData.highRiskCustomers.map((c: any) => (
-                                <div
-                                    key={c.id}
-                                    onClick={() => openCustomer(c.id)}
-                                    className="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer transition-colors group"
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-500/20 flex items-center justify-center text-red-600 dark:text-red-400 font-bold text-sm">
-                                            {c.name?.[0]?.toUpperCase()}
-                                        </div>
-                                        <div>
-                                            <div className="font-semibold text-slate-900 dark:text-white text-sm group-hover:text-blue-600 transition-colors">{c.name}</div>
-                                            <div className="text-xs text-slate-500">Overdue</div>
-                                        </div>
-                                    </div>
-                                    <div className="text-right">
-                                        <div className="font-bold text-red-600 dark:text-red-400 text-sm">₹{c.balance.toLocaleString()}</div>
-                                        <ChevronRight size={14} className="text-slate-300 inline-block ml-1" />
-                                    </div>
-                                </div>
-                            ))
-                        ) : (
-                            <div className="text-center py-8 text-slate-400 text-sm">
-                                <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto mb-3">
-                                    <TrendingDown size={20} />
-                                </div>
-                                <p>No high risk customers.</p>
-                                <p className="text-xs text-slate-400 mt-1">Great job collecting payments!</p>
-                            </div>
-                        )}
-                    </div>
-                </motion.div>
-            </div>
+            {/* Lists */}
+            <section className="grid gap-4 lg:grid-cols-2">
+                <Panel title="Who owes most" icon={Users} href="/dashboard/customers" empty="No outstanding balances." action={<button onClick={() => setAdding(true)} className="text-[13px] font-semibold text-brand-strong hover:underline">Add customer</button>}>
+                    {topOwing.map((c) => <Row key={c.id} onClick={() => openCustomer(c.id)} title={c.name || c.phoneNumber || 'Customer'} sub={c.phoneNumber ?? ''} value={m(c.balance)} />)}
+                </Panel>
+                <Panel title="Recent invoices" icon={FileText} href="/dashboard/invoices" empty="No invoices yet." action={<Link href="/dashboard/invoices/new" className="text-[13px] font-semibold text-brand-strong hover:underline">New invoice</Link>}>
+                    {invoices.slice(0, 5).map((i) => (
+                        <Row key={i.id} href={`/dashboard/invoices/${i.id}`} title={i.invoiceNumber} sub={`${i.buyer?.name ?? i.customerName ?? ''} · ${i.issueDate}`} value={i.status === 'CANCELLED' ? 'Cancelled' : formatMoney(i.totalAmount, i.currency)} muted={i.status === 'CANCELLED'} />
+                    ))}
+                </Panel>
+            </section>
 
-            <AddCustomerModal
-                isOpen={isAddCustomerOpen}
-                onClose={() => setIsAddCustomerOpen(false)}
-                onSuccess={() => {
-                    triggerRefresh('customer');
-                    triggerRefresh('dashboard');
-                    fetchData(); // Manual refresh
-                }}
-            />
+            <Panel title="Latest entries" icon={AlertTriangle} href="/dashboard/transactions" empty="No entries yet — record credit or a payment from a customer’s page." hideIcon>
+                {entries.slice(0, 8).map((e) => {
+                    const isPayment = e.type === 'PAYMENT' || e.type === 'DEBIT';
+                    return (
+                        <Row key={e.id} onClick={() => (e.customer?.id || e.customerId) && openCustomer((e.customer?.id || e.customerId)!)}
+                            title={e.customer?.name || 'Customer'} sub={`${e.description || (isPayment ? 'Payment received' : 'Credit given')} · ${new Date(e.date).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${e.reversedBy ? ' · Undone' : e.reversalOf ? ' · Reversal' : ''}`}
+                            value={`${isPayment ? '−' : '+'}${m(Number(e.amount))}`} valueTone={isPayment ? 'text-emerald-600' : 'text-ink dark:text-white'} muted={!!e.reversedBy} />
+                    );
+                })}
+            </Panel>
         </div>
     );
+}
+
+function Panel({ title, icon: Icon, count, href, empty, action, children, hideIcon }: {
+    title: string; icon: typeof Users; count?: number; href: string; empty: string; action?: React.ReactNode; children: React.ReactNode; hideIcon?: boolean;
+}) {
+    const rows = Array.isArray(children) ? children.filter(Boolean) : children ? [children] : [];
+    return (
+        <div className="flex flex-col rounded-[24px] border border-slate-200/80 bg-white dark:border-white/5 dark:bg-white/[0.03]">
+            <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-5">
+                <h2 className="flex min-w-0 items-center gap-2 font-display text-base font-bold text-ink dark:text-white">
+                    {!hideIcon && <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-strong dark:bg-brand/15 dark:text-brand-wash"><Icon className="h-4 w-4" /></span>}
+                    <span className="truncate">{title}</span>
+                    {count ? <span className="rounded-full bg-slate-100 px-2 text-xs font-semibold leading-5 text-slate-600 dark:bg-white/10 dark:text-slate-300">{count}</span> : null}
+                </h2>
+                <span className="shrink-0 whitespace-nowrap">{action ?? <Link href={href} className="text-[13px] font-semibold text-slate-500 hover:text-ink dark:hover:text-white">View all</Link>}</span>
+            </div>
+            {rows.length ? <ul className="divide-y divide-slate-100 px-2 pb-2 dark:divide-white/5">{children}</ul> : <p className="px-5 pb-6 pt-2 text-sm text-slate-500">{empty}</p>}
+        </div>
+    );
+}
+
+function Row({ title, sub, value, href, onClick, subTone = 'text-slate-500', valueTone = 'text-ink dark:text-white', muted }: {
+    title: string; sub?: string; value: string; href?: string; onClick?: () => void; subTone?: string; valueTone?: string; muted?: boolean;
+}) {
+    const inner = (
+        <>
+            <span className="min-w-0">
+                <span className={`block truncate text-sm font-medium text-ink dark:text-white ${muted ? 'line-through opacity-60' : ''}`}>{title}</span>
+                {sub ? <span className={`block truncate text-xs ${subTone}`}>{sub}</span> : null}
+            </span>
+            <span className={`shrink-0 text-sm font-semibold tabular-nums ${muted ? 'text-slate-400' : valueTone}`}>{value}</span>
+        </>
+    );
+    const cls = 'flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-white/5';
+    return <li>{href ? <Link href={href} className={cls}>{inner}</Link> : <button type="button" onClick={onClick} className={cls}>{inner}</button>}</li>;
 }

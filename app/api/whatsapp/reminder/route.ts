@@ -3,32 +3,28 @@ import { getJwtPayload } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
-
-export async function POST(req: Request) {
-    try {
-        const user = await getJwtPayload();
-        if (!user) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
-
-        // 1. Get Template
-        const { WHATSAPP_TEMPLATES } = await import('@/lib/whatsapp-templates');
-        const template = WHATSAPP_TEMPLATES.find(t => t.id === 'payment_reminder');
-
-        // 2. Mock Send
-        if (template) {
-            console.log(`[WhatsApp Mock] Sending Template: ${template.name}`);
-            console.log(`[WhatsApp Mock] Content: ${template.content}`);
-        }
-
-        return NextResponse.json({
-            success: true,
-            message: 'Reminder sent (mock)',
-            preview: template?.content
-        });
-
-    } catch (error) {
-        console.error('WhatsApp reminder error:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+/**
+ * Automatic WhatsApp reminders are NOT implemented: there is no WhatsApp
+ * Business API integration yet. This endpoint used to log a template and
+ * answer `success: true, "Reminder sent (mock)"`, so any client calling it
+ * told the merchant a reminder had gone out when nothing was sent (SEC-12).
+ *
+ * It now says so plainly. Clients should keep using a `wa.me` link from the
+ * merchant's own WhatsApp (as the web dashboard does) until the integration
+ * exists.
+ */
+export async function POST() {
+    const user = await getJwtPayload();
+    if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    return NextResponse.json(
+        {
+            success: false,
+            delivered: false,
+            error: 'Automatic WhatsApp reminders are not available yet. Please send the reminder from your own WhatsApp.',
+        },
+        { status: 501 }
+    );
 }

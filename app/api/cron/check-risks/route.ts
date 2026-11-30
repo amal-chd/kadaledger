@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
+import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // Cron job stub - check high-risk customers
 export async function GET(req: Request) {
     try {
         // Verify cron secret
-        const authHeader = req.headers.get('authorization');
-        if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+        if (!isAuthorizedCron(req)) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 

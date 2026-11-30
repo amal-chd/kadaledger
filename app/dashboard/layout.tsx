@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import Image from 'next/image';
-import { Menu, X, Home, BarChart3, Users, CreditCard, FileText, Settings } from 'lucide-react';
+import { Menu, X, Home, BarChart3, Users, CreditCard, FileText, Settings, Package, Landmark, Truck, ListOrdered, BookOpenText, LifeBuoy, Plus } from 'lucide-react';
+import BrandLockup from '@/components/brand/BrandLockup';
 
 import GlobalSearch from '@/components/dashboard/global-search';
 import { CustomerViewProvider } from '@/contexts/customer-view-context';
@@ -65,113 +65,119 @@ export default function DashboardLayout({
 
     if (checking) {
         return (
-            <div className="min-h-screen bg-slate-50 dark:bg-[#020617] flex items-center justify-center">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 dark:border-blue-500"></div>
+            <div className="flex min-h-screen items-center justify-center bg-[#f7f8fa] dark:bg-[#0b1220]">
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" aria-label="Loading" />
             </div>
         );
     }
 
+    const sub = profile?.subscription;
+    const planLabel = sub
+        ? `${String(sub.planType || 'Free').charAt(0)}${String(sub.planType || 'Free').slice(1).toLowerCase()} plan${sub.status === 'EXPIRED' ? ' · expired' : sub.daysLeft != null ? ` · ${sub.daysLeft} days left` : ''}`
+        : 'Your business';
+    const isActive = (href: string) => pathname === href || (href !== '/dashboard' && pathname.startsWith(href));
+
     return (
         <DataRefreshProvider>
             <CustomerViewProvider>
-                <div className="min-h-screen bg-slate-50 dark:bg-[#020617] flex relative overflow-hidden transition-colors duration-300">
+                <div className="flex min-h-screen bg-[#f7f8fa] font-sans text-slate-700 transition-colors dark:bg-[#0b1220] dark:text-slate-300">
                     <CustomerQuickViewModal />
 
-                    {/* Ambient Background Effects - Dark Mode Only */}
-                    <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-blue-600/10 rounded-full blur-[120px] pointer-events-none hidden dark:block"></div>
-                    <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none hidden dark:block"></div>
-
-                    {/* Mobile Sidebar Backdrop */}
                     {isMobileSidebarOpen && (
-                        <div
-                            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 md:hidden"
-                            onClick={() => setIsMobileSidebarOpen(false)}
-                        />
+                        <div className="fixed inset-0 z-30 bg-ink/40 backdrop-blur-sm lg:hidden" onClick={() => setIsMobileSidebarOpen(false)} aria-hidden="true" />
                     )}
 
-                    <aside className={`w-64 bg-white dark:bg-[#0f172a]/60 backdrop-blur-xl fixed h-full z-40 transition-all duration-300 ${isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
-                        } md:block`}>
-                        <div className="h-24 flex items-center justify-between px-8 border-b border-slate-100 dark:border-white/5">
-                            <Link href="/dashboard" className="flex items-center gap-3">
-                                <Image src="/brand-logo-final.png" alt="Kada Ledger" width={40} height={40} className="rounded-xl shadow-lg shadow-blue-500/20" />
-                                <span className="text-xl font-bold text-slate-900 dark:text-white tracking-wide">Kada Ledger</span>
+                    <aside aria-label="Dashboard navigation"
+                        className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-slate-200/80 bg-white transition-transform duration-300 ease-out dark:border-white/5 dark:bg-[#0f172a] print:hidden lg:sticky lg:top-0 lg:h-[100dvh] lg:translate-x-0 ${isMobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}`}>
+                        <div className="flex h-16 shrink-0 items-center justify-between px-5">
+                            <Link href="/dashboard" onClick={() => setIsMobileSidebarOpen(false)} className="flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                                <span className="dark:hidden"><BrandLockup size={28} /></span>
+                                <span className="hidden dark:inline"><BrandLockup size={28} variant="dark" /></span>
                             </Link>
-                            <button
-                                onClick={() => setIsMobileSidebarOpen(false)}
-                                className="md:hidden p-2 hover:bg-slate-100 dark:hover:bg-white/5 rounded-lg transition-colors"
-                            >
-                                <X size={20} className="text-slate-600 dark:text-slate-400" />
+                            <button onClick={() => setIsMobileSidebarOpen(false)} aria-label="Close navigation" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden dark:hover:bg-white/5">
+                                <X size={20} />
                             </button>
                         </div>
 
-                        <nav className="p-4 space-y-2">
-                            {[
-                                { href: '/dashboard', icon: <Home size={20} />, label: 'Overview' },
-                                { href: '/dashboard/analytics', icon: <BarChart3 size={20} />, label: 'Analytics' },
-                                { href: '/dashboard/customers', icon: <Users size={20} />, label: 'Customers' },
-                                { href: '/dashboard/transactions', icon: <CreditCard size={20} />, label: 'Transactions' },
-                                { href: '/dashboard/reports', icon: <FileText size={20} />, label: 'Reports' },
-                                { href: '/dashboard/settings', icon: <Settings size={20} />, label: 'Settings' },
-                            ].map((item) => {
-                                const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
-                                return (
-                                    <Link
-                                        key={item.href}
-                                        href={item.href}
-                                        onClick={() => setIsMobileSidebarOpen(false)}
-                                        className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all duration-200 font-medium group cursor-pointer ${
-                                            isActive 
-                                                ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20' 
-                                                : 'text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-white/5 hover:text-blue-600 dark:hover:text-white'
-                                        }`}
-                                    >
-                                        <span className={`transition-transform duration-200 ${isActive ? 'scale-110' : 'group-hover:scale-110'}`}>
-                                            {item.icon}
-                                        </span>
-                                        {item.label}
-                                    </Link>
-                                );
-                            })}
+                        <div className="px-4">
+                            <Link href="/dashboard/settings" onClick={() => setIsMobileSidebarOpen(false)} className="flex items-center gap-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-2.5 transition hover:border-slate-300 dark:border-white/10 dark:bg-white/5">
+                                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-ink font-display text-sm font-bold text-sun">{String(profile?.businessName || 'K').trim().charAt(0).toUpperCase()}</span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-[13px] font-semibold text-ink dark:text-white">{profile?.businessName || 'Your business'}</span>
+                                    <span className={`block truncate text-[11px] ${sub?.status === 'EXPIRED' ? 'text-red-600' : 'text-slate-500'}`}>{planLabel}</span>
+                                </span>
+                            </Link>
+                        </div>
+
+                        <nav className="mt-5 flex-1 space-y-5 overflow-y-auto px-4 pb-4">
+                            {NAV.map((group) => (
+                                <div key={group.label}>
+                                    <p className="px-2.5 pb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{group.label}</p>
+                                    <ul className="space-y-0.5">
+                                        {group.items.map((item) => {
+                                            const active = isActive(item.href);
+                                            const Icon = item.icon;
+                                            return (
+                                                <li key={item.href}>
+                                                    <Link href={item.href} onClick={() => setIsMobileSidebarOpen(false)} aria-current={active ? 'page' : undefined}
+                                                        className={`group flex h-10 items-center gap-2.5 rounded-xl px-3 text-[13px] font-medium transition-colors ${active ? 'bg-brand-soft text-brand-deep dark:bg-brand/15 dark:text-brand-wash' : 'text-slate-600 hover:bg-slate-100 hover:text-ink dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white'}`}>
+                                                        <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-brand' : 'text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200'}`} strokeWidth={active ? 2.2 : 1.9} />
+                                                        <span className="flex-1 truncate">{item.label}</span>
+                                                    </Link>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                </div>
+                            ))}
                         </nav>
 
-                        <div className="absolute bottom-8 left-0 w-full px-4">
-                            <div className="bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-600/20 dark:to-emerald-600/20 border border-green-100 dark:border-green-500/20 p-5 rounded-2xl relative text-center">
-                                <p className="text-xs font-bold text-green-800 dark:text-green-200 mb-1">FREE TO USE</p>
-                                <p className="text-xs text-green-600 dark:text-green-200/70 mb-2">All features unlocked!</p>
-                            </div>
+                        <div className="shrink-0 space-y-2 border-t border-slate-200/80 p-4 dark:border-white/5">
+                            <Link href="/resources" className="flex h-9 items-center gap-2 rounded-xl px-2 text-[12px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-ink dark:hover:bg-white/5 dark:hover:text-white">
+                                <LifeBuoy className="h-4 w-4" /> Help &amp; guides
+                            </Link>
+                            <Link href="/dashboard/invoices/new" onClick={() => setIsMobileSidebarOpen(false)} className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-ink text-[13px] font-semibold text-white transition hover:bg-ink-soft dark:bg-white dark:text-ink dark:hover:bg-slate-100">
+                                <Plus className="h-4 w-4" strokeWidth={2.5} /> New invoice
+                            </Link>
                         </div>
                     </aside>
 
-                    {/* Main Content */}
-                    <main className="flex-1 md:ml-64 p-0 relative z-10">
-                        <div className="app-mobile-container py-4 md:py-8">
-                            {/* Top Header */}
-                            <header className="flex md:justify-center justify-between items-center mb-6 md:mb-10 relative">
-                                {/* Mobile Menu Button */}
-                                <div className="md:hidden">
-                                    <button
-                                        onClick={() => setIsMobileSidebarOpen(true)}
-                                        className="p-2 hover:bg-slate-100 dark:hover:bg-white/5 rounded-lg transition-colors border border-slate-200 dark:border-white/10"
-                                    >
-                                        <Menu size={24} className="text-slate-600 dark:text-slate-400" />
-                                    </button>
-                                </div>
-
-                                {/* Search - Centered */}
-                                <div className="w-full max-w-2xl px-4">
-                                    <GlobalSearch />
-                                </div>
-
-                                <div className="hidden md:block w-10">
-                                    <ModeToggle />
-                                </div>
-                            </header>
-
+                    <div className="flex min-w-0 flex-1 flex-col">
+                        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur-md dark:border-white/5 dark:bg-[#0b1220]/85 print:hidden sm:px-6">
+                            <button onClick={() => setIsMobileSidebarOpen(true)} aria-label="Open navigation" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden dark:text-slate-300 dark:hover:bg-white/5">
+                                <Menu size={22} />
+                            </button>
+                            <div className="min-w-0 max-w-xl flex-1"><GlobalSearch /></div>
+                            <div className="ml-auto flex items-center gap-2"><ModeToggle /></div>
+                        </header>
+                        <main className="dashboard-content relative min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
                             {children}
-                        </div>
-                    </main>
+                        </main>
+                    </div>
                 </div>
             </CustomerViewProvider>
         </DataRefreshProvider>
     );
 }
+
+const NAV: { label: string; items: { href: string; label: string; icon: typeof Home }[] }[] = [
+    { label: 'Overview', items: [
+        { href: '/dashboard', label: 'Home', icon: Home },
+        { href: '/dashboard/analytics', label: 'Analytics', icon: BarChart3 },
+    ] },
+    { label: 'Khata', items: [
+        { href: '/dashboard/customers', label: 'Customers', icon: Users },
+        { href: '/dashboard/suppliers', label: 'Suppliers', icon: Truck },
+        { href: '/dashboard/transactions', label: 'All entries', icon: ListOrdered },
+    ] },
+    { label: 'Billing & stock', items: [
+        { href: '/dashboard/invoices', label: 'Invoices', icon: FileText },
+        { href: '/dashboard/inventory', label: 'Inventory', icon: Package },
+        { href: '/dashboard/gst', label: 'GST returns', icon: Landmark },
+    ] },
+    { label: 'Accounts', items: [
+        { href: '/dashboard/banking', label: 'Banking & reconciliation', icon: CreditCard },
+        { href: '/dashboard/reports', label: 'Financial statements', icon: BookOpenText },
+        { href: '/dashboard/settings', label: 'Settings', icon: Settings },
+    ] },
+];

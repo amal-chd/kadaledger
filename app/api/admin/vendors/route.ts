@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
+import { getJwtSecret } from '@/lib/jwt-secret';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 import jwt from 'jsonwebtoken';
 import { normalizePlanType } from '@/lib/admin-plans';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
 
 async function verifyAdmin(req: Request) {
     const authHeader = req.headers.get('Authorization');
@@ -12,7 +12,7 @@ async function verifyAdmin(req: Request) {
 
     try {
         const token = authHeader.split(' ')[1];
-        const decoded: any = jwt.verify(token, JWT_SECRET);
+        const decoded: any = jwt.verify(token, getJwtSecret());
         return decoded.role === 'ADMIN';
     } catch (error) {
         return false;
@@ -84,8 +84,10 @@ export async function GET(req: Request) {
             });
 
             const createdAt = vendor.createdAt?.toDate ? vendor.createdAt.toDate() : new Date(vendor.createdAt || Date.now());
+            // Never send password hashes to the client, admin console included.
+            const { password: _password, ...safeVendor } = vendor;
             return {
-                ...vendor,
+                ...safeVendor,
                 customerCount: customersSnapshot.size,
                 transactionCount: transactionsSnapshot.size,
                 totalPending,

@@ -1,21 +1,11 @@
 import { NextResponse } from 'next/server';
+import { bearerToken, verifyVendorToken } from '@/lib/auth';
 import { firebaseAdmin } from '@/lib/firebase-admin';
-import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key';
 
 async function getVendorFromToken(req: Request) {
-    const authHeader = req.headers.get('authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return null;
-    }
-    const token = authHeader.split(' ')[1];
-    try {
-        const decoded = jwt.verify(token, JWT_SECRET) as { sub: string, role: string };
-        return decoded?.sub ? String(decoded.sub) : null;
-    } catch (error) {
-        return null;
-    }
+    const token = bearerToken(req.headers.get('authorization'));
+    return token ? verifyVendorToken(token)?.sub ?? null : null; // refuses admin tokens (SEC-08)
 }
 
 export async function POST(req: Request) {
