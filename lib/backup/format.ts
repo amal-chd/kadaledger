@@ -20,7 +20,7 @@ export const BACKUP_VERSION = 2;
 export const EXCLUDED_COLLECTIONS = new Set(['ledger_outbox', 'rate_limits', 'otps', 'devices', 'sessions']);
 
 /** Vendor fields never exported (credentials and one-time secrets). */
-const SECRET_FIELD = /password|passcode|pin(hash)?$|otp|secret|token|apikey|privatekey/i;
+const SECRET_FIELD = /password|passcode|pin(hash)?$|otp|secret|token|apikey|privatekey|^signInProviders$/i;
 
 export interface BackupDoc {
     id: string;

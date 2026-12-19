@@ -113,9 +113,31 @@ export async function POST(req: Request) {
             lines: validatedLines.map(l => ({ ...l, debit: l.debit.toString(), credit: l.credit.toString() })),
             postedAt: new Date()
         }));
+        // The supplier's khata shows the bill as a purchase, so its history always adds up to
+        // what you owe them (and the bill can be undone like any other entry).
+        const entryRef = supplierRef.collection('entries').doc(billRef.id);
+        const now = new Date();
+        const entryDate = new Date(`${journalInput.entryDate}T12:00:00Z`);
+        batch.create(entryRef, {
+            id: entryRef.id,
+            vendorId,
+            supplierId,
+            type: 'PURCHASE',
+            amount: rawAmount,
+            amountMinor: amountMinor.toString(),
+            description: String(description || `Bill ${billNumber}`).slice(0, 500),
+            billId: billRef.id,
+            date: entryDate,
+            createdAt: entryDate,
+            recordedAt: now,
+        });
         batch.update(supplierRef, {
             currentPayable: firebaseAdmin.firestore.FieldValue.increment(rawAmount),
-            updatedAt: new Date()
+            ...(dueDate ? { dueDate } : {}),
+            updatedAt: now
+        });
+        batch.update(db.collection('vendors').doc(vendorId), {
+            totalPayable: firebaseAdmin.firestore.FieldValue.increment(rawAmount)
         });
 
         await batch.commit();

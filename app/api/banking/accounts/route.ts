@@ -19,25 +19,9 @@ export async function GET(req: Request) {
             .collection('bank_accounts')
             .get();
 
-        if (snap.empty) {
-            // Provide default demo bank accounts to populate the UI (matching Reference Image 2: "Bank 1", "$16,786 Bank Balance", "$3,450 In QuickBooks/GL", "120 To Review")
-            const defaultBank = {
-                id: 'bank_default_1',
-                businessId: user.sub,
-                accountName: 'Operating Bank 1',
-                bankName: 'HDFC / Chase Commercial',
-                accountNumberLast4: '4892',
-                glAccountCode: '1050',
-                currency: 'USD',
-                statementBalance: 16786,
-                ledgerBalance: 3450,
-                unreviewedCount: 120, // Signature "120 To Review" pill from reference image!
-                lastReconciledAt: new Date(Date.now() - 4 * 86400000).toISOString()
-            };
-            return NextResponse.json([defaultBank]);
-        }
-
-        const accounts = snap.docs.map(doc => doc.data());
+        const accounts = snap.docs.map(doc => doc.data())
+            .filter(a => a.id !== 'bank_default_1')
+            .sort((a, b) => String(a.accountName || '').localeCompare(String(b.accountName || '')));
         return NextResponse.json(serializeFirestoreData(accounts));
 
     } catch (error) {
@@ -56,22 +40,31 @@ export async function POST(req: Request) {
         const body = await req.json();
         const { accountName, bankName, accountNumberLast4, statementBalance } = body;
 
-        if (!accountName || !bankName) {
-            return NextResponse.json({ error: 'Account name and bank name are required' }, { status: 400 });
+        const name = String(accountName ?? '').trim().slice(0, 80);
+        const bank = String(bankName ?? '').trim().slice(0, 80);
+        const last4 = String(accountNumberLast4 ?? '').replace(/\D/g, '').slice(-4);
+        const balance = Number(statementBalance ?? 0);
+        if (!name || !bank) {
+            return NextResponse.json({ error: 'Enter the account name and bank' }, { status: 400 });
+        }
+        if (!Number.isFinite(balance) || Math.abs(balance) > 1e12) {
+            return NextResponse.json({ error: 'Enter a valid balance' }, { status: 400 });
         }
 
         const db = firebaseAdmin.firestore();
+        const vendorCurrency = (await db.collection('vendors').doc(user.sub).get()).get('currency') || 'INR';
         const ref = db.collection('vendors').doc(user.sub).collection('bank_accounts').doc();
 
         const newAccount = {
             id: ref.id,
             businessId: user.sub,
-            accountName,
-            bankName,
-            accountNumberLast4: accountNumberLast4 || '0000',
+            accountName: name,
+            bankName: bank,
+            accountNumberLast4: last4 || null,
             glAccountCode: '1050',
-            currency: body.currency || 'USD',
-            statementBalance: Number(statementBalance) || 0,
+            currency: vendorCurrency,
+            statementBalance: Math.round(balance * 100) / 100,
+            balanceAsOf: new Date(),
             ledgerBalance: 0,
             unreviewedCount: 0,
             createdAt: new Date()

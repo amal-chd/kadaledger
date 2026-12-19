@@ -45,7 +45,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                     </Container>
                 </header>
                 <Container className="-mt-2 pb-10">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    { }
                     <img src={post.image} alt="" className="mx-auto max-h-[460px] w-full max-w-5xl rounded-[32px] object-cover shadow-xl shadow-ink/10" />
                 </Container>
                 <Container className="pb-20">

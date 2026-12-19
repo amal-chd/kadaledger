@@ -16,6 +16,7 @@
     "dev:local": "bash scripts/dev/local-stack.sh"
   },
   "dependencies": {
+    "@apple/app-store-server-library": "^3.1.0",
     "@types/gapi": "^0.0.47",
     "@types/gapi.client.drive": "^3.0.15",
     "bcryptjs": "^3.0.3",
@@ -26,6 +27,7 @@
     "firebase": "^12.8.0",
     "firebase-admin": "^13.6.0",
     "framer-motion": "^12.27.0",
+    "google-auth-library": "^11.3.4",
     "jsonwebtoken": "^9.0.3",
     "jspdf": "^4.0.0",
     "jspdf-autotable": "^5.0.7",

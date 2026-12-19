@@ -29,7 +29,7 @@ export async function GET(req: Request) {
     try {
         const db = firebaseAdmin.firestore();
         const defaults = [
-            { id: 'FREE', name: 'FREE', price: 0, interval: 'free', isActive: true, description: 'Free starter plan', features: ['Basic ledger', 'Up to 50 customers'] },
+            { id: 'FREE', name: 'FREE', price: 0, interval: 'free', isActive: true, description: 'Free starter plan', features: ['Basic ledger', 'Supports 1,000+ customers'] },
             { id: 'MONTHLY', name: 'MONTHLY', price: 199, interval: 'month', isActive: true, description: 'Monthly subscription', features: ['Unlimited customers', 'Campaign tools'] },
             { id: 'YEARLY', name: 'YEARLY', price: 1999, interval: 'year', isActive: true, description: 'Yearly subscription', features: ['Everything in monthly', 'Priority support'] },
             { id: 'LIFETIME', name: 'LIFETIME', price: 5999, interval: 'lifetime', isActive: true, description: 'One-time lifetime access', features: ['All features forever'] },

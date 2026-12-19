@@ -5,6 +5,7 @@ import { firebaseAdmin, isDatabaseConfigured, databaseUnavailableBody } from '@/
 import { AuthInputError, validateBusinessName, validatePassword, validatePhone } from '@/lib/auth-validation';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { normalizePhone } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,10 +72,9 @@ export async function POST(req: Request) {
                 language: 'English',
                 createdAt: now,
                 updatedAt: now,
-                plan: 'LIFETIME',
+                plan: 'FREE',
                 planStatus: 'ACTIVE',
                 trialStartDate: now,
-                subscriptionEndDate: new Date('2100-01-01'),
                 preferences: { quietMode: false, quietStart: null, quietEnd: null, enabledCategories: [] },
                 totalCustomers: 0,
                 totalPending: 0,
@@ -97,11 +97,6 @@ export async function POST(req: Request) {
     }
 }
 
-function normalizePhone(input: string) {
-    const digits = String(input ?? '').replace(/\D/g, '');
-    if (!digits) return '';
-    return digits.length > 10 ? digits.slice(-10) : digits;
-}
 
 export async function OPTIONS() {
     return handleOptions();

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { enforceRateLimits, clientIp, RATE_RULES } from '@/lib/rate-limit';
-import { firebaseAdmin } from '@/lib/firebase-admin';
+import { firebaseAdmin, isUsingFirestoreEmulator } from '@/lib/firebase-admin';
 import { getJwtSecret } from '@/lib/jwt-secret';
 import jwt from 'jsonwebtoken';
 
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
         const email = String(body?.email ?? '').trim();
         const password = String(body?.password ?? '');
 
-        const envAdminPassword = process.env.ADMIN_PASSWORD || (process.env.NODE_ENV !== 'production' ? 'admin123' : null);
+        const envAdminPassword = process.env.ADMIN_PASSWORD || (isUsingFirestoreEmulator() ? 'admin123' : null);
         const isDefaultAdmin = (email === 'admin' || email === 'admin@kadaledger.com') && envAdminPassword && password === envAdminPassword;
         if (!isDefaultAdmin) {
             return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });

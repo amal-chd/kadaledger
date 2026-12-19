@@ -4,7 +4,38 @@ import { firebaseAdmin } from '@/lib/firebase-admin';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 import jwt from 'jsonwebtoken';
 import { normalizePlanType } from '@/lib/admin-plans';
+import type { DocumentData, DocumentReference } from 'firebase-admin/firestore';
 
+const FIRESTORE_RESOURCE_EXHAUSTED = 8;
+
+interface VendorRow {
+    ref: DocumentReference;
+    data: DocumentData;
+    sortValue: number;
+    customerStats?: Awaited<ReturnType<typeof readCustomerStats>>;
+    transactionCount?: number;
+}
+
+async function inBatches<T, Result>(items: T[], read: (item: T) => Promise<Result>): Promise<Result[]> {
+    const results: Result[] = [];
+    const batchSize = 12;
+    for (let start = 0; start < items.length; start += batchSize) {
+        results.push(...await Promise.all(items.slice(start, start + batchSize).map(read)));
+    }
+    return results;
+}
+
+async function readCustomerStats(vendor: DocumentReference) {
+    const customers = await vendor.collection('customers').select('balance').get();
+    return {
+        customerCount: customers.size,
+        totalPending: customers.docs.reduce((sum, doc) => sum + (Number(doc.get('balance')) || 0), 0),
+    };
+}
+
+async function countRecords(vendor: DocumentReference, collection: 'customers' | 'transactions') {
+    return (await vendor.collection(collection).count().get()).data().count;
+}
 
 async function verifyAdmin(req: Request) {
     const authHeader = req.headers.get('Authorization');
@@ -12,9 +43,9 @@ async function verifyAdmin(req: Request) {
 
     try {
         const token = authHeader.split(' ')[1];
-        const decoded: any = jwt.verify(token, getJwtSecret());
-        return decoded.role === 'ADMIN';
-    } catch (error) {
+        const decoded = jwt.verify(token, getJwtSecret());
+        return typeof decoded === 'object' && decoded.role === 'ADMIN';
+    } catch {
         return false;
     }
 }
@@ -32,104 +63,80 @@ export async function GET(req: Request) {
         const status = String(searchParams.get('status') || 'ALL').toUpperCase();
         const sortBy = String(searchParams.get('sortBy') || 'createdAt').toLowerCase();
         const sortOrder = String(searchParams.get('sortOrder') || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
-        const page = parseInt(searchParams.get('page') || '1');
-        const limit = parseInt(searchParams.get('limit') || '10');
+        const page = Math.max(1, Number.parseInt(searchParams.get('page') || '', 10) || 1);
+        const limit = Math.max(1, Number.parseInt(searchParams.get('limit') || '', 10) || 10);
 
         const db = firebaseAdmin.firestore();
         const vendorsSnapshot = await db.collection('vendors').get();
 
-        let vendors = vendorsSnapshot.docs.map(doc => doc.data() as any);
-
-        vendors = vendors.map((v: any) => {
-            const normalizedPlan = normalizePlanType(v?.subscription?.planType || v?.plan || 'FREE');
-            const normalizedStatus = String(v?.subscription?.status || v?.planStatus || 'ACTIVE').toUpperCase();
+        const searchLower = search.toLowerCase();
+        const vendors = vendorsSnapshot.docs.map<VendorRow>((doc) => {
+            const { password: _password, signInProviders: _providers, ...vendor } = doc.data();
+            const planType = normalizePlanType(vendor.subscription?.planType || vendor.plan);
+            const normalizedStatus = String(vendor.subscription?.status || vendor.planStatus || 'ACTIVE').toUpperCase();
+            const createdAt = vendor.createdAt?.toDate ? vendor.createdAt.toDate() : new Date(vendor.createdAt ?? NaN);
             return {
-                ...v,
-                subscription: {
-                    ...(v.subscription || {}),
-                    planType: normalizedPlan,
-                    status: normalizedStatus === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+                ref: doc.ref,
+                data: {
+                    ...vendor,
+                    id: doc.id,
+                    createdAt,
+                    subscription: {
+                        ...vendor.subscription,
+                        planType,
+                        status: normalizedStatus === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+                    },
+                },
+                sortValue: createdAt.getTime() || 0,
+            };
+        }).filter(({ data }) => {
+            const matchesSearch = String(data.businessName ?? '').toLowerCase().includes(searchLower) ||
+                String(data.phoneNumber ?? '').toLowerCase().includes(searchLower);
+            return matchesSearch && (plan === 'ALL' || data.subscription.planType === plan) &&
+                (status === 'ALL' || data.subscription.status === status);
+        });
+
+        // Date sorting needs no subcollection reads until the page is selected.
+        if (sortBy === 'pending' || sortBy === 'customers' || sortBy === 'transactions') {
+            await inBatches(vendors, async (vendor) => {
+                if (sortBy === 'pending') {
+                    vendor.customerStats = await readCustomerStats(vendor.ref);
+                    vendor.sortValue = vendor.customerStats.totalPending;
+                } else if (sortBy === 'transactions') {
+                    vendor.transactionCount = await countRecords(vendor.ref, 'transactions');
+                    vendor.sortValue = vendor.transactionCount;
+                } else {
+                    vendor.sortValue = await countRecords(vendor.ref, 'customers');
                 }
-            };
-        });
-
-        // Filter by search if provided
-        if (search) {
-            const searchLower = search.toLowerCase();
-            vendors = vendors.filter(v =>
-                v.businessName?.toLowerCase().includes(searchLower) ||
-                String(v.phoneNumber ?? '').toLowerCase().includes(searchLower)
-            );
-        }
-
-        if (plan !== 'ALL') {
-            vendors = vendors.filter((v: any) => v.subscription?.planType === plan);
-        }
-
-        if (status !== 'ALL') {
-            vendors = vendors.filter((v: any) => v.subscription?.status === status);
-        }
-
-        const total = vendors.length;
-
-        // Calculate stats for each vendor
-        const vendorsWithStats = await Promise.all(vendors.map(async (vendor: any) => {
-            const customersSnapshot = await db.collection('vendors').doc(vendor.id).collection('customers').get();
-            const transactionsSnapshot = await db.collection('vendors').doc(vendor.id).collection('transactions').get();
-
-            let totalPending = 0;
-            customersSnapshot.docs.forEach(custDoc => {
-                const customer = custDoc.data();
-                totalPending += Number(customer.balance || 0);
             });
+        }
 
-            const createdAt = vendor.createdAt?.toDate ? vendor.createdAt.toDate() : new Date(vendor.createdAt || Date.now());
-            // Never send password hashes to the client, admin console included.
-            const { password: _password, ...safeVendor } = vendor;
-            return {
-                ...safeVendor,
-                customerCount: customersSnapshot.size,
-                transactionCount: transactionsSnapshot.size,
-                totalPending,
-                createdAt
-            };
-        }));
-
-        vendorsWithStats.sort((a: any, b: any) => {
-            const direction = sortOrder === 'asc' ? 1 : -1;
-            if (sortBy === 'pending') {
-                return (Number(a.totalPending || 0) - Number(b.totalPending || 0)) * direction;
-            }
-            if (sortBy === 'customers') {
-                return (Number(a.customerCount || 0) - Number(b.customerCount || 0)) * direction;
-            }
-            if (sortBy === 'transactions') {
-                return (Number(a.transactionCount || 0) - Number(b.transactionCount || 0)) * direction;
-            }
-            const aDate = new Date(a.createdAt || 0).getTime();
-            const bDate = new Date(b.createdAt || 0).getTime();
-            return (aDate - bDate) * direction;
-        });
-
-        // Pagination
+        const direction = sortOrder === 'asc' ? 1 : -1;
+        vendors.sort((a, b) => (a.sortValue - b.sortValue) * direction);
         const skip = (page - 1) * limit;
-        const paginatedVendors = vendorsWithStats.slice(skip, skip + limit);
-
-        // Serialize all Firestore Timestamps to ISO strings
-        const serializedVendors = serializeFirestoreData(paginatedVendors);
+        const paginatedVendors = await inBatches(vendors.slice(skip, skip + limit), async (vendor) => {
+            const [customerStats, transactionCount] = await Promise.all([
+                vendor.customerStats ?? readCustomerStats(vendor.ref),
+                vendor.transactionCount ?? countRecords(vendor.ref, 'transactions'),
+            ]);
+            return { ...vendor.data, ...customerStats, transactionCount };
+        });
 
         return NextResponse.json({
-            data: serializedVendors,
+            data: serializeFirestoreData(paginatedVendors),
             meta: {
-                total,
+                total: vendors.length,
                 page,
                 limit,
-                pages: Math.ceil(total / limit),
+                pages: Math.ceil(vendors.length / limit),
                 filters: { plan, status, sortBy, sortOrder, search }
             }
         });
 
     } catch (error) {
+        if ((error as { code?: number } | null)?.code === FIRESTORE_RESOURCE_EXHAUSTED) {
+            return NextResponse.json({ error: 'Cloud Firestore has reached its quota. Try again later.' }, { status: 503 });
+        }
         console.error('Admin vendors fetch error:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
     }

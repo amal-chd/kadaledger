@@ -28,7 +28,14 @@ export default function VendorsPage() {
     const [bulkStatus, setBulkStatus] = useState<'ACTIVE' | 'SUSPENDED'>('ACTIVE');
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
-    const [summary, setSummary] = useState({ totalPending: 0, active: 0, suspended: 0 });
+    const [requestError, setRequestError] = useState<string | null>(null);
+    const [refreshVersion, setRefreshVersion] = useState(0);
+    const summary = {
+        totalPending: vendors.reduce((sum, vendor) => sum + Number(vendor.totalPending || 0), 0),
+        active: vendors.filter((vendor) => vendor.subscription?.status === 'ACTIVE').length,
+        suspended: vendors.filter((vendor) => vendor.subscription?.status === 'SUSPENDED').length,
+    };
+    const summaryAvailable = !loading && !requestError;
 
     const exportCurrentPage = () => {
         if (!vendors.length) return;
@@ -52,56 +59,67 @@ export default function VendorsPage() {
     };
 
     useEffect(() => {
+        const controller = new AbortController();
         const timeoutId = setTimeout(() => {
-            fetchVendors();
+            void fetchVendors();
         }, 300); // Debounce search
-        return () => clearTimeout(timeoutId);
-    }, [search, page, planFilter, statusFilter, sortBy, sortOrder]);
 
-    const fetchVendors = async () => {
-        setLoading(true);
-        try {
-            const token = localStorage.getItem('admin_token');
-            if (!token) {
-                setVendors([]);
-                setTotalPages(1);
-                return;
-            }
-            const params = new URLSearchParams({
-                page: String(page),
-                limit: '10',
-                search,
-                plan: planFilter,
-                status: statusFilter,
-                sortBy,
-                sortOrder,
-            });
-            const res = await fetch(`/api/admin/vendors?${params.toString()}`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+        async function fetchVendors() {
+            setLoading(true);
+            setRequestError(null);
+            setVendors([]);
+            setSelectedVendors([]);
+            try {
+                const token = localStorage.getItem('admin_token');
+                if (!token) {
+                    router.replace('/admin/login');
+                    return;
+                }
+                const params = new URLSearchParams({
+                    page: String(page),
+                    limit: '10',
+                    search,
+                    plan: planFilter,
+                    status: statusFilter,
+                    sortBy,
+                    sortOrder,
+                });
+                const res = await fetch(`/api/admin/vendors?${params.toString()}`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                    signal: controller.signal,
+                });
+                if (controller.signal.aborted) return;
 
-            if (res.ok) {
+                if (res.status === 401 || res.status === 403) {
+                    localStorage.removeItem('admin_token');
+                    router.replace('/admin/login');
+                    return;
+                }
                 const data = await res.json();
+                if (controller.signal.aborted) return;
+                if (!res.ok) {
+                    setRequestError(res.status === 503 && typeof data.error === 'string'
+                        ? data.error : 'Could not load vendors.');
+                    return;
+                }
+                if (page > data.meta.pages && page > 1) {
+                    setPage(Math.max(1, data.meta.pages));
+                    return;
+                }
                 setVendors(data.data);
                 setTotalPages(data.meta.pages);
-                setSelectedVendors([]);
-                const list = data.data || [];
-                setSummary({
-                    totalPending: list.reduce((sum: number, v: any) => sum + Number(v.totalPending || 0), 0),
-                    active: list.filter((v: any) => v.subscription?.status === 'ACTIVE').length,
-                    suspended: list.filter((v: any) => v.subscription?.status === 'SUSPENDED').length,
-                });
-            } else {
-                console.error('Fetch failed with status:', res.status);
-                // toast.error('Failed to load vendors'); // Optional: show toast if needed, but console is good for now
+            } catch {
+                if (!controller.signal.aborted) setRequestError('Could not load vendors.');
+            } finally {
+                if (!controller.signal.aborted) setLoading(false);
             }
-        } catch (error) {
-            console.error('Failed to fetch vendors', error);
-            // toast.error('Network error loading vendors');
-        } finally {
-            setLoading(false);
         }
-    };
+
+        return () => {
+            clearTimeout(timeoutId);
+            controller.abort();
+        };
+    }, [router, search, page, planFilter, statusFilter, sortBy, sortOrder, refreshVersion]);
 
     const toggleVendorSelection = (vendorId: string) => {
         setSelectedVendors((prev) => prev.includes(vendorId)
@@ -140,7 +158,7 @@ export default function VendorsPage() {
                 return;
             }
             toast.success(`Updated ${data.updated} vendors`);
-            fetchVendors();
+            setRefreshVersion((version) => version + 1);
         } catch (error) {
             toast.error('Bulk update failed');
         }
@@ -162,15 +180,15 @@ export default function VendorsPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-[#0B0F19] border border-white/5 rounded-xl p-4">
                     <div className="text-xs text-slate-400 uppercase">Page Pending</div>
-                    <div className="text-xl font-bold text-red-400 mt-1">₹{summary.totalPending.toLocaleString()}</div>
+                    <div className="text-xl font-bold text-red-400 mt-1">{summaryAvailable ? `₹${summary.totalPending.toLocaleString()}` : '—'}</div>
                 </div>
                 <div className="bg-[#0B0F19] border border-white/5 rounded-xl p-4">
                     <div className="text-xs text-slate-400 uppercase">Active Vendors</div>
-                    <div className="text-xl font-bold text-emerald-400 mt-1">{summary.active}</div>
+                    <div className="text-xl font-bold text-emerald-400 mt-1">{summaryAvailable ? summary.active : '—'}</div>
                 </div>
                 <div className="bg-[#0B0F19] border border-white/5 rounded-xl p-4">
                     <div className="text-xs text-slate-400 uppercase">Suspended Vendors</div>
-                    <div className="text-xl font-bold text-amber-400 mt-1">{summary.suspended}</div>
+                    <div className="text-xl font-bold text-amber-400 mt-1">{summaryAvailable ? summary.suspended : '—'}</div>
                 </div>
             </div>
 
@@ -182,7 +200,7 @@ export default function VendorsPage() {
                         type="text"
                         placeholder="Search vendors by name or phone..."
                         value={search}
-                        onChange={(e) => setSearch(e.target.value)}
+                        onChange={(e) => { setPage(1); setSearch(e.target.value); }}
                         className="w-full bg-[#020617] border border-white/10 rounded-lg pl-10 pr-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
                     />
                 </div>
@@ -279,6 +297,18 @@ export default function VendorsPage() {
                                 <tr>
                                     <td colSpan={7} className="px-6 py-20 text-center text-slate-500">
                                         Loading vendors...
+                                    </td>
+                                </tr>
+                            ) : requestError ? (
+                                <tr>
+                                    <td colSpan={7} className="px-6 py-20 text-center">
+                                        <p role="alert" className="mb-3 text-slate-300">{requestError}</p>
+                                        <button
+                                            onClick={() => setRefreshVersion((version) => version + 1)}
+                                            className="text-sm font-medium text-blue-400 hover:text-blue-300"
+                                        >
+                                            Retry
+                                        </button>
                                     </td>
                                 </tr>
                             ) : vendors.length === 0 ? (

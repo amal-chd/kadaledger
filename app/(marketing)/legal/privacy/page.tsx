@@ -7,7 +7,7 @@ export const metadata = {
 
 export default function PrivacyPage() {
     return (
-        <LegalPage title="Privacy policy" updated="23 November 2026">
+        <LegalPage title="Privacy policy" updated="4 December 2026">
             <section>
                 <h2>Introduction</h2>
                 <p>At Kada Ledger, we are committed to protecting the privacy of our users. This Privacy Policy outlines how we collect, use, and safeguard your personal and business information when you use our platform.</p>
@@ -31,8 +31,12 @@ export default function PrivacyPage() {
                 <p>All data transmitted between your device and our servers is encrypted in transit (TLS). Records and attachments are stored on Google Cloud (Firebase), which encrypts data at rest. Passwords are never stored in readable form — only as a salted bcrypt hash. Attachments can be opened only by your signed-in account.</p>
             </section>
             <section>
+                <h2>Subscription payments</h2>
+                <p>Razorpay processes web payments. Google Play and Apple process in-app payments on their respective stores. Kada Ledger verifies purchases directly with Google Play and Apple using a pseudonymous account identifier. We use payment references, subscription status and access dates to activate and restore paid access.</p>
+            </section>
+            <section>
                 <h2>Your rights</h2>
-                <p>You have the right to access, rectify, or delete your data at any time. You can also request a portable copy of your ledger records for your own compliance needs by writing to <a href="mailto:support@thekada.in">support@thekada.in</a>.</p>
+                <p>You can <a href="/legal/delete-account">request account and data deletion</a> or ask us to access or correct your data. You can also request a portable copy of your ledger records for your own compliance needs by writing to <a href="mailto:support@thekada.in">support@thekada.in</a>.</p>
             </section>
         </LegalPage>
     );

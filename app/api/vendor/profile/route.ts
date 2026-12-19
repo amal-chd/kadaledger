@@ -3,7 +3,9 @@ import { firebaseAdmin } from '@/lib/firebase-admin';
 import { getJwtPayload } from '@/lib/auth';
 import { parseUpiId } from '@/lib/ledger/party-entries';
 import { GstInputError, parseTaxIdentity } from '@/lib/gst/gst';
+import { billingAccess, billingDate, storeCheckoutEnabled } from '@/lib/payments/access';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
+import { signInMethods } from '@/lib/social-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,21 +24,11 @@ export async function GET(req: Request) {
             return NextResponse.json({ error: 'Vendor not found' }, { status: 404 });
         }
 
-        const vendor = vendorDoc.data();
-
-        // The vendor's real plan: a paid subscription record if one exists,
-        // otherwise the plan set at registration. (This used to return a
-        // hardcoded LIFETIME / 999999 days for everyone.)
-        const toDate = (v: any) => (v?.toDate ? v.toDate() : v ? new Date(v) : null);
-        const sub = vendor?.subscription;
-        const endDate = toDate(sub?.endDate);
-        const planType = String(sub?.planType || vendor?.plan || 'FREE').toUpperCase();
-        const status = String(sub?.status || vendor?.planStatus || 'ACTIVE').toUpperCase();
-        const daysLeft = endDate && !planType.includes('LIFETIME')
-            ? Math.max(0, Math.ceil((endDate.getTime() - Date.now()) / 86400000))
-            : null;
+        const vendor = vendorDoc.data()!;
+        const { planType, endDate, source } = billingAccess(vendor);
+        const daysLeft = endDate ? Math.max(0, Math.ceil((endDate.getTime() - Date.now()) / 86400000)) : null;
         const profileData = {
-            id: vendor?.id || user.sub,
+            id: user.sub,
             businessName: vendor?.businessName,
             phoneNumber: vendor?.phoneNumber,
             language: vendor?.language || 'English',
@@ -50,11 +42,17 @@ export async function GET(req: Request) {
             invoiceRoundOff: vendor?.invoiceRoundOff !== false,
             subscription: {
                 planType,
-                status: endDate && endDate.getTime() < Date.now() && !planType.includes('LIFETIME') ? 'EXPIRED' : status,
+                status: 'ACTIVE',
+                startDate: billingDate(vendor.subscription?.startDate) ?? billingDate(vendor.createdAt),
+                source,
+                storeAvailable: storeCheckoutEnabled(),
+                storeSource: vendor.storeBilling?.status === 'ACTIVE' &&
+                    (billingDate(vendor.storeBilling?.endDate)?.getTime() ?? 0) > Date.now()
+                    ? vendor.storeBilling.source : null,
                 daysLeft,
-                startDate: toDate(sub?.startDate) ?? toDate(vendor?.createdAt),
                 endDate,
             },
+            signInMethods: signInMethods(vendor),
             totalPending: vendor?.totalPending || 0
         };
 

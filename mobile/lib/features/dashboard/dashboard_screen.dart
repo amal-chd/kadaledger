@@ -1,0 +1,596 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
+import '../../app/providers.dart';
+import '../../app/theme.dart';
+import '../../core/money.dart';
+import '../../core/widgets/due_chip.dart';
+import '../../core/widgets/ledger_widgets.dart';
+import '../../core/widgets/premium.dart';
+import '../../core/widgets/states.dart';
+import '../../data/models.dart';
+import '../customers/customer_form_sheet.dart';
+import '../customers/customer_picker.dart';
+import '../entries/entry_sheet.dart';
+
+class DashboardScreen extends ConsumerWidget {
+  const DashboardScreen({super.key});
+
+  Future<void> _newEntry(BuildContext context, EntryType type) async {
+    final c = await pickCustomer(context);
+    if (c != null && context.mounted) {
+      await showEntrySheet(context, customer: c, type: type);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(authProvider).value;
+    final dash = ref.watch(dashboardProvider);
+    final recent = ref.watch(recentEntriesProvider);
+    final summary = dash.value?.customerSummary;
+    final usesLegacyDashboard = dash.value != null && summary == null;
+    final customers = usesLegacyDashboard
+        ? ref.watch(customersProvider).value
+        : null;
+    final currency = ref.watch(repositoryProvider).currency;
+    final suppliers = ref.watch(suppliersProvider).value;
+    final youOwe = suppliers
+        ?.where((x) => x.payable.isPositive)
+        .fold(Money.zero(currency), (a, x) => a + x.payable);
+    final legacyOverdue =
+        (customers ?? const <Customer>[])
+            .where((c) => c.due?.overdue ?? false)
+            .toList()
+          ..sort((a, b) => a.due!.days.compareTo(b.due!.days));
+    final overdue = summary?.oldestOverdue ?? legacyOverdue;
+    final split = customers?.fold<(Money, Money)>(
+      (Money.zero(currency), Money.zero(currency)),
+      (acc, c) => c.balance.isPositive
+          ? (acc.$1 + c.balance, acc.$2)
+          : (acc.$1, acc.$2 + c.balance.abs()),
+    );
+    // Each customer appears once: "Overdue" already covers the urgent ones.
+    final listed = {for (final c in overdue.take(5)) c.id};
+    final atRisk = [
+      for (final c in dash.value?.atRisk ?? const <Customer>[])
+        if (!listed.contains(c.id)) c,
+    ];
+    final hidden = ref.watch(hideAmountsProvider);
+    final t = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 72,
+        titleSpacing: Space.l,
+        title: Row(
+          children: [
+            _ShopMark(profile?.businessName ?? 'Kada Ledger'),
+            const SizedBox(width: Space.m),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _greeting(),
+                    style: t.textTheme.labelMedium?.copyWith(
+                      color: t.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  Text(
+                    profile?.businessName ?? 'Kada Ledger',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            key: const Key('home.settings'),
+            tooltip: 'Settings',
+            style: IconButton.styleFrom(
+              backgroundColor: t.colorScheme.field,
+              minimumSize: const Size(44, 44),
+            ),
+            icon: const Icon(Icons.settings_outlined, size: 22),
+            onPressed: () => context.push('/settings'),
+          ),
+          const SizedBox(width: Space.m),
+        ],
+      ),
+      body: AsyncBody<Dashboard>(
+        value: dash,
+        loading: const SkeletonList(header: true, rows: 4),
+        onRetry: () {
+          ref.invalidate(dashboardProvider);
+          ref.invalidate(recentEntriesProvider);
+          if (usesLegacyDashboard) ref.invalidate(customersProvider);
+          ref.invalidate(suppliersProvider);
+        },
+        data: (d) => RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(recentEntriesProvider);
+            if (usesLegacyDashboard) ref.invalidate(customersProvider);
+            ref.invalidate(suppliersProvider);
+            final _ = await ref.refresh(dashboardProvider.future);
+          },
+          child: ListView(
+            // Clear the floating tab bar (passed down as bottom padding).
+            padding: EdgeInsets.only(
+              bottom: Space.xxl + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Space.l,
+                  Space.xs,
+                  Space.l,
+                  Space.l,
+                ),
+                child: _Hero(
+                  d,
+                  toCollect: summary?.receivable ?? split?.$1 ?? d.outstanding,
+                  advances: summary?.advances ?? split?.$2,
+                  hidden: hidden,
+                  onToggle: () =>
+                      ref.read(hideAmountsProvider.notifier).toggle(),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.s),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: RoundAction(
+                        key: const Key('home.credit'),
+                        icon: Icons.north_east_rounded,
+                        label: 'Credit',
+                        color: t.colorScheme.creditColor,
+                        onTap: () => _newEntry(context, EntryType.credit),
+                      ),
+                    ),
+                    Expanded(
+                      child: RoundAction(
+                        key: const Key('home.payment'),
+                        icon: Icons.south_west_rounded,
+                        label: 'Payment',
+                        color: t.colorScheme.paymentColor,
+                        onTap: () => _newEntry(context, EntryType.payment),
+                      ),
+                    ),
+                    Expanded(
+                      child: RoundAction(
+                        icon: Icons.person_add_alt_1_rounded,
+                        label: 'Customer',
+                        onTap: () async {
+                          final id = await showCustomerForm(context);
+                          if (id != null && context.mounted) {
+                            context.push('/customers/$id');
+                          }
+                        },
+                      ),
+                    ),
+                    Expanded(
+                      child: RoundAction(
+                        key: const Key('home.invoice'),
+                        icon: Icons.receipt_long_rounded,
+                        label: 'Invoice',
+                        onTap: () => context.push('/invoices/new'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: Space.l),
+              _Week(hidden: hidden),
+              Panel(
+                children: [
+                  ListTile(
+                    key: const Key('home.collections'),
+                    onTap: () => context.push('/collections'),
+                    leading: IconTile(
+                      Icons.event_available_rounded,
+                      color: t.colorScheme.primary,
+                    ),
+                    title: const Text('Collections'),
+                    subtitle: Text(
+                      (summary?.overdueCount ?? overdue.length) == 0
+                          ? 'Nobody is overdue'
+                          : '${summary?.overdueCount ?? overdue.length} overdue',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                  ),
+                  if (youOwe != null && youOwe.isPositive)
+                    ListTile(
+                      onTap: () => context.go('/customers'),
+                      leading: IconTile(
+                        Icons.local_shipping_rounded,
+                        color: t.colorScheme.warningColor,
+                      ),
+                      title: const Text('You owe suppliers'),
+                      trailing: MoneyText(
+                        youOwe,
+                        hidden: hidden,
+                        color: t.colorScheme.warningColor,
+                        style: t.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ListTile(
+                    key: const Key('home.expenses'),
+                    onTap: () => context.push('/expenses'),
+                    leading: const IconTile(
+                      Icons.account_balance_wallet_rounded,
+                    ),
+                    title: const Text('Expenses'),
+                    subtitle: const Text('Rent, salaries, bills and more'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+              if (overdue.isNotEmpty) ...[
+                SectionHeader(
+                  'Overdue',
+                  trailing: _Count(summary?.overdueCount ?? overdue.length),
+                ),
+                Panel(
+                  children: [
+                    for (final c in overdue.take(5))
+                      _PersonTile(
+                        c,
+                        hidden: hidden,
+                        subtitle: c.due == null
+                            ? null
+                            : Align(
+                                alignment: Alignment.centerLeft,
+                                child: DueChip(c.due!),
+                              ),
+                      ),
+                  ],
+                ),
+              ],
+              if (atRisk.isNotEmpty) ...[
+                SectionHeader(
+                  'Needs attention',
+                  trailing: _Count(atRisk.length),
+                ),
+                Panel(
+                  children: [
+                    for (final c in atRisk.take(5))
+                      _PersonTile(
+                        c,
+                        hidden: hidden,
+                        subtitle: Text(
+                          c.isOverLimit && hidden
+                              ? 'Over credit limit'
+                              : c.isOverLimit
+                              ? 'Over credit limit of ${c.creditLimit!.format()}'
+                              : 'High balance',
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+              SectionHeader(
+                'Latest entries',
+                trailing: TextButton(
+                  // Line the text up with the amounts below; keep a 44pt target.
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.only(left: Space.m),
+                    minimumSize: const Size(44, 44),
+                    alignment: Alignment.centerRight,
+                  ),
+                  onPressed: () => context.go('/entries'),
+                  child: const Text('See all'),
+                ),
+              ),
+              recent.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(Space.xl),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (e, _) => Padding(
+                  padding: const EdgeInsets.all(Space.l),
+                  child: Text(
+                    "Couldn't load entries. Pull down to retry.",
+                    style: TextStyle(color: t.colorScheme.error),
+                  ),
+                ),
+                data: (list) => list.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.all(Space.xl),
+                        child: EmptyState(
+                          icon: Icons.receipt_long_outlined,
+                          title: 'No entries yet',
+                          body: 'Credits and payments you record show up here.',
+                        ),
+                      )
+                    : Panel(
+                        children: [
+                          for (final e in list.take(6))
+                            EntryTile(
+                              entry: e,
+                              showDay: true,
+                              hideAmount: hidden,
+                              onTap: () =>
+                                  context.push('/customers/${e.customerId}'),
+                            ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _greeting() {
+    final h = DateTime.now().hour;
+    return h < 12
+        ? 'Good morning'
+        : h < 17
+        ? 'Good afternoon'
+        : 'Good evening';
+  }
+}
+
+/// The shop's initial on ink, standing in for a profile picture.
+class _ShopMark extends StatelessWidget {
+  const _ShopMark(this.name);
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      width: 44,
+      height: 44,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: KadaColors.brand,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Text(
+        name.trim().isEmpty ? 'K' : name.trim().characters.first.toUpperCase(),
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 19,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ),
+  );
+}
+
+class _Count extends StatelessWidget {
+  const _Count(this.n);
+  final int n;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+      decoration: BoxDecoration(
+        color: t.colorScheme.field,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(
+        '$n',
+        style: t.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}
+
+class _PersonTile extends StatelessWidget {
+  const _PersonTile(this.c, {required this.hidden, this.subtitle});
+  final Customer c;
+  final bool hidden;
+  final Widget? subtitle;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    onTap: () => context.push('/customers/${c.id}'),
+    leading: CustomerAvatar(name: c.name, initials: c.initials, size: 40),
+    title: Text(
+      c.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontWeight: FontWeight.w600),
+    ),
+    subtitle: subtitle,
+    trailing: hidden
+        ? MoneyText(
+            c.balance,
+            hidden: true,
+            style: Theme.of(context).textTheme.titleMedium,
+          )
+        : BalanceText(c.balance, showLabel: false),
+  );
+}
+
+class _Hero extends StatelessWidget {
+  const _Hero(
+    this.d, {
+    required this.toCollect,
+    required this.hidden,
+    required this.onToggle,
+    this.advances,
+  });
+  final Dashboard d;
+  final Money toCollect;
+  final Money? advances;
+  final bool hidden;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final small = t.textTheme.bodyMedium?.copyWith(color: InkHero.muted);
+    return InkHero(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(width: Space.xs),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: Space.xs),
+                    Text('Total to collect', style: small),
+                    HeroAmount(toCollect, hidden: hidden, size: 36),
+                  ],
+                ),
+              ),
+              IconButton(
+                key: const Key('home.hideAmounts'),
+                tooltip: hidden ? 'Show amounts' : 'Hide amounts',
+                onPressed: onToggle,
+                color: InkHero.muted,
+                icon: Icon(
+                  hidden
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 21,
+                ),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+            child: Wrap(
+              spacing: Space.m,
+              children: [
+                Text(
+                  '${d.totalCustomers} ${d.totalCustomers == 1 ? 'customer' : 'customers'}',
+                  style: small,
+                ),
+                if (advances != null && advances!.isPositive)
+                  Text(
+                    '${hidden ? '••••' : advances!.format()} in advances',
+                    style: small,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: Space.m),
+          HeroFigures(dense: true, [
+            (
+              'Given today',
+              MoneyText(d.todayCredit, hidden: hidden, color: InkHero.credit),
+            ),
+            (
+              'Collected today',
+              MoneyText(d.todayPayment, hidden: hidden, color: InkHero.payment),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+/// Credit and collections for the last seven days. Stays out of the way while
+/// loading, when there is nothing to show, or when it can't be fetched.
+class _Week extends ConsumerWidget {
+  const _Week({required this.hidden});
+  final bool hidden;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final from = DateTime(now.year, now.month, now.day - 6);
+    final r = ref.watch(reportProvider((from, today))).value;
+    if (r == null || r.entries.isEmpty) return const SizedBox.shrink();
+    final byDay = <DateTime, (int, int)>{};
+    for (final e in r.entries) {
+      final k = DateTime(e.date.year, e.date.month, e.date.day);
+      final (c, p) = byDay[k] ?? (0, 0);
+      byDay[k] = e.type == EntryType.credit
+          ? (c + e.amount.minor, p)
+          : (c, p + e.amount.minor);
+    }
+    final days = [
+      for (var i = 0; i < 7; i++) DateTime(from.year, from.month, from.day + i),
+    ];
+    final t = Theme.of(context);
+    final s = t.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.m),
+      child: Card(
+        child: InkWell(
+          onTap: () => context.go('/reports'),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Last 7 days',
+                        style: t.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: s.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: Space.s),
+                Wrap(
+                  spacing: Space.l,
+                  runSpacing: Space.xs,
+                  children: [
+                    LegendDot(
+                      hidden ? 'Given' : 'Given ${r.credit.format()}',
+                      s.creditColor,
+                    ),
+                    LegendDot(
+                      hidden ? 'Collected' : 'Collected ${r.payment.format()}',
+                      s.paymentColor,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Semantics(
+                  label: 'Daily credit and collections for the last 7 days',
+                  excludeSemantics: true,
+                  child: DayBars(
+                    height: 84,
+                    days: [
+                      for (final day in days)
+                        (
+                          label: DateFormat.E().format(day),
+                          credit: byDay[day]?.$1 ?? 0,
+                          payment: byDay[day]?.$2 ?? 0,
+                          now: day == today,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

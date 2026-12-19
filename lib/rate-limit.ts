@@ -30,6 +30,7 @@ export const RATE_RULES = {
     registerPerIp: { name: 'register_ip', limit: 10, windowSec: 60 * 60 },
     publicCustomerPerIp: { name: 'public_customer_ip', limit: 120, windowSec: 10 * 60 },
     reminderPerVendor: { name: 'reminder_vendor', limit: 100, windowSec: 60 * 60 },
+    storeVerificationPerVendor: { name: 'store_verification_vendor', limit: 35, windowSec: 60 },
     checkoutPerVendor: { name: 'checkout_vendor', limit: 20, windowSec: 60 * 60 },
 } satisfies Record<string, RateRule>;
 

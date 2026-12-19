@@ -5,6 +5,8 @@ import { firebaseAdmin } from '@/lib/firebase-admin';
 import { vendorLedgerLocked } from '@/lib/ledger/outbox';
 import { getJwtPayload } from '@/lib/auth';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
+import { normalizePhone } from '@/lib/phone';
+import { Timestamp } from 'firebase-admin/firestore';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,10 +23,15 @@ export async function GET(req: Request) {
             .collection('vendors')
             .doc(user.sub)
             .collection('customers')
-            .orderBy('updatedAt', 'desc')
             .get();
 
-        const customers = customersSnapshot.docs.map(doc => doc.data());
+        const dateValue = (value: unknown) => value instanceof Timestamp ? value.toMillis()
+            : typeof value === 'string' ? Date.parse(value) || 0
+                : typeof value === 'number' ? value : 0;
+        const customers = customersSnapshot.docs.map((doc) => {
+            const data = doc.data();
+            return { ...data, id: data.id || doc.id, updatedAt: data.updatedAt, createdAt: data.createdAt };
+        }).sort((a, b) => (dateValue(b.updatedAt) || dateValue(b.createdAt)) - (dateValue(a.updatedAt) || dateValue(a.createdAt)));
         return NextResponse.json(serializeFirestoreData(customers));
     } catch (error) {
         console.error('Fetch customers error:', error);
@@ -117,8 +124,3 @@ export async function POST(req: Request) {
     }
 }
 
-function normalizePhone(input: string) {
-    const digits = String(input ?? '').replace(/\D/g, '');
-    if (!digits) return '';
-    return digits.length > 10 ? digits.slice(-10) : digits;
-}

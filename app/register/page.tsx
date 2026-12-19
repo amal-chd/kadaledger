@@ -7,8 +7,6 @@ import { Eye, EyeOff } from 'lucide-react';
 import { authApi, PASSWORD_MIN } from '@/lib/auth-client';
 import AuthShell, { authButton, authInput, authLabel } from '@/components/auth/AuthShell';
 
-const PLAN_NAMES: Record<string, string> = { MONTHLY: 'Monthly', YEARLY: 'Yearly', LIFETIME: 'Lifetime' };
-
 function RegisterContent() {
     const [businessName, setBusinessName] = useState('');
     const [phone, setPhone] = useState('');
@@ -18,7 +16,7 @@ function RegisterContent() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const router = useRouter();
-    const plan = useSearchParams().get('plan')?.toUpperCase() ?? '';
+    const plan = useSearchParams().get('plan') ?? '';
 
     const handleRegister = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -30,7 +28,7 @@ function RegisterContent() {
             const { access_token } = await authApi.register({ businessName, phoneNumber: phone, password });
             localStorage.setItem('token', access_token);
             toast.success('Account created');
-            router.push('/onboarding');
+            router.push(plan ? `/onboarding?plan=${encodeURIComponent(plan)}` : '/onboarding');
         } catch (err: any) {
             setError(err.message || 'Registration failed');
         } finally {
@@ -44,7 +42,7 @@ function RegisterContent() {
             points={['Free to start — no card needed', 'Works on phone and web', 'Your records are never quietly changed']}>
             <h1 className="font-display text-3xl font-bold tracking-tight text-ink">Create your account</h1>
             <p className="mt-2 text-[15px] text-slate-500">
-                {PLAN_NAMES[plan] ? <>You picked the <b className="text-ink">{PLAN_NAMES[plan]}</b> plan — you can upgrade right after signing up.</> : 'It takes less than a minute.'}
+                {plan ? 'You can purchase your selected plan after setting up your business.' : 'It takes less than a minute.'}
             </p>
             {error && <p role="alert" className="mt-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</p>}
             <form onSubmit={handleRegister} className="mt-8 space-y-5">

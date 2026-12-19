@@ -1,4 +1,5 @@
 'use client';
+import { formatDay } from '@/lib/client/dates';
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -71,7 +72,7 @@ export default function InvoicesPage() {
                                 <tr key={i.id} className="hover:bg-slate-50 dark:hover:bg-white/5">
                                     <td className="p-4"><Link href={`/dashboard/invoices/${i.id}`} className="font-semibold text-slate-900 hover:underline dark:text-white">{i.invoiceNumber}</Link></td>
                                     <td className="p-4 text-slate-700 dark:text-slate-300">{i.buyer?.name ?? i.customerName ?? '—'}{i.buyer?.gstin && <span className="block text-xs text-slate-500">{i.buyer.gstin}</span>}</td>
-                                    <td className="p-4 text-slate-600 dark:text-slate-400">{i.issueDate}</td>
+                                    <td className="p-4 text-slate-600 dark:text-slate-400">{formatDay(i.issueDate)}</td>
                                     <td className="p-4 text-right text-slate-600 dark:text-slate-400">{formatMoney(i.taxAmount, i.currency)}</td>
                                     <td className={`p-4 text-right font-semibold ${i.status === 'CANCELLED' ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-white'}`}>{formatMoney(i.totalAmount, i.currency)}</td>
                                     <td className="p-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${i.status === 'CANCELLED' ? 'bg-slate-100 text-slate-500 dark:bg-white/10' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'}`}>{i.status === 'CANCELLED' ? 'Cancelled' : 'Issued'}</span></td>

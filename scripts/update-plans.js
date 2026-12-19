@@ -34,7 +34,7 @@ async function updatePlans() {
             price: 0,
             interval: 'month',
             description: 'Essential features for small businesses',
-            features: ['Up to 50 Customers', 'Basic Reports', 'Mobile App Access'],
+            features: ['Supports 1,000+ customers', 'Basic Reports', 'Mobile App Access'],
             isActive: true
         },
         {

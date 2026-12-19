@@ -1,95 +1,78 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
-import { X, Phone, Plus, Minus, Calendar, ExternalLink, Loader2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Loader2, MessageCircle, Phone, X } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useCustomerView } from '@/contexts/customer-view-context';
 import { useDataRefresh } from '@/contexts/data-refresh-context';
-import toast from 'react-hot-toast';
-import { postKhataEntry, newIdempotencyKey } from '@/lib/client/khata-entry';
-import Link from 'next/link';
+import { api } from '@/lib/client/api';
+import { formatDay } from '@/lib/client/dates';
+import { newIdempotencyKey, postKhataEntry } from '@/lib/client/khata-entry';
+import { buildReminder, formatMoney, whatsAppNumber } from '@/lib/client/reminder';
 
+type Tx = { id: string; type: string; amount: number; description?: string; date: string; reversedBy?: string; reversalOf?: string };
+type Customer = { id: string; name?: string; phoneNumber?: string | null; balance: number; dueDate?: string | null; transactions?: Tx[] };
+
+/** Opens over any page when a customer is picked: balance, quick credit/payment entry, last entries. */
 export default function CustomerQuickViewModal() {
     const { selectedCustomerId, closeCustomer } = useCustomerView();
     const { triggerRefresh } = useDataRefresh();
-    const router = useRouter();
-    const [customer, setCustomer] = useState<any>(null);
+    const [customer, setCustomer] = useState<Customer | null>(null);
+    const [profile, setProfile] = useState<{ businessName?: string; currency?: string; upiId?: string | null } | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
-    const [actionType, setActionType] = useState<'CREDIT' | 'PAYMENT' | null>(null);
+    const [mode, setMode] = useState<'CREDIT' | 'PAYMENT' | null>(null);
     const [amount, setAmount] = useState('');
-    const [description, setDescription] = useState('');
+    const [note, setNote] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const amountRef = useRef<HTMLInputElement>(null);
     // One key per entry attempt: reused on retry, reset when the entry changes or succeeds.
     const entryKey = useRef<string | null>(null);
-    useEffect(() => { entryKey.current = null; }, [amount, actionType, customer?.id]);
+    useEffect(() => { entryKey.current = null; }, [amount, mode, customer?.id]);
 
-    useEffect(() => {
-        if (selectedCustomerId) {
-            fetchCustomer(selectedCustomerId);
-            setActionType(null); // Reset action on open
-            setError(null);
-        } else {
-            setCustomer(null);
-        }
-    }, [selectedCustomerId]);
-
-    const fetchCustomer = async (id: string) => {
-        setLoading(true);
+    const load = async (id: string) => {
         setError(null);
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`/api/customers/${id}`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                const data = await res.json();
-                setCustomer(data);
-            } else {
-                const err = await res.json();
-                setError(err.error || 'Failed to fetch customer');
-                setCustomer(null);
-            }
-        } catch (error) {
-            console.error(error);
-            setError('Network error');
-            toast.error('Failed to load customer');
-        } finally {
-            setLoading(false);
+            const [c, p] = await Promise.all([api<Customer>(`/api/customers/${encodeURIComponent(id)}`), profile ? Promise.resolve(profile) : api('/api/vendor/profile').catch(() => null)]);
+            setCustomer(c);
+            if (p) setProfile(p);
+        } catch (e: any) {
+            setError(e.message);
         }
     };
 
-    const handleTransaction = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!actionType || !customer || submitting) return;
+    useEffect(() => {
+        setCustomer(null); setMode(null); setAmount(''); setNote('');
+        if (!selectedCustomerId) return;
+        load(selectedCustomerId);
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeCustomer(); };
+        document.addEventListener('keydown', onKey);
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+    }, [selectedCustomerId]);
 
+    useEffect(() => { if (mode) amountRef.current?.focus(); }, [mode]);
+
+    const submit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!mode || !customer || submitting) return;
+        const typed = amount.trim();
+        if (!/^\d+(\.\d{1,2})?$/.test(typed) || Number(typed) <= 0) return toast.error('Enter an amount like 250 or 250.50');
         setSubmitting(true);
         entryKey.current ??= newIdempotencyKey();
         try {
             const result = await postKhataEntry(
-                {
-                    customerId: customer.id,
-                    amount,
-                    type: actionType,
-                    description: description || (actionType === 'CREDIT' ? 'Credit Added' : 'Payment Received'),
-                },
-                { token: localStorage.getItem('token'), idempotencyKey: entryKey.current }
+                { customerId: customer.id, amount: typed, type: mode, description: note.trim() || (mode === 'CREDIT' ? 'Credit given' : 'Payment received') },
+                { token: localStorage.getItem('token'), idempotencyKey: entryKey.current },
             );
-
             if (result.ok) {
                 entryKey.current = null;
-                toast.success(`${actionType === 'CREDIT' ? 'Credit' : 'Payment'} added successfully!`);
-                setAmount('');
-                setDescription('');
-                setActionType(null);
-                fetchCustomer(customer.id); // Refresh customer data
-
-                // Trigger global refresh for all components
-                triggerRefresh('transaction');
-                triggerRefresh('customer');
-                triggerRefresh('dashboard');
+                toast.success(mode === 'CREDIT' ? 'Credit recorded' : 'Payment recorded');
+                setAmount(''); setNote(''); setMode(null);
+                await load(customer.id);
+                triggerRefresh('transaction'); triggerRefresh('customer'); triggerRefresh('dashboard');
             } else {
-                // Keep the key on retryable errors so a retry cannot double-post.
                 if (!result.retryable) entryKey.current = null;
                 toast.error(result.error);
             }
@@ -99,166 +82,109 @@ export default function CustomerQuickViewModal() {
     };
 
     if (!selectedCustomerId) return null;
+    const currency = profile?.currency || 'INR';
+    const money = (n: number) => formatMoney(n, currency);
+    const bal = customer ? Math.round(customer.balance * 100) : 0;
+    const phone = customer?.phoneNumber?.trim();
+    const reminder = customer && phone && bal > 0
+        ? `https://wa.me/${whatsAppNumber(phone)}?text=${encodeURIComponent(buildReminder({ business: profile?.businessName || 'our shop', customerName: customer.name || 'there', balance: customer.balance, currency, dueDate: customer.dueDate, upiId: profile?.upiId }))}`
+        : null;
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-            <div className="bg-white dark:bg-[#0f172a] rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-hidden relative shadow-2xl border border-slate-200 dark:border-white/10 flex flex-col">
-
-                {/* Header */}
-                <div className="p-6 border-b border-slate-100 dark:border-white/5 flex items-start justify-between bg-slate-50/50 dark:bg-white/5">
-                    {loading ? (
-                        <div className="flex items-center gap-3 animate-pulse">
-                            <div className="w-12 h-12 rounded-full bg-slate-200 dark:bg-slate-700"></div>
-                            <div>
-                                <div className="h-5 w-32 bg-slate-200 dark:bg-slate-700 rounded mb-2"></div>
-                                <div className="h-3 w-24 bg-slate-200 dark:bg-slate-700 rounded"></div>
+        <div className="fixed inset-0 z-[100] flex items-end justify-center sm:items-center sm:p-4" role="presentation">
+            <div className="absolute inset-0 animate-backdrop-in bg-slate-900/30 backdrop-blur-[2px] dark:bg-black/50" onClick={closeCustomer} aria-hidden="true" />
+            <div role="dialog" aria-modal="true" aria-label={customer?.name || 'Customer'} className="glass-sheet relative flex max-h-[92dvh] w-full animate-sheet-in flex-col overflow-hidden !rounded-b-none sm:max-w-xl sm:!rounded-[28px]">
+                <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-slate-300/80 sm:hidden dark:bg-white/20" aria-hidden="true" />
+                <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-4 sm:px-6 sm:pt-6">
+                    {customer ? (
+                        <div className="flex min-w-0 items-center gap-3">
+                            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-soft text-lg font-bold text-brand-strong dark:bg-brand/15 dark:text-brand-wash">{(customer.name || '?').trim().charAt(0).toUpperCase()}</span>
+                            <div className="min-w-0">
+                                <h2 className="truncate font-display text-xl font-bold text-ink dark:text-white">{customer.name || 'Customer'}</h2>
+                                <p className="truncate text-sm text-slate-500">{phone || 'No phone number'}</p>
                             </div>
                         </div>
-                    ) : error ? (
-                        <div className="text-red-500 flex items-center gap-2">
-                            <span>Error: {error}</span>
-                        </div>
-                    ) : customer ? (
-                        <div className="flex items-center gap-4">
-                            <div className="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-primary flex items-center justify-center font-bold text-xl">
-                                {customer.name?.charAt(0).toUpperCase()}
-                            </div>
-                            <div>
-                                <h2 className="text-xl font-bold text-slate-900 dark:text-white">{customer.name}</h2>
-                                <p className="text-slate-500 dark:text-slate-400 text-sm flex items-center gap-1">
-                                    <Phone size={12} /> {customer.phoneNumber}
-                                </p>
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="text-red-500">Error loading customer</div>
-                    )}
-
-                    <button
-                        onClick={closeCustomer}
-                        className="p-2 rounded-full hover:bg-slate-200 dark:hover:bg-white/10 text-slate-400 transition-colors"
-                    >
-                        <X size={20} />
-                    </button>
+                    ) : error ? <p className="text-sm text-red-600">{error}</p> : <div className="flex items-center gap-3"><span className="h-12 w-12 animate-pulse rounded-full bg-slate-200 dark:bg-white/10" /><span className="h-5 w-32 animate-pulse rounded bg-slate-200 dark:bg-white/10" /></div>}
+                    <button onClick={closeCustomer} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900/5 text-slate-600 hover:bg-slate-900/10 dark:bg-white/10 dark:text-slate-300 dark:hover:bg-white/15"><X className="h-4 w-4" /></button>
                 </div>
 
-                {/* Content */}
-                <div className="flex-1 overflow-y-auto p-6 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700">
-                    {loading ? (
-                        <div className="flex justify-center py-20">
-                            <Loader2 className="animate-spin text-blue-600" size={32} />
-                        </div>
-                    ) : customer ? (
-                        <div className="space-y-8">
-                            {/* Balance & Actions */}
-                            <div className="grid md:grid-cols-2 gap-6">
-                                <div className={`p-6 rounded-2xl ${customer.balance < 0 ? 'bg-red-50 dark:bg-red-900/10 border-red-100 dark:border-red-900/20' : 'bg-emerald-50 dark:bg-emerald-900/10 border-emerald-100 dark:border-emerald-900/20'} border`}>
-                                    <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Current Balance</p>
-                                    <h3 className={`text-3xl font-bold ${customer.balance < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                                        ₹{Math.abs(customer.balance).toLocaleString()}
-                                    </h3>
-                                    <p className="text-xs font-bold mt-1 opacity-70 dark:text-gray-300">
-                                        {customer.balance < 0 ? 'You will Give' : customer.balance > 0 ? 'You will Get' : 'Settled'}
-                                    </p>
-                                </div>
-
-                                <div className="flex flex-col gap-3">
-                                    <button
-                                        onClick={() => setActionType(actionType === 'CREDIT' ? null : 'CREDIT')}
-                                        className={`flex items-center justify-between px-4 py-3 rounded-xl border font-bold transition-all ${actionType === 'CREDIT' ? 'bg-red-600 text-white border-red-600' : 'bg-white dark:bg-[#0f172a] hover:bg-red-50 dark:hover:bg-red-900/10 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'}`}
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <Minus size={18} /> Gave Credit
-                                        </div>
-                                    </button>
-                                    <button
-                                        onClick={() => setActionType(actionType === 'PAYMENT' ? null : 'PAYMENT')}
-                                        className={`flex items-center justify-between px-4 py-3 rounded-xl border font-bold transition-all ${actionType === 'PAYMENT' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white dark:bg-[#0f172a] hover:bg-emerald-50 dark:hover:bg-emerald-900/10 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'}`}
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <Plus size={18} /> Got Payment
-                                        </div>
-                                    </button>
-                                </div>
+                <div className="flex-1 overflow-y-auto px-5 pb-5 sm:px-6">
+                    {error && !customer ? (
+                        <button onClick={() => load(selectedCustomerId)} className="w-full rounded-2xl border border-red-200 p-4 text-sm font-semibold text-red-600">Try again</button>
+                    ) : !customer ? (
+                        <div className="flex justify-center py-16"><Loader2 className="h-7 w-7 animate-spin text-slate-400" /></div>
+                    ) : (
+                        <div className="space-y-5">
+                            <div className="rounded-[22px] bg-ink p-5 text-white">
+                                <p className="text-sm text-slate-300">{bal > 0 ? 'Owes you' : bal < 0 ? 'Paid you in advance' : 'All settled'}</p>
+                                <p className="mt-1 font-display text-4xl font-bold tracking-tight tabular-nums">{money(Math.abs(customer.balance))}</p>
+                                {bal > 0 && customer.dueDate && <p className={`mt-1 text-sm ${customer.dueDate < new Date().toLocaleDateString('en-CA') ? 'text-red-300' : 'text-slate-400'}`}>Due {formatDay(customer.dueDate)}</p>}
+                                {(phone || reminder) && (
+                                    <div className="mt-4 flex flex-wrap gap-2">
+                                        {phone && <a href={`tel:${phone}`} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/10 px-3 text-sm font-semibold hover:bg-white/20"><Phone className="h-4 w-4" /> Call</a>}
+                                        {reminder && <a href={reminder} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-500 px-3 text-sm font-semibold text-white hover:bg-emerald-400"><MessageCircle className="h-4 w-4" /> Send reminder</a>}
+                                    </div>
+                                )}
                             </div>
 
-                            {/* Transaction Form */}
-                            {actionType && (
-                                <div className="bg-slate-50 dark:bg-white/5 p-6 rounded-2xl border border-slate-200 dark:border-white/10 animate-fade-in-up">
-                                    <h4 className="font-bold text-slate-900 dark:text-white mb-4">
-                                        {actionType === 'CREDIT' ? 'Record Credit' : 'Record Payment'}
-                                    </h4>
-                                    <form onSubmit={handleTransaction} className="flex gap-4">
-                                        <div className="flex-1">
-                                            <input
-                                                type="number"
-                                                required
-                                                value={amount}
-                                                onChange={(e) => setAmount(e.target.value)}
-                                                placeholder="Amount"
-                                                className="w-full bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/50 outline-none"
-                                            />
-                                        </div>
-                                        <div className="flex-[2]">
-                                            <input
-                                                type="text"
-                                                value={description}
-                                                onChange={(e) => setDescription(e.target.value)}
-                                                placeholder="Description (Optional)"
-                                                className="w-full bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/50 outline-none"
-                                            />
-                                        </div>
-                                        <button
-                                            disabled={submitting}
-                                            className={`px-6 rounded-xl font-bold text-white shadow-lg ${actionType === 'CREDIT' ? 'bg-red-600 hover:bg-red-500' : 'bg-emerald-600 hover:bg-emerald-500'}`}
-                                        >
-                                            {submitting ? <Loader2 className="animate-spin" /> : 'Save'}
-                                        </button>
-                                    </form>
-                                </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <button onClick={() => setMode(mode === 'CREDIT' ? null : 'CREDIT')} aria-pressed={mode === 'CREDIT'}
+                                    className={`flex h-12 items-center justify-center gap-2 rounded-2xl text-sm font-semibold transition ${mode === 'CREDIT' ? 'bg-ink text-white dark:bg-white dark:text-ink' : 'bg-slate-900/5 text-ink hover:bg-slate-900/10 dark:bg-white/10 dark:text-white dark:hover:bg-white/15'}`}>
+                                    <ArrowUpRight className="h-4 w-4" /> Gave credit
+                                </button>
+                                <button onClick={() => setMode(mode === 'PAYMENT' ? null : 'PAYMENT')} aria-pressed={mode === 'PAYMENT'}
+                                    className={`flex h-12 items-center justify-center gap-2 rounded-2xl text-sm font-semibold transition ${mode === 'PAYMENT' ? 'bg-emerald-600 text-white' : 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400'}`}>
+                                    <ArrowDownLeft className="h-4 w-4" /> Got payment
+                                </button>
+                            </div>
+
+                            {mode && (
+                                <form onSubmit={submit} className="animate-sheet-in space-y-2 rounded-2xl border border-slate-200/70 bg-white/70 p-3 dark:border-white/10 dark:bg-white/5">
+                                    <div className="flex gap-2">
+                                        <label className="sr-only" htmlFor="qv-amount">Amount</label>
+                                        <input id="qv-amount" ref={amountRef} inputMode="decimal" autoComplete="off" required value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Amount"
+                                            className="h-11 w-36 shrink-0 rounded-xl border border-slate-200 bg-white px-3 text-base font-semibold tabular-nums text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/10 dark:bg-white/5 dark:text-white" />
+                                        <label className="sr-only" htmlFor="qv-note">Note</label>
+                                        <input id="qv-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder={mode === 'CREDIT' ? 'What for? (optional)' : 'UPI, cash… (optional)'}
+                                            className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/10 dark:bg-white/5 dark:text-white" />
+                                    </div>
+                                    <button disabled={submitting} className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white disabled:opacity-60 ${mode === 'CREDIT' ? 'bg-ink dark:bg-white dark:text-ink' : 'bg-emerald-600'}`}>
+                                        {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                                        {mode === 'CREDIT' ? 'Save credit' : 'Save payment'}{amount && /^\d+(\.\d{1,2})?$/.test(amount) ? ` of ${money(Number(amount))}` : ''}
+                                    </button>
+                                </form>
                             )}
 
-                            {/* Recent Transactions */}
                             <div>
-                                <h4 className="font-bold text-slate-900 dark:text-white mb-4 text-sm uppercase tracking-wider text-opacity-70">Recent Transactions</h4>
-                                <div className="space-y-2">
-                                    {(customer.transactions?.slice(0, 5) || []).map((tx: any) => (
-                                        <div key={tx.id} className="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-white/5 transition-colors group">
-                                            <div className="flex items-center gap-3">
-                                                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400'}`}>
-                                                    {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? <Plus size={16} /> : <Minus size={16} />}
-                                                </div>
-                                                <div>
-                                                    <p className="font-medium text-slate-900 dark:text-white text-sm">{tx.description || ((tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'Payment Received' : 'Credit Given')}</p>
-                                                    <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                                                        <Calendar size={10} /> {new Date(tx.date).toLocaleDateString()}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <span className={`font-bold ${(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
-                                                {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? '+' : '-'}₹{tx.amount.toLocaleString()}
-                                            </span>
-                                        </div>
-                                    ))}
-                                    {(!customer.transactions || customer.transactions.length === 0) && (
-                                        <p className="text-center text-slate-500 dark:text-slate-400 text-sm py-4">No recent transactions.</p>
-                                    )}
-                                </div>
+                                <h3 className="pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Recent entries</h3>
+                                {customer.transactions?.length ? (
+                                    <ul className="divide-y divide-slate-200/60 dark:divide-white/5">
+                                        {customer.transactions.slice(0, 6).map((tx) => {
+                                            const pay = tx.type === 'PAYMENT' || tx.type === 'DEBIT';
+                                            return (
+                                                <li key={tx.id} className="flex items-center justify-between gap-3 py-2.5">
+                                                    <span className="min-w-0">
+                                                        <span className={`block truncate text-sm font-medium text-ink dark:text-white ${tx.reversedBy ? 'line-through opacity-60' : ''}`}>{tx.description || (pay ? 'Payment received' : 'Credit given')}</span>
+                                                        <span className="block text-xs text-slate-500">{formatDay(tx.date)}{tx.reversedBy ? ' · Undone' : tx.reversalOf ? ' · Correction' : ''}</span>
+                                                    </span>
+                                                    <span className={`shrink-0 text-sm font-semibold tabular-nums ${tx.reversedBy ? 'text-slate-400' : pay ? 'text-emerald-600' : 'text-ink dark:text-white'}`}>{pay ? '−' : '+'}{money(Number(tx.amount))}</span>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                ) : <p className="py-4 text-center text-sm text-slate-500">No entries yet.</p>}
                             </div>
                         </div>
-                    ) : null}
+                    )}
                 </div>
 
-                {/* Footer */}
-                <div className="p-4 border-t border-slate-100 dark:border-white/5 bg-slate-50/50 dark:bg-white/5 flex justify-end">
-                    <Link
-                        href={`/dashboard/customers/${customer?.id}`}
-                        onClick={closeCustomer}
-                        className="flex items-center gap-2 text-blue-600 dark:text-primary font-bold hover:underline"
-                    >
-                        View Full History <ExternalLink size={16} />
-                    </Link>
-                </div>
+                {customer && (
+                    <div className="border-t border-slate-200/60 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/5 sm:px-6">
+                        <Link href={`/dashboard/customers/${customer.id}`} onClick={closeCustomer} className="flex h-10 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold text-brand-strong hover:bg-brand-soft dark:text-brand-wash dark:hover:bg-brand/15">
+                            Full khata, statement and settings <ArrowRight className="h-4 w-4" />
+                        </Link>
+                    </div>
+                )}
             </div>
         </div>
     );

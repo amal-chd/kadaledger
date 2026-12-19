@@ -4,6 +4,7 @@ import { firebaseAdmin } from '@/lib/firebase-admin';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 import jwt from 'jsonwebtoken';
 import { normalizePlanType, getPlanDurationDays } from '@/lib/admin-plans';
+import { normalizePhone } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,7 +79,7 @@ export async function GET(
         });
 
         // Never send password hashes to the client, admin console included.
-        const { password: _password, ...safeVendor } = vendor || {};
+        const { password: _password, signInProviders: _providers, ...safeVendor } = vendor || {};
         return NextResponse.json(serializeFirestoreData({
             ...safeVendor,
             id: vendor?.id || vendorId,
@@ -187,11 +188,6 @@ export async function PATCH(
     }
 }
 
-function normalizePhone(input: string) {
-    const digits = String(input ?? '').replace(/\D/g, '');
-    if (!digits) return '';
-    return digits.length > 10 ? digits.slice(-10) : digits;
-}
 
 // DELETE: Remove/Suspend Vendor
 export async function DELETE(
@@ -227,6 +223,10 @@ export async function DELETE(
         const transactionsSnapshot = await db.collection('vendors').doc(vendorId).collection('transactions').get();
         const transactionDeletePromises = transactionsSnapshot.docs.map(doc => doc.ref.delete());
         await Promise.all(transactionDeletePromises);
+
+        // Google and Apple sign-ins that opened this ledger
+        const identities = await db.collection('auth_identities').where('vendorId', '==', vendorId).get();
+        await Promise.all(identities.docs.map(doc => doc.ref.delete()));
 
         // Finally delete vendor document
         await db.collection('vendors').doc(vendorId).delete();

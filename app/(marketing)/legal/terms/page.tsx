@@ -7,7 +7,7 @@ export const metadata = {
 
 export default function TermsPage() {
     return (
-        <LegalPage title="Terms of service" updated="15 January 2026">
+        <LegalPage title="Terms of service" updated="4 December 2026">
             <section>
                 <h2>Agreement to terms</h2>
                 <p>By accessing or using Kada Ledger, you agree to be bound by these Terms of Service. If you do not agree to all of these terms, you are prohibited from using our services.</p>
@@ -30,7 +30,7 @@ export default function TermsPage() {
             </section>
             <section>
                 <h2>Subscription and payments</h2>
-                <p>Some features of Kada Ledger require a paid subscription. All fees are non-refundable except where required by Indian consumer law. We reserve the right to modify our pricing with prior notice.</p>
+                <p>Paid web plans are prepaid and run for the period shown at checkout. In-app subscriptions renew through the store until cancelled. Use the original store to manage or cancel those subscriptions and request refunds. For a web payment or refund question, contact support@thekada.in. Applicable consumer rights continue to apply.</p>
             </section>
         </LegalPage>
     );

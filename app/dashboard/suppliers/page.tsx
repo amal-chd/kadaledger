@@ -1,395 +1,189 @@
 'use client';
+
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Plus, Search, Building2, Phone, Mail, FileText, ArrowUpRight, CheckCircle2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FileText, Phone, Plus, Search, Truck } from 'lucide-react';
 import toast from 'react-hot-toast';
+import GlassSheet, { fieldCls, labelCls, primaryBtn, secondaryBtn } from '@/components/ui/glass-sheet';
+import { useDataRefresh } from '@/contexts/data-refresh-context';
+import { api } from '@/lib/client/api';
+import { formatDay } from '@/lib/client/dates';
+import { formatMoney } from '@/lib/client/reminder';
 
+type Supplier = { id: string; name: string; phoneNumber?: string | null; email?: string | null; taxId?: string | null; currentPayable?: number; dueDate?: string | null };
+
+const todayIso = () => new Date().toLocaleDateString('en-CA');
+const cents = (n: unknown) => Math.round(Number(n || 0) * 100);
+
+/** Suppliers you buy from, what you owe each, and bills to record. */
 export default function SuppliersPage() {
-    const [suppliers, setSuppliers] = useState<any[]>([]);
-    const [bills, setBills] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [isAddSupplierOpen, setIsAddSupplierOpen] = useState(false);
-    const [isAddBillOpen, setIsAddBillOpen] = useState(false);
-    const [selectedSupplierId, setSelectedSupplierId] = useState('');
+    const { refreshTrigger } = useDataRefresh();
+    const [suppliers, setSuppliers] = useState<Supplier[] | null>(null);
+    const [currency, setCurrency] = useState('INR');
+    const [error, setError] = useState<string | null>(null);
+    const [query, setQuery] = useState('');
+    const [addOpen, setAddOpen] = useState(false);
+    const [billFor, setBillFor] = useState<string | null>(null); // '' = choose supplier
+    const [saving, setSaving] = useState(false);
+    const [sup, setSup] = useState({ name: '', phoneNumber: '', email: '', taxId: '' });
+    const [bill, setBill] = useState({ supplierId: '', billNumber: '', amount: '', billDate: todayIso(), dueDate: '' });
 
-    // Form inputs for new supplier
-    const [newSupName, setNewSupName] = useState('');
-    const [newSupPhone, setNewSupPhone] = useState('');
-    const [newSupEmail, setNewSupEmail] = useState('');
-    const [newSupTaxId, setNewSupTaxId] = useState('');
-
-    // Form inputs for new bill
-    const [newBillNumber, setNewBillNumber] = useState('');
-    const [newBillAmount, setNewBillAmount] = useState('');
-    const [newBillDate, setNewBillDate] = useState(new Date().toISOString().split('T')[0]);
-
-    useEffect(() => {
-        fetchData();
+    const load = useCallback(async () => {
+        try {
+            const [list, profile] = await Promise.all([api<Supplier[]>('/api/suppliers'), api<any>('/api/vendor/profile').catch(() => null)]);
+            setSuppliers(list);
+            if (profile?.currency) setCurrency(profile.currency);
+            setError(null);
+        } catch (e: any) {
+            setError(e.message);
+        }
     }, []);
+    useEffect(() => { load(); }, [load, refreshTrigger]);
 
-    const fetchData = async () => {
-        const token = localStorage.getItem('token');
-        if (!token) return;
+    const money = (n: number) => formatMoney(n, currency);
+    const owed = useMemo(() => (suppliers ?? []).reduce((s, x) => s + Math.max(0, cents(x.currentPayable)), 0) / 100, [suppliers]);
+    const withBalance = (suppliers ?? []).filter((s) => cents(s.currentPayable) > 0).length;
+    const visible = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        return (suppliers ?? [])
+            .filter((s) => !q || s.name?.toLowerCase().includes(q) || s.phoneNumber?.includes(q) || s.taxId?.toLowerCase().includes(q))
+            .sort((a, b) => cents(b.currentPayable) - cents(a.currentPayable) || a.name.localeCompare(b.name));
+    }, [suppliers, query]);
+
+    const openBill = (supplierId = '') => { setBill({ supplierId, billNumber: '', amount: '', billDate: todayIso(), dueDate: '' }); setBillFor(supplierId); };
+
+    const saveSupplier = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!sup.name.trim()) return toast.error('Enter the supplier’s name');
+        setSaving(true);
         try {
-            const headers = { 'Authorization': `Bearer ${token}` };
-            const [resSuppliers, resBills] = await Promise.all([
-                fetch('/api/suppliers', { headers }),
-                fetch('/api/suppliers/bills', { headers })
-            ]);
-
-            if (resSuppliers.ok) {
-                const data = await resSuppliers.json();
-                setSuppliers(data);
-            }
-            if (resBills.ok) {
-                const data = await resBills.json();
-                setBills(data);
-            }
-        } catch (e) {
-            console.error('Fetch suppliers failed', e);
+            await api('/api/suppliers', { method: 'POST', json: { ...sup, name: sup.name.trim() } });
+            toast.success('Supplier added');
+            setAddOpen(false);
+            setSup({ name: '', phoneNumber: '', email: '', taxId: '' });
+            load();
+        } catch (err: any) {
+            toast.error(err.message);
         } finally {
-            setLoading(false);
+            setSaving(false);
         }
     };
 
-    const handleCreateSupplier = async (e: React.FormEvent) => {
+    const saveBill = async (e: React.FormEvent) => {
         e.preventDefault();
-        const token = localStorage.getItem('token');
-        if (!newSupName) {
-            toast.error('Supplier name is required');
-            return;
-        }
-
+        if (!bill.supplierId) return toast.error('Choose a supplier');
+        if (!/^\d+(\.\d{1,2})?$/.test(bill.amount.trim()) || Number(bill.amount) <= 0) return toast.error('Enter an amount like 1250 or 1250.50');
+        if (bill.dueDate && bill.dueDate < bill.billDate) return toast.error('The due date can’t be before the bill date');
+        setSaving(true);
         try {
-            const res = await fetch('/api/suppliers', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    name: newSupName,
-                    phoneNumber: newSupPhone,
-                    email: newSupEmail,
-                    taxId: newSupTaxId
-                })
-            });
-
-            if (res.ok) {
-                toast.success('Supplier added successfully');
-                setIsAddSupplierOpen(false);
-                setNewSupName('');
-                setNewSupPhone('');
-                setNewSupEmail('');
-                setNewSupTaxId('');
-                fetchData();
-            } else {
-                const err = await res.json();
-                toast.error(err.error || 'Failed to add supplier');
-            }
-        } catch (err) {
-            toast.error('Network error creating supplier');
+            await api('/api/suppliers/bills', { method: 'POST', json: { ...bill, amount: bill.amount.trim(), billNumber: bill.billNumber.trim(), dueDate: bill.dueDate || undefined, description: `Bill ${bill.billNumber.trim()}` } });
+            toast.success('Bill recorded');
+            setBillFor(null);
+            load();
+        } catch (err: any) {
+            toast.error(err.message);
+        } finally {
+            setSaving(false);
         }
     };
 
-    const handleCreateBill = async (e: React.FormEvent) => {
-        e.preventDefault();
-        const token = localStorage.getItem('token');
-        if (!selectedSupplierId || !newBillNumber || !newBillAmount) {
-            toast.error('Supplier, bill number, and amount are required');
-            return;
-        }
-
-        try {
-            const res = await fetch('/api/suppliers/bills', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    supplierId: selectedSupplierId,
-                    billNumber: newBillNumber,
-                    amount: newBillAmount.trim(), // exact decimal; the server parses it strictly
-                    billDate: newBillDate,
-                    description: `Inventory Bill #${newBillNumber}`
-                })
-            });
-
-            if (res.ok) {
-                toast.success('Supplier bill recorded & journal posted to GL');
-                setIsAddBillOpen(false);
-                setNewBillNumber('');
-                setNewBillAmount('');
-                fetchData();
-            } else {
-                const err = await res.json();
-                toast.error(err.error || 'Failed to record bill');
-            }
-        } catch (err) {
-            toast.error('Network error creating bill');
-        }
-    };
-
-    const filteredSuppliers = suppliers.filter(s =>
-        (s.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (s.phoneNumber || '').includes(searchQuery)
-    );
-
-    const totalPayables = suppliers.reduce((sum, s) => sum + Number(s.currentPayable || 0), 0);
+    if (error) return <div className="mx-auto max-w-3xl rounded-[20px] border border-red-200 bg-white p-8 text-center text-red-600 dark:bg-white/5">{error} <button onClick={load} className="font-semibold underline">Try again</button></div>;
+    const t = todayIso();
 
     return (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 pb-16 animate-fade-in">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="mx-auto max-w-7xl space-y-5">
+            <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Supplier Management (AP)</h1>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                        Track accounts payable, vendor purchase bills, and disbursement schedules.
-                    </p>
+                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Suppliers</h1>
+                    <p className="mt-1 text-sm text-slate-500">Who you buy from and what you owe them.</p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={() => setIsAddBillOpen(true)}
-                        className="flex items-center gap-2 bg-[#D9653B] hover:bg-[#C5572E] text-white px-4 py-2.5 rounded-xl font-medium shadow-md transition-all cursor-pointer"
-                    >
-                        <FileText size={18} />
-                        Record Bill
-                    </button>
-                    <button
-                        onClick={() => setIsAddSupplierOpen(true)}
-                        className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-medium shadow-md transition-all cursor-pointer"
-                    >
-                        <Plus size={18} />
-                        Add Supplier
-                    </button>
+                <div className="flex flex-wrap gap-2">
+                    <button onClick={() => openBill()} disabled={!suppliers?.length} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-[13px] font-semibold text-ink hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-white"><FileText className="h-4 w-4" /> Record bill</button>
+                    <button onClick={() => setAddOpen(true)} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-ink px-3.5 text-[13px] font-semibold text-white hover:bg-ink-soft dark:bg-white dark:text-ink"><Plus className="h-4 w-4" strokeWidth={2.5} /> Add supplier</button>
                 </div>
-            </div>
+            </header>
 
-            {/* Total Payables Banner */}
-            <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white p-6 sm:p-8 rounded-3xl border border-slate-700/60 shadow-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
-                <div>
-                    <div className="text-xs uppercase tracking-wider text-slate-400 font-bold mb-1">
-                        Total Accounts Payable (Control Account 2010)
-                    </div>
-                    <div className="text-4xl sm:text-5xl font-black font-mono text-rose-400">
-                        ${totalPayables.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                    </div>
-                </div>
-                <div className="flex items-center gap-6 text-sm">
-                    <div>
-                        <div className="font-bold text-white text-xl">{suppliers.length}</div>
-                        <div className="text-slate-400 text-xs">Suppliers</div>
-                    </div>
-                    <div className="w-px h-10 bg-slate-700" />
-                    <div>
-                        <div className="font-bold text-white text-xl">{bills.length}</div>
-                        <div className="text-slate-400 text-xs">Active Bills</div>
-                    </div>
-                </div>
-            </div>
+            <section className="relative overflow-hidden rounded-[24px] bg-ink p-6 text-white">
+                <div aria-hidden="true" className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand/30 blur-3xl" />
+                <p className="relative text-sm text-slate-300">You owe suppliers</p>
+                <p className="relative mt-2 font-display text-4xl font-bold tracking-tight tabular-nums">{suppliers ? money(owed) : '—'}</p>
+                <p className="relative mt-1 text-sm text-slate-400">{suppliers ? `${withBalance} of ${suppliers.length} supplier${suppliers.length === 1 ? '' : 's'} with a balance` : 'Loading…'}</p>
+            </section>
 
-            {/* Search */}
-            <div className="relative">
-                <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                    type="text"
-                    placeholder="Search supplier name, tax ID, or phone..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-11 pr-4 py-3 rounded-2xl bg-white dark:bg-[#151B26] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-            </div>
+            <label className="glass-bar z-10 flex items-center rounded-2xl p-1">
+                <span className="sr-only">Search suppliers</span>
+                <Search className="pointer-events-none ml-3 h-4 w-4 text-slate-400" />
+                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name, phone or GSTIN" className="h-11 w-full bg-transparent px-3 text-sm text-ink outline-none dark:text-white" />
+            </label>
 
-            {/* Suppliers Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredSuppliers.map((supplier) => (
-                    <div
-                        key={supplier.id}
-                        className="bg-white dark:bg-[#151B26] p-6 rounded-3xl border border-slate-100 dark:border-white/5 shadow-sm space-y-4 hover:shadow-md transition-shadow"
-                    >
-                        <div className="flex items-start justify-between">
-                            <div className="flex items-center gap-3">
-                                <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-white/5 flex items-center justify-center font-bold text-slate-700 dark:text-slate-200 text-lg">
-                                    {supplier.name.substring(0, 1)}
+            {!suppliers ? (
+                <div className="flex justify-center p-20"><span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" aria-label="Loading" /></div>
+            ) : visible.length ? (
+                <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                    {visible.map((s) => {
+                        const bal = cents(s.currentPayable);
+                        const overdue = bal > 0 && s.dueDate && s.dueDate < t;
+                        return (
+                            <li key={s.id} className="flex flex-col rounded-[20px] border border-slate-200/80 bg-white transition hover:border-slate-300 hover:shadow-sm dark:border-white/5 dark:bg-white/[0.03] dark:hover:border-white/15">
+                                <Link href={`/dashboard/suppliers/${s.id}`} className="flex items-start justify-between gap-3 p-4">
+                                    <span className="flex min-w-0 items-center gap-3">
+                                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-slate-100 text-base font-bold text-slate-700 dark:bg-white/10 dark:text-slate-200">{s.name.trim().charAt(0).toUpperCase()}</span>
+                                        <span className="min-w-0">
+                                            <span className="block truncate font-semibold text-ink dark:text-white">{s.name}</span>
+                                            <span className="block truncate text-xs text-slate-500">{s.phoneNumber || s.taxId || 'No phone number'}</span>
+                                        </span>
+                                    </span>
+                                    <span className="shrink-0 text-right">
+                                        <span className={`block font-display text-lg font-bold tabular-nums ${bal > 0 ? 'text-ink dark:text-white' : bal < 0 ? 'text-emerald-600' : 'text-slate-400'}`}>{money(Math.abs(bal) / 100)}</span>
+                                        <span className={`block text-xs font-semibold ${overdue ? 'text-red-600' : 'text-slate-500'}`}>
+                                            {overdue ? `Overdue since ${formatDay(s.dueDate)}` : bal > 0 && s.dueDate ? `Due ${formatDay(s.dueDate)}` : bal > 0 ? 'You owe' : bal < 0 ? 'Paid in advance' : 'Settled'}
+                                        </span>
+                                    </span>
+                                </Link>
+                                <div className="mt-auto flex items-center justify-between border-t border-slate-100 px-2 py-1.5 dark:border-white/5">
+                                    {s.phoneNumber ? <a href={`tel:${s.phoneNumber}`} aria-label={`Call ${s.name}`} className="grid h-9 w-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-ink dark:hover:bg-white/10 dark:hover:text-white"><Phone className="h-4 w-4" /></a> : <span />}
+                                    <button type="button" onClick={() => openBill(s.id)} className="h-9 rounded-lg px-3 text-[13px] font-semibold text-brand-strong hover:bg-brand-soft dark:text-brand-wash dark:hover:bg-brand/15">Record bill</button>
                                 </div>
-                                <div>
-                                    <Link href={`/dashboard/suppliers/${supplier.id}`} className="font-bold text-slate-900 dark:text-white text-base hover:underline">{supplier.name}</Link>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400">{supplier.phoneNumber || 'No phone'}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="pt-3 border-t border-slate-100 dark:border-white/5 flex items-center justify-between">
-                            <div>
-                                <span className="text-xs text-slate-500 dark:text-slate-400">Outstanding Payable:</span>
-                                <div className="text-lg font-bold font-mono text-rose-500">
-                                    ${Number(supplier.currentPayable || 0).toFixed(2)}
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => {
-                                    setSelectedSupplierId(supplier.id);
-                                    setIsAddBillOpen(true);
-                                }}
-                                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer"
-                            >
-                                Add Bill <ArrowUpRight size={14} />
-                            </button>
-                        </div>
-                    </div>
-                ))}
-            </div>
-
-            {/* Add Supplier Modal */}
-            {isAddSupplierOpen && (
-                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="bg-white dark:bg-[#151B26] rounded-3xl p-6 sm:p-8 max-w-md w-full border border-slate-200 dark:border-white/10 shadow-2xl space-y-6"
-                    >
-                        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Add New Supplier</h2>
-                        <form onSubmit={handleCreateSupplier} className="space-y-4">
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Company / Vendor Name</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={newSupName}
-                                    onChange={(e) => setNewSupName(e.target.value)}
-                                    placeholder="e.g. Metro Wholesale Goods"
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-slate-900 dark:text-white"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Phone Number</label>
-                                <input
-                                    type="text"
-                                    value={newSupPhone}
-                                    onChange={(e) => setNewSupPhone(e.target.value)}
-                                    placeholder="+1 555 123 4567"
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-slate-900 dark:text-white"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Email</label>
-                                <input
-                                    type="email"
-                                    value={newSupEmail}
-                                    onChange={(e) => setNewSupEmail(e.target.value)}
-                                    placeholder="vendor@company.com"
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-slate-900 dark:text-white"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Tax ID / GSTIN / VAT</label>
-                                <input
-                                    type="text"
-                                    value={newSupTaxId}
-                                    onChange={(e) => setNewSupTaxId(e.target.value)}
-                                    placeholder="e.g. 29AAAAA0000A1Z5"
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-slate-900 dark:text-white"
-                                />
-                            </div>
-                            <div className="flex justify-end gap-3 pt-4">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsAddSupplierOpen(false)}
-                                    className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-400 font-medium"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="px-6 py-2.5 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 shadow-lg shadow-blue-600/20"
-                                >
-                                    Save Supplier
-                                </button>
-                            </div>
-                        </form>
-                    </motion.div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            ) : (
+                <div className="rounded-[24px] border border-dashed border-slate-200 px-6 py-16 text-center dark:border-white/10">
+                    <Truck className="mx-auto h-10 w-10 text-slate-300" />
+                    <p className="mt-3 font-semibold text-ink dark:text-white">{suppliers.length ? 'No suppliers match' : 'No suppliers yet'}</p>
+                    <p className="mt-1 text-sm text-slate-500">{suppliers.length ? 'Try a different name or number.' : 'Add the wholesalers you buy from to track what you owe them.'}</p>
                 </div>
             )}
 
-            {/* Record Bill Modal */}
-            {isAddBillOpen && (
-                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="bg-white dark:bg-[#151B26] rounded-3xl p-6 sm:p-8 max-w-md w-full border border-slate-200 dark:border-white/10 shadow-2xl space-y-6"
-                    >
-                        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Record Supplier Bill</h2>
-                        <form onSubmit={handleCreateBill} className="space-y-4">
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Supplier</label>
-                                <select
-                                    required
-                                    value={selectedSupplierId}
-                                    onChange={(e) => setSelectedSupplierId(e.target.value)}
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-slate-900 dark:text-white"
-                                >
-                                    <option value="">Select Supplier...</option>
-                                    {suppliers.map(s => (
-                                        <option key={s.id} value={s.id}>{s.name}</option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Bill Reference Number</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={newBillNumber}
-                                    onChange={(e) => setNewBillNumber(e.target.value)}
-                                    placeholder="e.g. BILL-99201"
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-slate-900 dark:text-white"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Bill Amount</label>
-                                <input
-                                    type="number"
-                                    step="0.01"
-                                    required
-                                    value={newBillAmount}
-                                    onChange={(e) => setNewBillAmount(e.target.value)}
-                                    placeholder="0.00"
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-slate-900 dark:text-white font-mono"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Bill Date</label>
-                                <input
-                                    type="date"
-                                    required
-                                    value={newBillDate}
-                                    onChange={(e) => setNewBillDate(e.target.value)}
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-slate-900 dark:text-white"
-                                />
-                            </div>
-                            <div className="flex justify-end gap-3 pt-4">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsAddBillOpen(false)}
-                                    className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-400 font-medium"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="px-6 py-2.5 rounded-xl bg-[#D9653B] text-white font-bold hover:bg-[#C5572E] shadow-lg shadow-[#D9653B]/20"
-                                >
-                                    Record & Post GL
-                                </button>
-                            </div>
-                        </form>
-                    </motion.div>
-                </div>
-            )}
+            <GlassSheet open={addOpen} onClose={() => setAddOpen(false)} title="Add supplier">
+                <form onSubmit={saveSupplier} className="space-y-4">
+                    <div><label className={labelCls} htmlFor="s-name">Name</label><input id="s-name" required maxLength={120} value={sup.name} onChange={(e) => setSup({ ...sup, name: e.target.value })} placeholder="e.g. Malabar Wholesale" className={fieldCls} /></div>
+                    <div><label className={labelCls} htmlFor="s-phone">Phone (optional)</label><input id="s-phone" type="tel" inputMode="tel" value={sup.phoneNumber} onChange={(e) => setSup({ ...sup, phoneNumber: e.target.value })} placeholder="98460 12345" className={fieldCls} /></div>
+                    <div><label className={labelCls} htmlFor="s-email">Email (optional)</label><input id="s-email" type="email" value={sup.email} onChange={(e) => setSup({ ...sup, email: e.target.value })} className={fieldCls} /></div>
+                    <div><label className={labelCls} htmlFor="s-gst">GSTIN (optional)</label><input id="s-gst" value={sup.taxId} onChange={(e) => setSup({ ...sup, taxId: e.target.value.toUpperCase() })} placeholder="29AAAAA0000A1Z5" className={`${fieldCls} uppercase`} /></div>
+                    <div className="flex justify-end gap-2 pt-2"><button type="button" onClick={() => setAddOpen(false)} className={secondaryBtn}>Cancel</button><button disabled={saving} className={primaryBtn}>{saving ? 'Saving…' : 'Add supplier'}</button></div>
+                </form>
+            </GlassSheet>
+
+            <GlassSheet open={billFor !== null} onClose={() => setBillFor(null)} title="Record a bill">
+                <form onSubmit={saveBill} className="space-y-4">
+                    <div><label className={labelCls} htmlFor="b-sup">Supplier</label>
+                        <select id="b-sup" required value={bill.supplierId} onChange={(e) => setBill({ ...bill, supplierId: e.target.value })} className={fieldCls}>
+                            <option value="">Choose a supplier</option>
+                            {(suppliers ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                        </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div><label className={labelCls} htmlFor="b-no">Bill number</label><input id="b-no" required maxLength={60} value={bill.billNumber} onChange={(e) => setBill({ ...bill, billNumber: e.target.value })} placeholder="INV-2041" className={fieldCls} /></div>
+                        <div><label className={labelCls} htmlFor="b-amt">Amount</label><input id="b-amt" required inputMode="decimal" value={bill.amount} onChange={(e) => setBill({ ...bill, amount: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0.00" className={`${fieldCls} tabular-nums`} /></div>
+                        <div><label className={labelCls} htmlFor="b-date">Bill date</label><input id="b-date" type="date" required max={todayIso()} value={bill.billDate} onChange={(e) => setBill({ ...bill, billDate: e.target.value })} className={fieldCls} /></div>
+                        <div><label className={labelCls} htmlFor="b-due">Pay by (optional)</label><input id="b-due" type="date" min={bill.billDate} value={bill.dueDate} onChange={(e) => setBill({ ...bill, dueDate: e.target.value })} className={fieldCls} /></div>
+                    </div>
+                    <p className="text-xs text-slate-500">The bill is added to this supplier’s khata as a purchase, so what you owe them goes up.</p>
+                    <div className="flex justify-end gap-2 pt-2"><button type="button" onClick={() => setBillFor(null)} className={secondaryBtn}>Cancel</button><button disabled={saving} className={primaryBtn}>{saving ? 'Saving…' : 'Record bill'}</button></div>
+                </form>
+            </GlassSheet>
         </div>
     );
 }

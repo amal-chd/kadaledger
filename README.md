@@ -91,5 +91,6 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ## 🔐 Admin Access
 
 Super Admin routes are available under `/admin`.
-- Admin Login endpoint: `/admin/login` (default fallback credentials: `admin` / `admin123` via `POST /api/auth/login`).
+- Sign in at `/admin/login`. The admin password comes from `ADMIN_PASSWORD`. The local Firestore emulator accepts the development fallback `admin123` when no password is configured.
 - Admin navigation includes Overview, Subscription Plans, Vendor Management, Transaction Audit, and Platform Settings.
+- To read Cloud Firestore locally with existing Google Application Default Credentials, set `FIREBASE_USE_APPLICATION_DEFAULT=true` and `FIREBASE_PROJECT_ID` to the intended project. Set a separate local `JWT_SECRET` and `ADMIN_PASSWORD`, then start the server with `npm run dev -- --hostname 127.0.0.1`.

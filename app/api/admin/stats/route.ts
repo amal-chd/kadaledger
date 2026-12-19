@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getJwtSecret } from '@/lib/jwt-secret';
-import { firebaseAdmin } from '@/lib/firebase-admin';
+import { databaseUnavailableBody, firebaseAdmin, isDatabaseConfigured, isUsingFirestoreEmulator } from '@/lib/firebase-admin';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 import jwt from 'jsonwebtoken';
 import { getClientTimeContext, getLocalDateKey, getUtcRangeForLocalDates } from '@/lib/time-context';
@@ -25,6 +25,10 @@ export async function GET(req: Request) {
             }
         } catch (e) {
             return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+        }
+
+        if (!isDatabaseConfigured()) {
+            return NextResponse.json(databaseUnavailableBody(), { status: 503 });
         }
 
         const db = firebaseAdmin.firestore();
@@ -75,7 +79,10 @@ export async function GET(req: Request) {
                 businessName: data.businessName,
                 phoneNumber: data.phoneNumber,
                 createdAt: data.createdAt,
-                subscription: data.subscription
+                subscription: {
+                    planType: normalizePlanType(data.subscription?.planType || data.plan),
+                    status: data.subscription?.status || data.planStatus || null,
+                },
             };
         });
 
@@ -111,6 +118,7 @@ export async function GET(req: Request) {
         const pushFailed = campaigns.reduce((sum: number, c: any) => sum + Number(c.failureCount || 0), 0);
 
         return NextResponse.json(serializeFirestoreData({
+            dataSource: isUsingFirestoreEmulator() ? 'emulator' : 'firestore',
             overview: {
                 totalVendors,
                 totalCustomers,
@@ -127,7 +135,6 @@ export async function GET(req: Request) {
                 activeDevices: devicesSnapshot.size
             },
             recentVendors,
-            systemHealth: 'Healthy'
         }));
 
     } catch (error) {

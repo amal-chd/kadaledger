@@ -2,9 +2,20 @@
 .gitignore
 README.md
 .env
-.env.local
+.env.*
 node_modules
-.next/cache
+/.next/
+/.agent/
+*.log
+*.tsbuildinfo
 .turbo
 coverage
 test
+
+/mobile/
+/.next-local/
+/AppMockUp Screenshots/
+/mobile_simulator_screenshot*.png
+/mobile_rebuilt_simulator.png
+
+/release/

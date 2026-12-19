@@ -281,5 +281,31 @@ describe('POST /api/suppliers/bills', () => {
         expect((await db().doc(`vendors/${v}/suppliers/s1`).get()).get('currentPayable')).toBe(4500.5);
         const je = (await db().collection(`vendors/${v}/journal_entries`).get()).docs[0].data();
         expect(je.totalAmount).toBe('450050');
+        // The supplier's khata shows the bill, so its history adds up to what is owed.
+        const entries = (await db().collection(`vendors/${v}/suppliers/s1/entries`).get()).docs.map((d) => d.data());
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({ type: 'PURCHASE', amount: 4500.5, description: 'Bill B-1' });
+    });
+});
+
+describe('DELETE /api/customers/:id (non-ledger vendors)', () => {
+    const del = () => deleteCustomer(new Request('http://test', { method: 'DELETE' }), { params: Promise.resolve({ id: 'c1' }) });
+
+    test('a customer with a balance cannot be deleted', async () => {
+        const v = await seedVendor();
+        await postTransaction(txReq({ customerId: 'c1', type: 'CREDIT', amount: 30 }));
+        expect((await del()).status).toBe(409);
+        expect(await customer(v, 'c1')).toBeDefined();
+    });
+
+    test('a settled customer is deleted with every copy of their entries', async () => {
+        const v = await seedVendor();
+        await postTransaction(txReq({ customerId: 'c1', type: 'CREDIT', amount: 30 }));
+        await postTransaction(txReq({ customerId: 'c1', type: 'PAYMENT', amount: 30 }));
+        expect(await count(`vendors/${v}/transactions`)).toBe(2);
+        expect((await del()).status).toBe(204);
+        expect(await customer(v, 'c1')).toBeUndefined();
+        expect(await count(`vendors/${v}/customers/c1/transactions`)).toBe(0);
+        expect(await count(`vendors/${v}/transactions`)).toBe(0);
     });
 });

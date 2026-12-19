@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getJwtSecret } from '@/lib/jwt-secret';
 import jwt from 'jsonwebtoken';
 import { firebaseAdmin } from '@/lib/firebase-admin';
-import { normalizePlanType } from '@/lib/admin-plans';
+import { billingAccess } from '@/lib/payments/access';
 
 
 type CampaignTarget = 'ALL' | 'PAID' | 'FREE';
@@ -14,9 +14,7 @@ function normalizeTarget(input: string): CampaignTarget {
 }
 
 function isPaidVendor(vendor: any) {
-    const planType = normalizePlanType(vendor?.subscription?.planType || vendor?.plan || 'FREE');
-    const status = String(vendor?.subscription?.status || vendor?.planStatus || 'ACTIVE').toUpperCase();
-    return status === 'ACTIVE' && planType !== 'FREE';
+    return billingAccess(vendor).planType !== 'FREE';
 }
 
 function isFreeVendor(vendor: any) {

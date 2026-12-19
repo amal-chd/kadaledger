@@ -1,221 +1,166 @@
 'use client';
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import {
-    Search, Filter, Download, ArrowUpRight, ArrowDownLeft,
-    Calendar, CreditCard
-} from 'lucide-react';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowDownLeft, ArrowUpRight, Download, ListOrdered, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useCustomerView } from '@/contexts/customer-view-context';
+import { useDataRefresh } from '@/contexts/data-refresh-context';
+import { api } from '@/lib/client/api';
+import { formatMoney } from '@/lib/client/reminder';
+import { activityTotals } from '@/lib/ledger/activity';
 
+type Entry = { id: string; type: string; amount: number; description?: string | null; date: string; customerId?: string; customer?: { id?: string; name?: string | null; phoneNumber?: string | null }; reversedBy?: string; reversalOf?: string };
+type Filter = 'ALL' | 'CREDIT' | 'PAYMENT';
+
+const isPay = (t: string) => t === 'PAYMENT' || t === 'DEBIT';
+const dayLabel = (d: Date) => {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const day = new Date(d); day.setHours(0, 0, 0, 0);
+    const diff = Math.round((today.getTime() - day.getTime()) / 86400000);
+    if (diff === 0) return 'Today';
+    if (diff === 1) return 'Yesterday';
+    return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
+};
+
+/** The latest 100 khata entries across all customers. Export downloads every entry. */
 export default function TransactionsPage() {
-    const [transactions, setTransactions] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [filterType, setFilterType] = useState('ALL'); // ALL, CREDIT, DEBIT/PAYMENT
-
-    useEffect(() => {
-        fetchTransactions();
-    }, []);
-
-    const fetchTransactions = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            if (!token) return;
-
-            const res = await fetch('/api/transactions', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-
-            if (res.ok) {
-                const data = await res.json();
-                setTransactions(data);
-            }
-        } catch (error) {
-            console.error('Failed to fetch transactions', error);
-            toast.error('Failed to load transactions');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const filteredTransactions = transactions.filter(tx => {
-        const matchesSearch =
-            tx.customer?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            tx.amount.toString().includes(searchTerm) ||
-            tx.description?.toLowerCase().includes(searchTerm.toLowerCase());
-
-        let matchesFilter = true;
-        if (filterType === 'CREDIT') matchesFilter = tx.type === 'CREDIT';
-        if (filterType === 'PAYMENT') matchesFilter = tx.type === 'DEBIT' || tx.type === 'PAYMENT';
-
-        return matchesSearch && matchesFilter;
-    });
-
+    const { openCustomer } = useCustomerView();
+    const { refreshTrigger } = useDataRefresh();
+    const [entries, setEntries] = useState<Entry[] | null>(null);
+    const [currency, setCurrency] = useState('INR');
+    const [error, setError] = useState<string | null>(null);
+    const [query, setQuery] = useState('');
+    const [filter, setFilter] = useState<Filter>('ALL');
     const [exporting, setExporting] = useState(false);
-    // Exports EVERY entry (not just the 100 shown here) from the server.
-    const exportData = async () => {
+
+    const load = useCallback(async () => {
+        try {
+            const [list, profile] = await Promise.all([api<Entry[]>('/api/transactions'), api<any>('/api/vendor/profile').catch(() => null)]);
+            setEntries(list);
+            if (profile?.currency) setCurrency(profile.currency);
+            setError(null);
+        } catch (e: any) {
+            setError(e.message);
+        }
+    }, []);
+    useEffect(() => { load(); }, [load, refreshTrigger]);
+
+    const visible = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        return (entries ?? []).filter((tx) =>
+            (filter === 'ALL' || (filter === 'CREDIT' ? tx.type === 'CREDIT' : isPay(tx.type))) &&
+            (!q || tx.customer?.name?.toLowerCase().includes(q) || tx.description?.toLowerCase().includes(q) || String(tx.amount).includes(q) || tx.customer?.phoneNumber?.includes(q)));
+    }, [entries, query, filter]);
+    const totals = useMemo(() => activityTotals(visible), [visible]);
+    const groups = useMemo(() => {
+        const out: { label: string; items: Entry[] }[] = [];
+        for (const tx of visible) {
+            const label = dayLabel(new Date(tx.date));
+            if (out[out.length - 1]?.label !== label) out.push({ label, items: [] });
+            out[out.length - 1].items.push(tx);
+        }
+        return out;
+    }, [visible]);
+
+    const exportAll = async () => {
         if (exporting) return;
         setExporting(true);
-        const toastId = toast.loading('Exporting all entries...');
+        const id = toast.loading('Preparing every entry…');
         try {
             const token = localStorage.getItem('token');
-            const res = await fetch('/api/vendor/export-data?format=transactions-csv', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error(err.error || 'Export failed');
-            }
-            const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || 'KadaLedger_Transactions.csv';
+            const res = await fetch('/api/vendor/export-data?format=transactions-csv', { headers: { Authorization: `Bearer ${token}` } });
+            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Export failed');
+            const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || 'KadaLedger_Entries.csv';
             const url = URL.createObjectURL(await res.blob());
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = name;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
+            const a = Object.assign(document.createElement('a'), { href: url, download: name });
+            document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 10000);
-            toast.success('CSV downloaded', { id: toastId });
-        } catch (error: any) {
-            toast.error(error.message || 'Export failed', { id: toastId });
+            toast.success('CSV downloaded', { id });
+        } catch (e: any) {
+            toast.error(e.message || 'Export failed', { id });
         } finally {
             setExporting(false);
         }
     };
 
+    if (error) return <div className="mx-auto max-w-3xl rounded-[20px] border border-red-200 bg-white p-8 text-center text-red-600 dark:bg-white/5">{error} <button onClick={load} className="font-semibold underline">Try again</button></div>;
+    const money = (n: number) => formatMoney(n, currency);
+    const chips: { id: Filter; label: string }[] = [{ id: 'ALL', label: 'All' }, { id: 'CREDIT', label: 'Credit given' }, { id: 'PAYMENT', label: 'Payments' }];
+
     return (
-        <div className="space-y-8 max-w-7xl mx-auto pb-10 animate-fade-in">
-            {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="mx-auto max-w-4xl space-y-5">
+            <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                        <CreditCard className="text-blue-600" />
-                        Transactions
-                    </h1>
-                    <p className="text-slate-500 dark:text-slate-400 mt-1">
-                        Manage and track all financial activities
-                    </p>
+                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">All entries</h1>
+                    <p className="mt-1 text-sm text-slate-500">Your latest 100 entries across every customer. Export to get all of them.</p>
                 </div>
-                <button
-                    onClick={exportData}
-                    disabled={exporting}
-                    className="disabled:opacity-50 flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 rounded-xl hover:bg-slate-50 dark:hover:bg-white/10 transition-colors shadow-sm font-medium text-sm"
-                >
-                    <Download size={18} />
-                    Export CSV
+                <button onClick={exportAll} disabled={exporting} className="inline-flex h-10 items-center gap-1.5 self-start rounded-xl border border-slate-200 bg-white px-3.5 text-[13px] font-semibold text-ink hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-white sm:self-auto">
+                    <Download className="h-4 w-4" /> {exporting ? 'Exporting…' : 'Export all (CSV)'}
                 </button>
-            </div>
+            </header>
 
-            {/* Controls */}
-            <div className="flex flex-col md:flex-row gap-4">
-                <div className="relative flex-1">
-                    <input
-                        type="text"
-                        placeholder="Search by customer, amount, or description..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl pl-11 pr-4 py-3 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all shadow-sm"
-                    />
-                    <Search className="absolute left-3.5 top-3.5 text-slate-400" size={20} />
-                </div>
-                <div className="relative min-w-[180px]">
-                    <select
-                        value={filterType}
-                        onChange={(e) => setFilterType(e.target.value)}
-                        className="w-full appearance-none bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl pl-11 pr-10 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all shadow-sm cursor-pointer"
-                    >
-                        <option value="ALL">All Types</option>
-                        <option value="CREDIT">Credit Given</option>
-                        <option value="PAYMENT">Payments Received</option>
-                    </select>
-                    <Filter className="absolute left-3.5 top-3.5 text-slate-400" size={20} />
-                    <div className="absolute right-3.5 top-4 w-2 h-2 border-r-2 border-b-2 border-slate-400 transform rotate-45 pointer-events-none"></div>
+            <div className="glass-bar z-10 flex flex-col gap-2 rounded-2xl p-1 sm:flex-row sm:items-center">
+                <label className="relative flex flex-1 items-center">
+                    <span className="sr-only">Search entries</span>
+                    <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
+                    <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search customer, note or amount" className="h-11 w-full rounded-xl bg-transparent pl-9 pr-3 text-sm text-ink outline-none dark:text-white" />
+                </label>
+                <div className="flex gap-1" role="tablist" aria-label="Entry type">
+                    {chips.map((c) => (
+                        <button key={c.id} role="tab" aria-selected={filter === c.id} onClick={() => setFilter(c.id)}
+                            className={`h-9 rounded-full px-3 text-[13px] font-semibold transition ${filter === c.id ? 'bg-ink text-white dark:bg-white dark:text-ink' : 'text-slate-600 hover:bg-slate-900/5 dark:text-slate-300 dark:hover:bg-white/10'}`}>{c.label}</button>
+                    ))}
                 </div>
             </div>
 
-            {/* Table Card */}
-            <div className="bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-3xl overflow-hidden shadow-xl shadow-slate-200/50 dark:shadow-none">
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                        <thead>
-                            <tr className="border-b border-slate-200 dark:border-white/5 bg-slate-50/50 dark:bg-white/[0.02]">
-                                <th className="p-3 md:p-5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Date & Time</th>
-                                <th className="p-3 md:p-5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Customer</th>
-                                <th className="p-3 md:p-5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Type</th>
-                                <th className="p-3 md:p-5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Notes</th>
-                                <th className="p-3 md:p-5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-right">Amount</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                            {loading ? (
-                                Array.from({ length: 5 }).map((_, i) => (
-                                    <tr key={i} className="animate-pulse">
-                                        <td className="p-5"><div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-24"></div></td>
-                                        <td className="p-5"><div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-32"></div></td>
-                                        <td className="p-5"><div className="h-6 bg-slate-200 dark:bg-slate-800 rounded w-20"></div></td>
-                                        <td className="p-5"><div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-48"></div></td>
-                                        <td className="p-5"><div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-16 ml-auto"></div></td>
-                                    </tr>
-                                ))
-                            ) : filteredTransactions.length === 0 ? (
-                                <tr>
-                                    <td colSpan={5} className="p-12 text-center">
-                                        <div className="flex flex-col items-center justify-center text-slate-400">
-                                            <Calendar size={48} className="mb-4 opacity-50" />
-                                            <p className="text-lg font-medium">No transactions found</p>
-                                            <p className="text-sm">Try adjusting your filters or search terms</p>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ) : (
-                                filteredTransactions.map((tx, i) => (
-                                    <motion.tr
-                                        key={tx.id}
-                                        initial={{ opacity: 0, y: 10 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{ delay: i * 0.05 }}
-                                        className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors group"
-                                    >
-                                        <td className="p-3 md:p-5 text-slate-600 dark:text-slate-300 text-sm">
-                                            <div className="font-medium">{new Date(tx.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</div>
-                                            <div className="text-xs text-slate-400 mt-0.5">{new Date(tx.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-                                        </td>
-                                        <td className="p-3 md:p-5">
-                                            <div className="font-semibold text-slate-900 dark:text-white group-hover:text-blue-600 transition-colors">
-                                                {tx.customer?.name || 'Unknown'}
-                                            </div>
-                                            <div className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">{tx.customer?.phoneNumber}</div>
-                                        </td>
-                                        <td className="p-3 md:p-5">
-                                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${tx.type === 'CREDIT'
-                                                ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20'
-                                                : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20'
-                                                }`}>
-                                                {tx.type === 'CREDIT' ? <ArrowUpRight size={12} /> : <ArrowDownLeft size={12} />}
-                                                {tx.type === 'DEBIT' ? 'PAYMENT' : tx.type}
-                                            </span>
-                                        </td>
-                                        <td className="p-3 md:p-5 text-slate-600 dark:text-slate-400 text-sm max-w-xs truncate">
-                                            <span title={tx.description}>{tx.description || '-'}</span>
-                                        </td>
-                                        <td className={`p-3 md:p-5 text-right font-bold text-base ${tx.type === 'CREDIT' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
-                                            }`}>
-                                            {tx.type === 'CREDIT' ? '+' : '-'}₹{tx.amount.toLocaleString()}
-                                        </td>
-                                    </motion.tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
+            {entries && visible.length > 0 && (
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-white/5 dark:bg-white/[0.03]"><p className="text-slate-500">Credit given</p><p className="mt-1 font-display text-xl font-bold tabular-nums text-ink dark:text-white">{money(totals.credit)}</p></div>
+                    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-white/5 dark:bg-white/[0.03]"><p className="text-slate-500">Payments received</p><p className="mt-1 font-display text-xl font-bold tabular-nums text-emerald-600">{money(totals.payment)}</p></div>
                 </div>
+            )}
 
-                {/* Pagination (Mock for now) */}
-                {filteredTransactions.length > 0 && (
-                    <div className="p-4 border-t border-slate-100 dark:border-white/5 flex justify-center">
-                        <p className="text-xs text-slate-400">Showing all recent transactions</p>
-                    </div>
-                )}
-            </div>
+            {!entries ? (
+                <div className="flex justify-center p-20"><span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" aria-label="Loading" /></div>
+            ) : groups.length ? (
+                <div className="space-y-4">
+                    {groups.map((g) => (
+                        <section key={g.label}>
+                            <h2 className="px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{g.label}</h2>
+                            <ul className="divide-y divide-slate-100 overflow-hidden rounded-[20px] border border-slate-200/80 bg-white dark:divide-white/5 dark:border-white/5 dark:bg-white/[0.03]">
+                                {g.items.map((tx) => {
+                                    const pay = isPay(tx.type);
+                                    const cid = tx.customer?.id || tx.customerId;
+                                    const undone = !!tx.reversedBy;
+                                    return (
+                                        <li key={tx.id}>
+                                            <button type="button" onClick={() => cid && openCustomer(cid)} disabled={!cid} className="flex w-full items-center gap-3 px-4 py-3 text-left transition enabled:hover:bg-slate-50 dark:enabled:hover:bg-white/5">
+                                                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${pay ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10' : 'bg-brand-soft text-brand-strong dark:bg-brand/15 dark:text-brand-wash'}`}>
+                                                    {pay ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
+                                                </span>
+                                                <span className="min-w-0 flex-1">
+                                                    <span className={`block truncate text-sm font-semibold text-ink dark:text-white ${undone ? 'line-through opacity-60' : ''}`}>{tx.customer?.name || 'Deleted customer'}</span>
+                                                    <span className="block truncate text-xs text-slate-500">
+                                                        {tx.description || (pay ? 'Payment received' : 'Credit given')} · {new Date(tx.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                                                        {undone ? ' · Undone' : tx.reversalOf ? ' · Correction' : ''}
+                                                    </span>
+                                                </span>
+                                                <span className={`shrink-0 text-sm font-semibold tabular-nums ${undone ? 'text-slate-400' : pay ? 'text-emerald-600' : 'text-ink dark:text-white'}`}>{pay ? '−' : '+'}{money(Number(tx.amount))}</span>
+                                            </button>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </section>
+                    ))}
+                </div>
+            ) : (
+                <div className="rounded-[24px] border border-dashed border-slate-200 px-6 py-16 text-center dark:border-white/10">
+                    <ListOrdered className="mx-auto h-10 w-10 text-slate-300" />
+                    <p className="mt-3 font-semibold text-ink dark:text-white">{entries.length ? 'No entries match' : 'No entries yet'}</p>
+                    <p className="mt-1 text-sm text-slate-500">{entries.length ? 'Try a different search or type.' : 'Record credit or a payment from a customer’s page.'}</p>
+                </div>
+            )}
         </div>
     );
 }

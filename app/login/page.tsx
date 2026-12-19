@@ -27,7 +27,12 @@ export default function LoginPage() {
                 localStorage.removeItem('admin_token');
             }
             toast.success('Signed in');
-            router.push(role === 'ADMIN' ? '/admin' : '/dashboard');
+            const search = new URLSearchParams(window.location.search);
+            const plan = search.get('plan');
+            const destination = search.get('billing') === '1'
+                ? `/dashboard/settings${plan ? `?plan=${encodeURIComponent(plan)}` : ''}#billing`
+                : '/dashboard';
+            router.push(role === 'ADMIN' ? '/admin' : destination);
         } catch (err: any) {
             setError(err.message || 'Sign-in failed');
         } finally {

@@ -21,7 +21,7 @@ export default function BlogPage() {
             <Section className="!pt-12">
                 {first ? (
                     <Link href={`/blog/${first.slug}`} className="group grid overflow-hidden rounded-[32px] border border-slate-200 bg-white transition hover:shadow-[0_18px_40px_-16px_rgba(11,27,51,0.22)] lg:grid-cols-2">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        { }
                         <img src={first.image} alt="" className="h-64 w-full object-cover lg:h-full" />
                         <div className="flex flex-col p-8 sm:p-10">
                             <p className="text-sm text-slate-500">{first.date} · {first.readTime}</p>
@@ -34,7 +34,7 @@ export default function BlogPage() {
                 <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                     {rest.map((post) => (
                         <Link key={post.slug} href={`/blog/${post.slug}`} className="group flex flex-col overflow-hidden rounded-[28px] border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-16px_rgba(11,27,51,0.22)]">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            { }
                             <img src={post.image} alt="" loading="lazy" className="h-48 w-full object-cover" />
                             <div className="flex flex-1 flex-col p-6">
                                 <div className="flex flex-wrap gap-2">

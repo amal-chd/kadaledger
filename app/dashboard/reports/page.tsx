@@ -10,6 +10,8 @@ import {
 } from 'recharts';
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import { Loader2, Calendar, Download, TrendingUp, TrendingDown, IndianRupee } from 'lucide-react';
+import Link from 'next/link';
+import { inr } from '@/lib/payments/plan-copy';
 import { getDeviceTimeHeaders } from '@/lib/client-time';
 
 // Extend jsPDF type to include autoTable
@@ -23,19 +25,21 @@ export default function ReportsPage() {
     const [dateStart, setDateStart] = useState(format(startOfMonth(new Date()), 'yyyy-MM-dd'));
     const [dateEnd, setDateEnd] = useState(format(new Date(), 'yyyy-MM-dd'));
     const [data, setData] = useState<any>(null);
+    const [comparisonError, setComparisonError] = useState('');
 
     // Initial fetch
     useEffect(() => {
         fetchReport();
     }, []);
 
-    const fetchReport = async () => {
+    const fetchReport = async (comparePrevious = false) => {
         if (!dateStart || !dateEnd) {
             toast.error('Please select both start and end dates');
             return;
         }
 
         setLoading(true);
+        setComparisonError('');
         try {
             const token = localStorage.getItem('token');
             const res = await fetch('/api/transactions/report', {
@@ -45,9 +49,14 @@ export default function ReportsPage() {
                     'Authorization': `Bearer ${token}`,
                     ...getDeviceTimeHeaders()
                 },
-                body: JSON.stringify({ startDate: dateStart, endDate: dateEnd })
+                body: JSON.stringify({ startDate: dateStart, endDate: dateEnd, comparePrevious })
             });
 
+            if (!res.ok && comparePrevious) {
+                const failure = await res.json();
+                setComparisonError(failure.error ?? 'Could not load the comparison.');
+                return;
+            }
             if (!res.ok) {
                 throw new Error('Failed to fetch report data');
             }
@@ -163,6 +172,17 @@ export default function ReportsPage() {
 
     return (
         <div className="space-y-6 md:space-y-8 animate-fade-in p-4 md:p-0 pb-20 md:pb-10">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/10 dark:bg-white/5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="font-semibold">Previous-period comparison</h2>
+                    <button type="button" disabled={loading} onClick={() => fetchReport(true)} className="rounded-lg border border-blue-500 px-4 py-2 text-sm font-semibold text-blue-700 disabled:opacity-50 dark:text-blue-200">Compare with Pro</button>
+                </div>
+                {comparisonError && <p role="status" className="mt-3 text-sm">{comparisonError} <Link href="/dashboard/settings#billing" className="font-semibold underline">View billing</Link></p>}
+                {data?.comparison && <p className="mt-3 text-sm">
+                    {data.comparison.startDate} to {data.comparison.endDate} · Credit {inr.format(data.comparison.totalCredit)} · Collected {inr.format(data.comparison.totalPayment)}
+                </p>}
+            </section>
+
             <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
                     <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Financial Reports</h1>
@@ -208,7 +228,7 @@ export default function ReportsPage() {
                     </div>
 
                     <button
-                        onClick={fetchReport}
+                        onClick={() => fetchReport()}
                         disabled={loading}
                         className="w-full md:w-auto bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 px-6 rounded-xl transition-colors shadow-lg shadow-blue-600/20 disabled:opacity-70 flex items-center justify-center gap-2"
                     >
@@ -230,7 +250,7 @@ export default function ReportsPage() {
                                 </div>
                                 <span className="text-sm text-slate-500 dark:text-slate-400 font-medium">Total Credit Given</span>
                             </div>
-                            <div className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">₹{data.summary.totalCredit.toLocaleString()}</div>
+                            <div className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">{inr.format(data.summary.totalCredit)}</div>
                         </motion.div>
 
                         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="p-4 md:p-6 rounded-2xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm">
@@ -240,7 +260,7 @@ export default function ReportsPage() {
                                 </div>
                                 <span className="text-sm text-slate-500 dark:text-slate-400 font-medium">Total Payment Received</span>
                             </div>
-                            <div className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">₹{data.summary.totalPayment.toLocaleString()}</div>
+                            <div className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">{inr.format(data.summary.totalPayment)}</div>
                         </motion.div>
 
                         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="p-4 md:p-6 rounded-2xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm">
@@ -251,7 +271,7 @@ export default function ReportsPage() {
                                 <span className="text-sm text-slate-500 dark:text-slate-400 font-medium">Net Balance Change</span>
                             </div>
                             <div className={`text-2xl md:text-3xl font-bold ${data.summary.netBalance > 0 ? 'text-red-500' : 'text-emerald-500'}`}>
-                                {data.summary.netBalance > 0 ? '+' : ''}₹{data.summary.netBalance.toLocaleString()}
+                                {data.summary.netBalance > 0 ? '+' : data.summary.netBalance < 0 ? '−' : ''}{inr.format(Math.abs(data.summary.netBalance))}
                             </div>
                             <p className="text-xs text-slate-500 mt-1">Positive means more credit given than received.</p>
                         </motion.div>
@@ -322,14 +342,14 @@ export default function ReportsPage() {
                                                         ? 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-400'
                                                         : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400'
                                                         }`}>
-                                                        {tx.type}
+                                                        {tx.type === 'CREDIT' ? 'Credit' : 'Payment'}{tx.reversedBy ? ' · undone' : tx.reversalOf ? ' · correction' : ''}
                                                     </span>
                                                 </td>
                                                 <td className="hidden lg:table-cell px-4 py-3 md:px-6 md:py-4 text-slate-500 dark:text-slate-400 text-sm max-w-[150px] md:max-w-xs truncate">
                                                     {tx.description || '-'}
                                                 </td>
                                                 <td className="px-4 py-3 md:px-6 md:py-4 text-right font-mono font-bold text-slate-900 dark:text-white text-sm whitespace-nowrap">
-                                                    ₹{tx.amount.toLocaleString()}
+                                                    {inr.format(Number(tx.amount))}
                                                 </td>
                                             </tr>
                                         ))

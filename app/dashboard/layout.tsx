@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Menu, X, Home, BarChart3, Users, CreditCard, FileText, Settings, Package, Landmark, Truck, ListOrdered, BookOpenText, LifeBuoy, Plus } from 'lucide-react';
+import { Menu, X, Home, BarChart3, Users, CreditCard, FileText, Settings, Package, Landmark, Truck, ListOrdered, BookOpenText, LifeBuoy, Plus, CalendarClock, Wallet } from 'lucide-react';
 import BrandLockup from '@/components/brand/BrandLockup';
 
 import GlobalSearch from '@/components/dashboard/global-search';
@@ -88,7 +88,7 @@ export default function DashboardLayout({
                     )}
 
                     <aside aria-label="Dashboard navigation"
-                        className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-slate-200/80 bg-white transition-transform duration-300 ease-out dark:border-white/5 dark:bg-[#0f172a] print:hidden lg:sticky lg:top-0 lg:h-[100dvh] lg:translate-x-0 ${isMobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}`}>
+                        className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-slate-200/80 bg-white/80 backdrop-blur-2xl backdrop-saturate-150 transition-transform lg:bg-white duration-300 ease-out dark:border-white/5 dark:bg-[#0f172a]/80 lg:dark:bg-[#0f172a] print:hidden lg:sticky lg:top-0 lg:h-[100dvh] lg:translate-x-0 ${isMobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}`}>
                         <div className="flex h-16 shrink-0 items-center justify-between px-5">
                             <Link href="/dashboard" onClick={() => setIsMobileSidebarOpen(false)} className="flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
                                 <span className="dark:hidden"><BrandLockup size={28} /></span>
@@ -143,7 +143,7 @@ export default function DashboardLayout({
                     </aside>
 
                     <div className="flex min-w-0 flex-1 flex-col">
-                        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur-md dark:border-white/5 dark:bg-[#0b1220]/85 print:hidden sm:px-6">
+                        <header className="liquid-glass sticky top-0 z-20 flex h-16 items-center gap-3 !rounded-none !border-x-0 !border-t-0 px-4 print:hidden sm:px-6">
                             <button onClick={() => setIsMobileSidebarOpen(true)} aria-label="Open navigation" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden dark:text-slate-300 dark:hover:bg-white/5">
                                 <Menu size={22} />
                             </button>
@@ -167,6 +167,7 @@ const NAV: { label: string; items: { href: string; label: string; icon: typeof H
     ] },
     { label: 'Khata', items: [
         { href: '/dashboard/customers', label: 'Customers', icon: Users },
+        { href: '/dashboard/collections', label: 'Collections', icon: CalendarClock },
         { href: '/dashboard/suppliers', label: 'Suppliers', icon: Truck },
         { href: '/dashboard/transactions', label: 'All entries', icon: ListOrdered },
     ] },
@@ -176,7 +177,8 @@ const NAV: { label: string; items: { href: string; label: string; icon: typeof H
         { href: '/dashboard/gst', label: 'GST returns', icon: Landmark },
     ] },
     { label: 'Accounts', items: [
-        { href: '/dashboard/banking', label: 'Banking & reconciliation', icon: CreditCard },
+        { href: '/dashboard/expenses', label: 'Expenses', icon: Wallet },
+        { href: '/dashboard/banking', label: 'Bank accounts', icon: CreditCard },
         { href: '/dashboard/reports', label: 'Financial statements', icon: BookOpenText },
         { href: '/dashboard/settings', label: 'Settings', icon: Settings },
     ] },

@@ -5,7 +5,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Phone, Plus, Minus, Calendar, Download, MessageSquare, MessageCircle } from 'lucide-react';
 import Link from 'next/link';
-import toast, { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 import { getDeviceTimeHeaders, getLocalDateInputValue } from '@/lib/client-time';
 import { buildReminder, formatMoney, whatsAppNumber } from '@/lib/client/reminder';
 import { postKhataEntry, newIdempotencyKey } from '@/lib/client/khata-entry';
@@ -206,7 +206,6 @@ export default function CustomerDetailsPage() {
 
     return (
         <div className="space-y-8 max-w-5xl mx-auto">
-            <Toaster position="bottom-right" />
 
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -326,7 +325,7 @@ export default function CustomerDetailsPage() {
                                 </div>
                                 <div className="flex items-center gap-3">
                                     <span className={`text-lg font-bold ${(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'} ${tx.reversedBy ? 'line-through opacity-60' : ''}`}>
-                                        {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? '+' : '-'}{formatMoney(Number(tx.amount), currency)}
+                                        {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? '−' : '+'}{formatMoney(Number(tx.amount), currency)}
                                     </span>
                                     {!tx.reversedBy && !tx.reversalOf && tx.source !== 'INVOICE' && (
                                         <button type="button" onClick={() => undoEntry(tx)} title="Undo this entry"
@@ -355,7 +354,7 @@ export default function CustomerDetailsPage() {
 
                         <form onSubmit={handleTransaction} className="space-y-6">
                             <div>
-                                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Amount (₹)</label>
+                                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Amount ({currency})</label>
                                 <input
                                     type="number"
                                     required

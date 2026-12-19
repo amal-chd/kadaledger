@@ -5,7 +5,7 @@ type ClientTimeContext = {
 
 const DATE_KEY_FORMATTER_CACHE = new Map<string, Intl.DateTimeFormat>();
 
-function isValidTimeZone(timeZone: string): boolean {
+export function isValidTimeZone(timeZone: string): boolean {
     try {
         Intl.DateTimeFormat('en-US', { timeZone }).format(new Date());
         return true;

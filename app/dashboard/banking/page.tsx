@@ -1,218 +1,116 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Sparkles, Link as LinkIcon, ExternalLink, Check, ArrowRight, RefreshCw, Plus, Building2 } from 'lucide-react';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Landmark, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
+import GlassSheet, { fieldCls, labelCls, primaryBtn, secondaryBtn } from '@/components/ui/glass-sheet';
+import { api } from '@/lib/client/api';
+import { formatDay } from '@/lib/client/dates';
+import { formatMoney } from '@/lib/client/reminder';
 
-export default function BankingReconciliationPage() {
-    const [bankAccounts, setBankAccounts] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+type Account = { id: string; accountName: string; bankName: string; accountNumberLast4?: string | null; statementBalance?: number; currency?: string; balanceAsOf?: string; createdAt?: string };
 
-    // Mock unreviewed queue lines matching the signature "120 To Review"
-    const [unreviewedQueue, setUnreviewedQueue] = useState<any[]>([
-        {
-            id: 'b_1',
-            date: '2026-11-20',
-            amount: 1200.00,
-            type: 'DEPOSIT',
-            description: 'Direct Deposit: Priya Sharma Customer Payment',
-            suggestedMatch: 'Journal Entry #JE-INV-0042 (Priya Sharma)',
-            confidence: 96
-        },
-        {
-            id: 'b_2',
-            date: '2026-11-19',
-            amount: -3200.00,
-            type: 'WITHDRAWAL',
-            description: 'ACH Out: Metro Wholesale Suppliers',
-            suggestedMatch: 'Supplier Bill #SUP-88 (Metro Wholesale)',
-            confidence: 92
-        },
-        {
-            id: 'b_3',
-            date: '2026-11-18',
-            amount: -199.00,
-            type: 'WITHDRAWAL',
-            description: 'Card Debit: TechHub Cloud Solutions',
-            suggestedMatch: 'Recurring Software Expense #REC-10',
-            confidence: 98
-        }
-    ]);
+/** The bank accounts the business uses, with the balance last entered for each. */
+export default function BankAccountsPage() {
+    const [accounts, setAccounts] = useState<Account[] | null>(null);
+    const [currency, setCurrency] = useState('INR');
+    const [error, setError] = useState<string | null>(null);
+    const [open, setOpen] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [form, setForm] = useState({ accountName: '', bankName: '', accountNumberLast4: '', statementBalance: '' });
 
-    useEffect(() => {
-        fetchAccounts();
-    }, []);
-
-    const fetchAccounts = async () => {
-        const token = localStorage.getItem('token');
-        if (!token) return;
+    const load = useCallback(async () => {
         try {
-            const res = await fetch('/api/banking/accounts', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                const data = await res.json();
-                setBankAccounts(data);
-            }
-        } catch (e) {
-            console.error('Fetch banking failed', e);
+            const [list, profile] = await Promise.all([api<Account[]>('/api/banking/accounts'), api<any>('/api/vendor/profile').catch(() => null)]);
+            setAccounts(list);
+            if (profile?.currency) setCurrency(profile.currency);
+            setError(null);
+        } catch (e: any) {
+            setError(e.message);
+        }
+    }, []);
+    useEffect(() => { load(); }, [load]);
+
+    const save = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const bal = form.statementBalance.trim();
+        if (bal && !/^-?\d+(\.\d{1,2})?$/.test(bal)) return toast.error('Enter the balance like 25000 or 25000.50');
+        setSaving(true);
+        try {
+            await api('/api/banking/accounts', { method: 'POST', json: { ...form, statementBalance: bal || 0 } });
+            toast.success('Bank account added');
+            setOpen(false);
+            setForm({ accountName: '', bankName: '', accountNumberLast4: '', statementBalance: '' });
+            load();
+        } catch (err: any) {
+            toast.error(err.message);
         } finally {
-            setLoading(false);
+            setSaving(false);
         }
     };
 
-    const handleConfirmReconcile = (id: string) => {
-        setUnreviewedQueue(prev => prev.filter(item => item.id !== id));
-        toast.success('Transaction matched & reconciled with General Ledger!');
-    };
+    if (error) return <div className="mx-auto max-w-3xl rounded-[20px] border border-red-200 bg-white p-8 text-center text-red-600 dark:bg-white/5">{error} <button onClick={load} className="font-semibold underline">Try again</button></div>;
+    const total = (accounts ?? []).reduce((s, a) => s + Math.round(Number(a.statementBalance || 0) * 100), 0) / 100;
 
     return (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 pb-16 animate-fade-in">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="mx-auto max-w-5xl space-y-5">
+            <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Banking & Reconciliation</h1>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                        Connect financial institutions, import statements, and match feeds against ledger control accounts.
-                    </p>
+                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Bank accounts</h1>
+                    <p className="mt-1 text-sm text-slate-500">Keep your business accounts and their balances in one place.</p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={() => toast.success('Syncing latest open banking feeds...')}
-                        className="flex items-center gap-2 bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-900 dark:text-white px-4 py-2.5 rounded-xl font-medium transition-all cursor-pointer"
-                    >
-                        <RefreshCw size={16} />
-                        Sync Feeds
-                    </button>
-                    <button
-                        onClick={() => toast.success('Link New Bank Account (Plaid / Open Banking)')}
-                        className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-medium shadow-md transition-all cursor-pointer"
-                    >
-                        <Plus size={18} />
-                        Link Bank Account
-                    </button>
-                </div>
-            </div>
+                <button onClick={() => setOpen(true)} className="inline-flex h-10 items-center gap-1.5 self-start rounded-xl bg-ink px-3.5 text-[13px] font-semibold text-white hover:bg-ink-soft dark:bg-white dark:text-ink sm:self-auto"><Plus className="h-4 w-4" strokeWidth={2.5} /> Add account</button>
+            </header>
 
-            {/* Bank Account Frosted Cards matching Reference Image 2 */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {(bankAccounts.length > 0 ? bankAccounts : [
-                    {
-                        id: 'b_default',
-                        bankName: 'HDFC Commercial / Chase Bank 1',
-                        accountNumberLast4: '4892',
-                        statementBalance: 16786,
-                        ledgerBalance: 3450,
-                        unreviewedCount: 120
-                    }
-                ]).map((acc, idx) => (
-                    <div
-                        key={idx}
-                        className="bg-[#E5F0FA] text-[#1E2638] rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden border border-blue-200/50"
-                    >
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-lg font-bold">Bank Account #{idx + 1}</h3>
-                            <div className="flex items-center gap-2">
-                                <span className="w-8 h-8 rounded-full bg-white/80 flex items-center justify-center text-slate-700">
-                                    <LinkIcon size={14} />
-                                </span>
-                                <span className="w-8 h-8 rounded-full bg-white/80 flex items-center justify-center text-slate-700">
-                                    <ExternalLink size={14} />
-                                </span>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 text-xs text-slate-600 mb-6">
-                            <Sparkles size={16} className="text-[#EF4444]" />
-                            <span className="font-bold text-slate-900 text-sm">{acc.bankName} (•••• {acc.accountNumberLast4})</span>
-                            <span className="ml-auto text-slate-500 font-medium">Updated 4 days ago ⌵</span>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-6 mb-8">
-                            <div className="bg-white/60 p-4 rounded-2xl">
-                                <div className="text-2xl font-black font-mono text-slate-900">
-                                    ${Number(acc.statementBalance || 16786).toLocaleString()}
-                                </div>
-                                <div className="text-xs text-slate-600 font-semibold mt-1">Bank Statement Balance</div>
-                            </div>
-                            <div className="bg-white/60 p-4 rounded-2xl">
-                                <div className="text-2xl font-black font-mono text-slate-900">
-                                    ${Number(acc.ledgerBalance || 3450).toLocaleString()}
-                                </div>
-                                <div className="text-xs text-slate-600 font-semibold mt-1">In General Ledger (1050)</div>
-                            </div>
-                        </div>
-
-                        {/* Signature "120 To Review" Pill */}
-                        <div className="flex items-center justify-between pt-4 border-t border-slate-300/60">
-                            <div className="flex items-center gap-2">
-                                <span className="w-8 h-8 rounded-full bg-[#EF4444]" />
-                                <span className="w-8 h-8 rounded-full bg-white border border-slate-300" />
-                            </div>
-                            <div className="text-right">
-                                <div className="text-4xl font-black font-mono text-slate-900">
-                                    {acc.unreviewedCount || 120}
-                                </div>
-                                <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">
-                                    To Review
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                ))}
-            </div>
-
-            {/* Reconciliation Match Queue */}
-            <div className="bg-white dark:bg-[#151B26] p-6 sm:p-8 rounded-3xl border border-slate-100 dark:border-white/5 shadow-sm space-y-6">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Smart Match Queue</h2>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Automated rule-based matching with confidence scoring. Confirm candidate ledger pairings below.
-                        </p>
-                    </div>
-                    <span className="text-xs font-bold text-blue-600 bg-blue-50 dark:bg-blue-500/10 px-3 py-1.5 rounded-full">
-                        {unreviewedQueue.length} Suggestions Ready
-                    </span>
-                </div>
-
-                <div className="space-y-4">
-                    {unreviewedQueue.map((item) => (
-                        <div
-                            key={item.id}
-                            className="p-5 rounded-2xl bg-slate-50 dark:bg-[#1B2230]/70 border border-slate-200/60 dark:border-white/5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4"
-                        >
-                            <div className="space-y-1">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-xs font-bold text-slate-400 font-mono">{item.date}</span>
-                                    <span className="text-xs font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600">
-                                        {item.confidence}% Match
+            {!accounts ? (
+                <div className="flex justify-center p-20"><span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" aria-label="Loading" /></div>
+            ) : accounts.length ? (
+                <>
+                    <section className="relative overflow-hidden rounded-[24px] bg-ink p-6 text-white">
+                        <div aria-hidden="true" className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand/30 blur-3xl" />
+                        <p className="relative text-sm text-slate-300">Total in {accounts.length} account{accounts.length === 1 ? '' : 's'}</p>
+                        <p className="relative mt-2 font-display text-4xl font-bold tracking-tight tabular-nums">{formatMoney(total, currency)}</p>
+                        <p className="relative mt-1 text-sm text-slate-400">As last entered for each account</p>
+                    </section>
+                    <ul className="grid gap-3 md:grid-cols-2">
+                        {accounts.map((a) => (
+                            <li key={a.id} className="liquid-glass flex items-center justify-between gap-4 rounded-[20px] p-5">
+                                <span className="flex min-w-0 items-center gap-3">
+                                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand-strong dark:bg-brand/15 dark:text-brand-wash"><Landmark className="h-5 w-5" /></span>
+                                    <span className="min-w-0">
+                                        <span className="block truncate font-semibold text-ink dark:text-white">{a.accountName}</span>
+                                        <span className="block truncate text-xs text-slate-500">{a.bankName}{a.accountNumberLast4 ? ` · •••• ${a.accountNumberLast4}` : ''}</span>
                                     </span>
-                                </div>
-                                <h4 className="text-base font-bold text-slate-900 dark:text-white">{item.description}</h4>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">
-                                    Suggested GL Pairing: <span className="font-semibold text-blue-600 dark:text-blue-400">{item.suggestedMatch}</span>
-                                </p>
-                            </div>
-
-                            <div className="flex items-center gap-4 self-end md:self-auto">
-                                <div className={`text-xl font-black font-mono ${
-                                    item.amount > 0 ? 'text-emerald-600' : 'text-slate-900 dark:text-white'
-                                }`}>
-                                    {item.amount > 0 ? '+' : ''}${item.amount.toFixed(2)}
-                                </div>
-                                <button
-                                    onClick={() => handleConfirmReconcile(item.id)}
-                                    className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 cursor-pointer"
-                                >
-                                    <Check size={16} />
-                                    Confirm
-                                </button>
-                            </div>
-                        </div>
-                    ))}
+                                </span>
+                                <span className="shrink-0 text-right">
+                                    <span className="block font-display text-lg font-bold tabular-nums text-ink dark:text-white">{formatMoney(Number(a.statementBalance || 0), a.currency || currency)}</span>
+                                    {(a.balanceAsOf || a.createdAt) && <span className="block text-xs text-slate-500">as of {formatDay(a.balanceAsOf || a.createdAt)}</span>}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            ) : (
+                <div className="rounded-[24px] border border-dashed border-slate-200 px-6 py-16 text-center dark:border-white/10">
+                    <Landmark className="mx-auto h-10 w-10 text-slate-300" />
+                    <p className="mt-3 font-semibold text-ink dark:text-white">No bank accounts yet</p>
+                    <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">Add the accounts your shop uses so you can see your money alongside what customers owe and what you owe suppliers.</p>
+                    <button onClick={() => setOpen(true)} className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-xl bg-ink px-4 text-sm font-semibold text-white dark:bg-white dark:text-ink"><Plus className="h-4 w-4" /> Add account</button>
                 </div>
-            </div>
+            )}
+
+            <GlassSheet open={open} onClose={() => setOpen(false)} title="Add bank account">
+                <form onSubmit={save} className="space-y-4">
+                    <div><label className={labelCls} htmlFor="a-name">Account name</label><input id="a-name" required maxLength={80} value={form.accountName} onChange={(e) => setForm({ ...form, accountName: e.target.value })} placeholder="e.g. Shop current account" className={fieldCls} /></div>
+                    <div><label className={labelCls} htmlFor="a-bank">Bank</label><input id="a-bank" required maxLength={80} value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} placeholder="e.g. SBI, Federal Bank" className={fieldCls} /></div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div><label className={labelCls} htmlFor="a-last4">Last 4 digits (optional)</label><input id="a-last4" inputMode="numeric" maxLength={4} value={form.accountNumberLast4} onChange={(e) => setForm({ ...form, accountNumberLast4: e.target.value.replace(/\D/g, '').slice(0, 4) })} placeholder="1234" className={fieldCls} /></div>
+                        <div><label className={labelCls} htmlFor="a-bal">Current balance</label><input id="a-bal" inputMode="decimal" value={form.statementBalance} onChange={(e) => setForm({ ...form, statementBalance: e.target.value.replace(/[^\d.-]/g, '') })} placeholder="0.00" className={`${fieldCls} tabular-nums`} /></div>
+                    </div>
+                    <p className="text-xs text-slate-500">Only the last 4 digits are saved. Never enter your full account number, PIN or password.</p>
+                    <div className="flex justify-end gap-2 pt-2"><button type="button" onClick={() => setOpen(false)} className={secondaryBtn}>Cancel</button><button disabled={saving} className={primaryBtn}>{saving ? 'Saving…' : 'Add account'}</button></div>
+                </form>
+            </GlassSheet>
         </div>
     );
 }

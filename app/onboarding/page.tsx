@@ -112,7 +112,8 @@ export default function OnboardingPage() {
             }
 
             toast.success('Profile setup complete!');
-            router.push('/dashboard');
+            const plan = new URLSearchParams(window.location.search).get('plan');
+            router.push(plan ? `/dashboard/settings?plan=${encodeURIComponent(plan)}#billing` : '/dashboard');
         } catch (error) {
             console.error(error);
             toast.error('Something went wrong. Please try again.');

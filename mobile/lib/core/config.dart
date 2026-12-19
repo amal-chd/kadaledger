@@ -1,0 +1,31 @@
+import 'package:flutter/foundation.dart';
+
+/// Build-time configuration.
+///
+/// `--dart-define=API_BASE_URL=https://ledger.thekada.in` selects the backend.
+/// Debug builds default to the local emulator stack (`npm run dev:local`),
+/// release builds to production.
+class AppConfig {
+  static const String _defined = String.fromEnvironment('API_BASE_URL');
+
+  static String get apiBaseUrl {
+    if (_defined.isNotEmpty) return _defined;
+    if (kReleaseMode) return publicSiteUrl;
+    return !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? 'http://10.0.2.2:3100'
+        : 'http://localhost:3100';
+  }
+
+  static const String publicSiteUrl = 'https://ledger.thekada.in';
+
+  /// Google OAuth client ids for this app. They are public identifiers, not
+  /// secrets. When both are set, also add the iOS one, reversed, as a URL
+  /// scheme in ios/Runner/Info.plist: Google's SDK stops the app without it
+  /// (test/social_sign_in_test.dart checks this).
+  static const googleIosClientId = '';
+  static const googleServerClientId = '';
+  static bool get googleSignInReady =>
+      googleIosClientId.isNotEmpty && googleServerClientId.isNotEmpty;
+
+  static const Duration requestTimeout = Duration(seconds: 20);
+}

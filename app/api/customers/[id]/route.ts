@@ -5,6 +5,7 @@ import { vendorLedgerLocked } from '@/lib/ledger/outbox';
 import { parseCreditLimit, parseDueDate, TransactionInputError } from '@/lib/ledger/party-entries';
 import { getJwtPayload } from '@/lib/auth';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
+import { normalizePhone } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -174,28 +175,34 @@ export async function DELETE(
             return new NextResponse(null, { status: 204 });
         }
 
-        // Delete all transactions for this customer
-        const transactionsSnapshot = await db
-            .collection('vendors')
-            .doc(user.sub)
-            .collection('customers')
-            .doc(id)
-            .collection('transactions')
-            .get();
+        // Same rule as ledger vendors: never silently drop money someone owes (or has paid in advance).
+        const customerSnap = await customerRef.get();
+        if (!customerSnap.exists) {
+            return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
+        }
+        if (Math.round(Number(customerSnap.get('balance') || 0) * 100) !== 0) {
+            return NextResponse.json(
+                { error: 'This customer still has a balance. Record a payment or settle it before deleting.' },
+                { status: 409 }
+            );
+        }
 
-        const batch = db.batch();
-        transactionsSnapshot.docs.forEach(doc => {
-            batch.delete(doc.ref);
-        });
-
-        // Delete customer document
-        batch.delete(db.collection('vendors').doc(user.sub).collection('customers').doc(id));
-
-        await batch.commit();
-
-        // Decrement vendor's customer count
-        await db.collection('vendors').doc(user.sub).update({
-            totalCustomers: firebaseAdmin.firestore.FieldValue.increment(-1)
+        // Their entries live in two places: under the customer and the vendor-wide copy.
+        const [own, mirror] = await Promise.all([
+            customerRef.collection('transactions').listDocuments(),
+            vendorRef.collection('transactions').where('customerId', '==', id).get(),
+        ]);
+        const refs = [...own, ...mirror.docs.map((d) => d.ref)];
+        for (let i = 0; i < refs.length; i += 400) {
+            const b = db.batch();
+            refs.slice(i, i + 400).forEach((r) => b.delete(r));
+            await b.commit();
+        }
+        await db.runTransaction(async (t) => {
+            const c = await t.get(customerRef);
+            if (!c.exists) return;
+            t.delete(customerRef);
+            t.update(vendorRef, { totalCustomers: firebaseAdmin.firestore.FieldValue.increment(-1) });
         });
 
         return new NextResponse(null, { status: 204 });
@@ -205,8 +212,3 @@ export async function DELETE(
     }
 }
 
-function normalizePhone(input: string) {
-    const digits = String(input ?? '').replace(/\D/g, '');
-    if (!digits) return '';
-    return digits.length > 10 ? digits.slice(-10) : digits;
-}

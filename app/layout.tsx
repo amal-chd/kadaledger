@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Outfit } from "next/font/google";
-import Script from "next/script";
 import "./globals.css";
 import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from "./components/theme-provider";
@@ -17,7 +16,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://thekada.in'),
+  metadataBase: new URL('https://ledger.thekada.in'),
   title: {
     default: "Kada Ledger — khata, GST invoices and inventory",
     template: "%s | Kada Ledger"
@@ -28,15 +27,15 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_IN",
-    url: "https://thekada.in",
+    url: "https://ledger.thekada.in",
     siteName: "Kada Ledger",
     title: "Kada Ledger — khata, GST invoices and inventory",
     description: "Give credit, collect faster, bill with GST and track stock — with records you can trust.",
     images: [
       {
-        url: "/brand-logo-final.png",
-        width: 1200,
-        height: 630,
+        url: "/release/feature-graphic.jpg",
+        width: 1024,
+        height: 500,
         alt: "Kada Ledger - Online Credit Book",
       },
     ],
@@ -45,7 +44,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Kada Ledger | Digital Khata App",
     description: "Manage your business credits and debits effortlessly with Kada Ledger.",
-    images: ["/brand-logo-final.png"],
+    images: ["/release/feature-graphic.jpg"],
   },
   icons: {
     icon: "/brand-logo-final.png",
@@ -59,28 +58,28 @@ const jsonLd = {
   "@graph": [
     {
       "@type": "Organization",
-      "@id": "https://thekada.in/#organization",
+      "@id": "https://ledger.thekada.in/#organization",
       "name": "Kada Ledger",
-      "url": "https://thekada.in",
+      "url": "https://ledger.thekada.in",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://thekada.in/brand-logo-final.png"
+        "url": "https://ledger.thekada.in/brand-logo-final.png"
       },
       "email": "support@thekada.in"
     },
     {
       "@type": "WebSite",
-      "@id": "https://thekada.in/#website",
-      "url": "https://thekada.in",
+      "@id": "https://ledger.thekada.in/#website",
+      "url": "https://ledger.thekada.in",
       "name": "Kada Ledger",
       "publisher": {
-        "@id": "https://thekada.in/#organization"
+        "@id": "https://ledger.thekada.in/#organization"
       }
     },
     {
       "@type": "SoftwareApplication",
       "name": "Kada Ledger",
-      "operatingSystem": "Android, iOS, Web",
+      "operatingSystem": "Android, Web",
       "applicationCategory": "BusinessApplication",
       "offers": {
         "@type": "Offer",
@@ -112,9 +111,8 @@ export default function RootLayout({
             dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
           />
           {children}
-          <Toaster position="top-right" toastOptions={{ duration: 4000 }} />
+          <Toaster position="top-center" toastOptions={{ duration: 4000, className: 'liquid-glass !rounded-2xl !text-sm !font-medium !text-ink dark:!text-white', style: { background: 'var(--lg-fill)', boxShadow: 'inset 0 1px 0 var(--lg-rim), var(--lg-shadow)', color: 'inherit' } }} />
         </ThemeProvider>
-        <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
       </body>
     </html>
   );

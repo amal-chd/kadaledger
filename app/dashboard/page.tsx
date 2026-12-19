@@ -8,17 +8,19 @@ import { useCustomerView } from '@/contexts/customer-view-context';
 import { useDataRefresh } from '@/contexts/data-refresh-context';
 import { api } from '@/lib/client/api';
 import { formatMoney } from '@/lib/client/reminder';
+import { formatDay } from '@/lib/client/dates';
+import { getDeviceTimeHeaders, getLocalDateInputValue } from '@/lib/client-time';
+import { Money } from '@/lib/accounting/money';
+import type { DashboardCustomerSummary } from '@/app/api/vendor/dashboard/route';
 
-type Customer = { id: string; name?: string | null; phoneNumber?: string | null; balance: number; dueDate?: string | null };
 type Supplier = { id: string; name: string; currentPayable: number; dueDate?: string | null };
 type Entry = { id: string; type: string; amount: number; description?: string | null; date: string; customer?: { id?: string; name?: string | null }; customerId?: string; reversedBy?: string; reversalOf?: string };
 type Invoice = { id: string; invoiceNumber: string; customerName?: string | null; buyer?: { name?: string | null }; totalAmount: number; currency: string; status: string; issueDate: string };
 type Item = { id: string; name: string; stock: number; unit: string; lowStock: boolean };
-type Dash = { totalOutstanding: number; totalCustomers: number; todaysActivity: { credits: number; payments: number; count: number } };
+type Dash = { customerSummary: DashboardCustomerSummary; todaysActivity: { credits: number; payments: number; count: number } };
 
 /** Sum major-unit amounts in paise so floating-point drift can't creep into totals. */
 const sum = (xs: number[]) => xs.reduce((s, x) => s + Math.round(x * 100), 0) / 100;
-const today = () => new Date().toLocaleDateString('en-CA');
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
 /** Dashboard home: what's owed to you, what you owe, who's overdue, today's activity, stock alerts — all from your records. */
@@ -27,7 +29,6 @@ export default function DashboardHome() {
     const { refreshTrigger } = useDataRefresh();
     const [profile, setProfile] = useState<any>(null);
     const [dash, setDash] = useState<Dash | null>(null);
-    const [customers, setCustomers] = useState<Customer[]>([]);
     const [suppliers, setSuppliers] = useState<Supplier[]>([]);
     const [entries, setEntries] = useState<Entry[]>([]);
     const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -37,12 +38,12 @@ export default function DashboardHome() {
 
     const load = useCallback(async () => {
         try {
-            const [p, d, c, s, e, i, it] = await Promise.all([
-                api('/api/vendor/profile'), api<Dash>('/api/vendor/dashboard'), api<Customer[]>('/api/customers'),
+            const [p, d, s, e, i, it] = await Promise.all([
+                api('/api/vendor/profile'), api<Dash>('/api/vendor/dashboard?view=home', { headers: getDeviceTimeHeaders() }),
                 api<Supplier[]>('/api/suppliers').catch(() => []), api<Entry[]>('/api/transactions').catch(() => []),
                 api<Invoice[]>('/api/invoices').catch(() => []), api<Item[]>('/api/items').catch(() => []),
             ]);
-            setProfile(p); setDash(d); setCustomers(c); setSuppliers(s); setEntries(e); setInvoices(i); setItems(it);
+            setProfile(p); setDash(d); setSuppliers(s); setEntries(e); setInvoices(i); setItems(it);
             setError(null);
         } catch (err: any) {
             setError(err.message);
@@ -52,19 +53,16 @@ export default function DashboardHome() {
 
     const currency = profile?.currency || 'INR';
     const m = (n: number) => formatMoney(n, currency);
-    const t = today();
+    const t = getLocalDateInputValue();
     const payable = useMemo(() => sum(suppliers.map((s) => Number(s.currentPayable || 0)).filter((x) => x > 0)), [suppliers]);
-    const overdue = useMemo(() => customers
-        .filter((c) => c.balance > 0 && c.dueDate && c.dueDate < t)
-        .map((c) => ({ ...c, days: daysBetween(c.dueDate!, t) }))
-        .sort((a, b) => b.balance - a.balance), [customers, t]);
     const dueSoon = useMemo(() => suppliers.filter((s) => s.currentPayable > 0 && s.dueDate && daysBetween(t, s.dueDate) <= 7).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)), [suppliers, t]);
-    const topOwing = useMemo(() => [...customers].filter((c) => c.balance > 0).sort((a, b) => b.balance - a.balance).slice(0, 5), [customers]);
     const lowStock = items.filter((i) => i.lowStock);
 
     if (error) return <div className="mx-auto max-w-3xl rounded-[20px] border border-red-200 bg-white p-8 text-center text-red-600 dark:bg-white/5">{error} <button onClick={load} className="font-semibold underline">Try again</button></div>;
     if (!dash || !profile) return <div className="flex justify-center p-20"><span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" aria-label="Loading" /></div>;
 
+    const { receivableMinor, owingCount, overdueCount, overdueByBalance, topOwing } = dash.customerSummary;
+    const overdue = overdueByBalance.map((customer) => ({ ...customer, days: daysBetween(customer.dueDate!, t) }));
     const greeting = (() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; })();
 
     return (
@@ -90,8 +88,9 @@ export default function DashboardHome() {
                     <div className="relative grid gap-6 sm:grid-cols-2">
                         <div>
                             <p className="flex items-center gap-1.5 text-sm text-slate-300"><ArrowDownLeft className="h-4 w-4 text-sun" /> Customers owe you</p>
-                            <p className="mt-2 font-display text-4xl font-bold tracking-tight">{m(dash.totalOutstanding)}</p>
-                            <p className="mt-1 text-sm text-slate-400">{topOwing.length ? `across ${customers.filter((c) => c.balance > 0).length} customers` : 'Nothing outstanding'}</p>
+                            <p className="mt-2 font-display text-4xl font-bold tracking-tight">{m(new Money(receivableMinor, currency).toMajor())}</p>
+                            <p className="mt-1 text-sm text-slate-400">{owingCount ? `across ${owingCount} customers` : 'Nothing outstanding'}</p>
+                            <Link href="/dashboard/collections" className="mt-4 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/30 px-3 text-sm font-semibold hover:bg-white/10">Open collections <ArrowUpRight className="size-4" aria-hidden="true" /></Link>
                         </div>
                         <div>
                             <p className="flex items-center gap-1.5 text-sm text-slate-300"><ArrowUpRight className="h-4 w-4 text-brand-wash" /> You owe suppliers</p>
@@ -111,15 +110,15 @@ export default function DashboardHome() {
             </section>
 
             {/* Attention */}
-            <section className="grid gap-4 lg:grid-cols-3">
-                <Panel title="Overdue" icon={CalendarClock} count={overdue.length} href="/dashboard/customers" empty="No one is overdue.">
-                    {overdue.slice(0, 5).map((c) => (
+            <section className="grid gap-4 md:grid-cols-2 md:[&>*:last-child]:col-span-2 2xl:grid-cols-3 2xl:[&>*:last-child]:col-span-1">
+                <Panel title="Overdue" icon={CalendarClock} count={overdueCount} href="/dashboard/collections" empty="No one is overdue.">
+                    {overdue.map((c) => (
                         <Row key={c.id} onClick={() => openCustomer(c.id)} title={c.name || c.phoneNumber || 'Customer'} sub={`Overdue ${c.days} day${c.days === 1 ? '' : 's'}`} subTone="text-red-600" value={m(c.balance)} />
                     ))}
                 </Panel>
                 <Panel title="Suppliers due this week" icon={Truck} count={dueSoon.length} href="/dashboard/suppliers" empty="No supplier payments due this week.">
                     {dueSoon.slice(0, 5).map((s) => (
-                        <Row key={s.id} href={`/dashboard/suppliers/${s.id}`} title={s.name} sub={s.dueDate! < t ? `Overdue since ${s.dueDate}` : `Due ${s.dueDate}`} subTone={s.dueDate! < t ? 'text-red-600' : 'text-slate-500'} value={m(s.currentPayable)} />
+                        <Row key={s.id} href={`/dashboard/suppliers/${s.id}`} title={s.name} sub={s.dueDate! < t ? `Overdue since ${formatDay(s.dueDate)}` : s.dueDate === t ? 'Due today' : `Due ${formatDay(s.dueDate)}`} subTone={s.dueDate! < t ? 'text-red-600' : 'text-slate-500'} value={m(s.currentPayable)} />
                     ))}
                 </Panel>
                 <Panel title="Low stock" icon={Boxes} count={lowStock.length} href="/dashboard/inventory" empty={items.length ? 'Stock levels look fine.' : 'Add items to track stock.'}>
@@ -130,13 +129,13 @@ export default function DashboardHome() {
             </section>
 
             {/* Lists */}
-            <section className="grid gap-4 lg:grid-cols-2">
+            <section className="grid gap-4 xl:grid-cols-2">
                 <Panel title="Who owes most" icon={Users} href="/dashboard/customers" empty="No outstanding balances." action={<button onClick={() => setAdding(true)} className="text-[13px] font-semibold text-brand-strong hover:underline">Add customer</button>}>
                     {topOwing.map((c) => <Row key={c.id} onClick={() => openCustomer(c.id)} title={c.name || c.phoneNumber || 'Customer'} sub={c.phoneNumber ?? ''} value={m(c.balance)} />)}
                 </Panel>
                 <Panel title="Recent invoices" icon={FileText} href="/dashboard/invoices" empty="No invoices yet." action={<Link href="/dashboard/invoices/new" className="text-[13px] font-semibold text-brand-strong hover:underline">New invoice</Link>}>
                     {invoices.slice(0, 5).map((i) => (
-                        <Row key={i.id} href={`/dashboard/invoices/${i.id}`} title={i.invoiceNumber} sub={`${i.buyer?.name ?? i.customerName ?? ''} · ${i.issueDate}`} value={i.status === 'CANCELLED' ? 'Cancelled' : formatMoney(i.totalAmount, i.currency)} muted={i.status === 'CANCELLED'} />
+                        <Row key={i.id} href={`/dashboard/invoices/${i.id}`} title={i.invoiceNumber} sub={[i.buyer?.name ?? i.customerName, formatDay(i.issueDate)].filter(Boolean).join(' · ')} value={i.status === 'CANCELLED' ? 'Cancelled' : formatMoney(i.totalAmount, i.currency)} muted={i.status === 'CANCELLED'} />
                     ))}
                 </Panel>
             </section>

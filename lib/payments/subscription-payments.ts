@@ -1,5 +1,4 @@
 import { createHmac, timingSafeEqual } from 'crypto';
-import type { Firestore } from 'firebase-admin/firestore';
 
 /**
  * Subscription checkout verification (SEC-06/07).
@@ -88,14 +87,6 @@ export function checkPaymentMatchesOrder(args: {
     return { planId };
 }
 
-function toDate(v: unknown): Date | null {
-    if (!v) return null;
-    if (v instanceof Date) return v;
-    if (typeof (v as { toDate?: () => Date }).toDate === 'function') return (v as { toDate: () => Date }).toDate();
-    const d = new Date(v as string);
-    return isNaN(d.getTime()) ? null : d;
-}
-
 /** New end date: extends from the current end if the plan is still running (renewing early loses nothing). */
 export function nextSubscriptionEnd(plan: { name?: string; interval?: string }, currentEnd: Date | null, now: Date): Date {
     const base = currentEnd && currentEnd > now ? new Date(currentEnd) : new Date(now);
@@ -119,51 +110,4 @@ export function addMonthsClamped(d: Date, months: number): Date {
     const lastDay = new Date(Date.UTC(out.getUTCFullYear(), out.getUTCMonth() + 1, 0)).getUTCDate();
     out.setUTCDate(Math.min(day, lastDay));
     return out;
-}
-
-export async function applySubscriptionPayment(db: Firestore, args: {
-    vendorId: string;
-    order: RazorpayOrderLike;
-    payment: RazorpayPaymentLike;
-    planId: string;
-    now?: Date;
-}): Promise<{ applied: boolean; endDate: Date }> {
-    const now = args.now ?? new Date();
-    const planDoc = await db.collection('plans').doc(args.planId).get();
-    if (!planDoc.exists) throw new PaymentRejected('Plan not found', 400);
-    const plan = planDoc.data() as { name?: string; interval?: string };
-
-    const paymentRef = db.collection('subscription_payments').doc(args.payment.id);
-    const vendorRef = db.collection('vendors').doc(args.vendorId);
-    const orderRef = db.collection('payment_orders').doc(args.order.id);
-
-    return db.runTransaction(async (t) => {
-        const [used, vendor] = await Promise.all([t.get(paymentRef), t.get(vendorRef)]);
-        if (used.exists) {
-            if (used.get('vendorId') !== args.vendorId) throw new PaymentRejected('This payment was already used by another account', 409);
-            return { applied: false, endDate: toDate(used.get('endDate'))! }; // idempotent retry
-        }
-        if (!vendor.exists) throw new PaymentRejected('Account not found', 403);
-
-        const sub = vendor.get('subscription') || {};
-        const currentEnd = sub.status === 'ACTIVE' ? toDate(sub.endDate) : null;
-        const endDate = nextSubscriptionEnd(plan, currentEnd, now);
-        const planName = String(plan.name || '').toUpperCase();
-
-        t.create(paymentRef, {
-            vendorId: args.vendorId,
-            orderId: args.order.id,
-            planId: args.planId,
-            amountMinor: String(args.payment.amount),
-            currency: args.payment.currency,
-            appliedAt: now,
-            endDate,
-        });
-        t.set(vendorRef, {
-            subscription: { planType: planName, planId: args.planId, status: 'ACTIVE', startDate: sub.startDate && currentEnd ? sub.startDate : now, endDate, lastPaymentId: args.payment.id },
-            updatedAt: now,
-        }, { merge: true });
-        t.set(orderRef, { status: 'PAID', paymentId: args.payment.id, paidAt: now }, { merge: true });
-        return { applied: true, endDate };
-    });
 }

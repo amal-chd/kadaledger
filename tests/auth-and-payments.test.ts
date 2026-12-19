@@ -1,3 +1,8 @@
+import { appleSandboxAllowed, billingAccess, storeCheckoutEnabled } from "@/lib/payments/access";
+import { playMembership } from '@/lib/payments/google-play';
+import { appleMembership, appleStatusCoversTransaction } from '@/lib/payments/apple-store';
+import { Status, AutoRenewStatus } from '@apple/app-store-server-library';
+
 import jwt from 'jsonwebtoken';
 import { createHmac } from 'crypto';
 import { verifyVendorToken, bearerToken } from '@/lib/auth';
@@ -76,5 +81,81 @@ describe('checkout verification rules (SEC-06/07)', () => {
         expect(addMonthsClamped(new Date('2027-01-31T10:00:00Z'), 1).toISOString()).toBe('2027-02-28T10:00:00.000Z');
         expect(addMonthsClamped(new Date('2028-01-31T10:00:00Z'), 1).toISOString()).toBe('2028-02-29T10:00:00.000Z');
         expect(addMonthsClamped(new Date('2028-02-29T10:00:00Z'), 12).toISOString()).toBe('2029-02-28T10:00:00.000Z');
+    });
+});
+
+describe('shared billing access', () => {
+    const today = new Date('2026-12-04T00:00:00Z');
+
+    test('expired store access falls back to the still-active web plan', () => {
+        expect(billingAccess({
+            storeBilling: { source: 'PLAY_STORE', planType: 'YEARLY', status: 'ACTIVE', endDate: '2026-12-01' },
+            webBilling: { source: 'WEB', planType: 'MONTHLY', status: 'ACTIVE', endDate: '2027-01-01' },
+        }, today)).toMatchObject({ planType: 'MONTHLY', source: 'WEB' });
+    });
+
+    test('legacy free activation does not imply a paid plan', () => {
+        expect(billingAccess({ plan: 'LIFETIME', subscriptionEndDate: '2100-01-01' }, today).planType).toBe('FREE');
+        expect(billingAccess({ subscription: { planType: 'LIFETIME', status: 'ACTIVE' } }, today).planType).toBe('LIFETIME');
+    });
+
+    test('Google cancellation retains access until expiry and test purchases are opt-in', () => {
+        const data = {
+            subscriptionState: 'SUBSCRIPTION_STATE_CANCELED',
+            testPurchase: {},
+            externalAccountIdentifiers: { obfuscatedExternalAccountId: 'account' },
+            lineItems: [{
+                productId: 'kada_ledger_pro_monthly',
+                expiryTime: '2027-01-01',
+                offerDetails: { basePlanId: 'monthly' },
+                autoRenewingPlan: { autoRenewEnabled: false },
+            }],
+        };
+        expect(() => playMembership(data, 'token', today.getTime(), false)).toThrow('Test purchases are disabled');
+        expect(playMembership(data, 'token', today.getTime(), true)?.purchase).toMatchObject({
+            status: 'ACTIVE', source: 'PLAY_STORE', autoRenews: false, accountToken: 'account',
+        });
+        expect(playMembership({ ...data, subscriptionState: 'SUBSCRIPTION_STATE_PENDING' }, 'token', today.getTime(), true)).toBeNull();
+        expect(playMembership({ ...data, subscriptionState: 'SUBSCRIPTION_STATE_ON_HOLD' }, 'token', today.getTime(), true)?.purchase.status).toBe('EXPIRED');
+    });
+
+    test('Apple honors the grace-period date and removes access for a revoked transaction', () => {
+        const transaction = {
+            productId: 'com.thekadaledger.pro.yearly',
+            originalTransactionId: '100000000009',
+            appAccountToken: 'account',
+            expiresDate: Date.parse('2026-12-01'),
+        };
+        const renewal = { autoRenewStatus: AutoRenewStatus.ON, gracePeriodExpiresDate: Date.parse('2026-12-08') };
+        expect(appleMembership(transaction, renewal, Status.BILLING_GRACE_PERIOD, today.getTime()))
+            .toMatchObject({ status: 'ACTIVE', planType: 'YEARLY', endDate: new Date('2026-12-08'), autoRenews: true });
+        expect(appleMembership({ ...transaction, revocationDate: today.getTime() }, renewal, Status.BILLING_GRACE_PERIOD, today.getTime()).status)
+            .toBe('EXPIRED');
+    });
+
+    test('Apple waits when the status API has not caught up to a signed renewal', () => {
+        const old = { transactionId: '1', purchaseDate: 10 };
+        const renewal = { transactionId: '2', purchaseDate: 20 };
+        expect(appleStatusCoversTransaction(old, renewal)).toBe(false);
+        expect(appleStatusCoversTransaction(renewal, old)).toBe(true);
+        expect(appleStatusCoversTransaction(renewal, renewal)).toBe(true);
+    });
+
+    test('the App Review exception neither opens public checkout nor enables sandbox notifications', () => {
+        const env = jest.replaceProperty(process, 'env', {
+            ...process.env,
+            ALLOW_STORE_SANDBOX: 'false', APPLE_IAP_ENABLED: 'false', APPLE_IAP_REVIEW_VENDOR_ID: 'demo-reviewer',
+            APPLE_IAP_PRIVATE_KEY: 'configured-key', APPLE_IAP_KEY_ID: 'configured-id', APPLE_IAP_ISSUER_ID: 'configured-issuer',
+            APPLE_BUNDLE_ID: 'in.thekada.kadaLedger', APPLE_APP_ID: '6759220827',
+        });
+        try {
+            expect(storeCheckoutEnabled('APP_STORE', 'demo-reviewer')).toBe(true);
+            expect(storeCheckoutEnabled('APP_STORE', 'another-vendor')).toBe(false);
+            expect(appleSandboxAllowed('demo-reviewer')).toBe(true);
+            expect(appleSandboxAllowed('another-vendor')).toBe(false);
+            expect(appleSandboxAllowed()).toBe(false);
+        } finally {
+            env.restore();
+        }
     });
 });

@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { enforceRateLimits, clientIp, RATE_RULES } from '@/lib/rate-limit';
 import { getJwtSecret } from '@/lib/jwt-secret';
-import { firebaseAdmin, isDatabaseConfigured, databaseUnavailableBody } from '@/lib/firebase-admin';
+import { firebaseAdmin, isDatabaseConfigured, databaseUnavailableBody, isUsingFirestoreEmulator } from '@/lib/firebase-admin';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { normalizePhone } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,8 +28,7 @@ export async function POST(req: Request) {
         ]);
         if (limited) return corsResponse(limited as NextResponse);
 
-        // Secure Admin Verification (Restricted to non-production default or env override)
-        const envAdminPassword = process.env.ADMIN_PASSWORD || (process.env.NODE_ENV !== 'production' ? 'admin123' : null);
+        const envAdminPassword = process.env.ADMIN_PASSWORD || (isUsingFirestoreEmulator() ? 'admin123' : null);
         if (phoneNumber === 'admin' && envAdminPassword && password === envAdminPassword) {
             const adminToken = jwt.sign(
                 { sub: 'admin', role: 'ADMIN', phoneNumber: 'admin' },
@@ -191,10 +191,3 @@ function buildPhoneCandidates(input: string) {
     };
 }
 
-function normalizePhone(input: string) {
-    const digits = input.replace(/\D/g, '');
-    if (!digits) {
-        return '';
-    }
-    return digits.length > 10 ? digits.slice(-10) : digits;
-}

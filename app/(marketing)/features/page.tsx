@@ -36,7 +36,7 @@ const more = [
     { icon: Globe2, title: 'International-ready money', body: 'Amounts are kept in exact minor units with each currency’s decimal rules (INR, AED, KWD…).' },
 ];
 
-const comingNext = ['Works offline', 'Hindi, Malayalam, Tamil and Arabic', 'Automatic reminders on the due date', 'GST invoices and stock in the phone app', 'Credit notes and e-invoicing (IRN)', 'Staff accounts with permissions'];
+const comingNext = ['Works offline', 'Hindi, Malayalam, Tamil and Arabic', 'Automatic reminders on the due date', 'Credit notes and e-invoicing (IRN)', 'Staff accounts with permissions'];
 
 export default function FeaturesPage() {
     return (
@@ -82,12 +82,12 @@ export default function FeaturesPage() {
                             'Cancel with a reason — the number stays used, balance and stock are restored',
                             'GSTR-1 working summary: B2B, B2C large/small, HSN and documents, with CSV',
                         ]}
-                        media={<Screenshot src="/screens/web-invoice.webp" alt="A GST tax invoice with CGST and SGST split" width={2000} height={1250} url="thekada.in/dashboard/invoices" />}>
+                        media={<Screenshot src="/screens/web-invoice.webp" alt="A GST tax invoice with CGST and SGST split" width={2000} height={1250} url="ledger.thekada.in/dashboard/invoices" />}>
                         Add your GSTIN in Settings and every invoice becomes a tax invoice. Issuing it also adds it to the customer’s khata and reduces stock, in one step. Businesses without a GSTIN get a plain invoice.
                     </ShowcaseRow>
                     <ShowcaseRow id="inventory" reverse eyebrow="Inventory · web" title="Stock that stays right"
                         bullets={['Items with HSN, unit, GST rate, sale and purchase price', 'Opening stock, stock in, adjustments with a reason', 'Low-stock alerts and stock value at purchase price', 'Every change kept as a movement — stock can’t go negative']}
-                        media={<Screenshot src="/screens/web-inventory.webp" alt="Inventory list with stock value and low-stock items" width={2000} height={1250} url="thekada.in/dashboard/inventory" />}>
+                        media={<Screenshot src="/screens/web-inventory.webp" alt="Inventory list with stock value and low-stock items" width={2000} height={1250} url="ledger.thekada.in/dashboard/inventory" />}>
                         Bill from your item list and stock updates itself. Services (like delivery) are billed without stock.
                     </ShowcaseRow>
                 </div>

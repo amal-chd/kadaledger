@@ -36,7 +36,7 @@ export default function InvoiceDetailPage() {
 
     const share = () => {
         const phone = whatsAppNumber(inv.buyer?.phone ?? '', 'IN');
-        const text = `${title} ${inv.invoiceNumber} from ${inv.seller?.name ?? ''}\nDate: ${inv.issueDate}\nAmount: ${m(inv.totalAmount)}\nDue by: ${inv.dueDate}`;
+        const text = `${title} ${inv.invoiceNumber} from ${inv.seller?.name ?? ''}\nDate: ${invDate(inv.issueDate)}\nAmount: ${m(inv.totalAmount)}${inv.dueDate && inv.dueDate !== inv.issueDate ? `\nDue by: ${invDate(inv.dueDate)}` : ''}`;
         window.open(`https://wa.me/${phone ?? ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
     };
     const cancel = async (e: React.FormEvent) => {
@@ -94,8 +94,8 @@ export default function InvoiceDetailPage() {
                     <div className="text-right">
                         <p className="text-2xl font-bold uppercase tracking-wide text-[#B4471F]">{title}</p>
                         <p>No. <b>{inv.invoiceNumber}</b></p>
-                        <p>Date: {inv.issueDate}</p>
-                        <p>Due: {inv.dueDate}</p>
+                        <p>Date: {invDate(inv.issueDate)}</p>
+                        {inv.dueDate && inv.dueDate !== inv.issueDate ? <p>Due: {invDate(inv.dueDate)}</p> : null}
                     </div>
                 </header>
                 <section className="grid gap-4 border-b border-slate-200 py-4 sm:grid-cols-2">
@@ -171,4 +171,11 @@ export default function InvoiceDetailPage() {
             </article>
         </div>
     );
+}
+
+/** Invoice dates as printed: 05 Dec 2026. */
+function invDate(d?: string | null) {
+    if (!d) return '';
+    const x = new Date(`${d.slice(0, 10)}T00:00:00`);
+    return Number.isNaN(x.getTime()) ? d : x.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }

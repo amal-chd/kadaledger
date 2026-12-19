@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "local-stack",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "export JAVA_HOME=$HOME/.local/jdk21/Contents/Home PATH=$HOME/.local/jdk21/Contents/Home/bin:$PATH && npm run dev:local"
+      ],
+      "port": 3100
+    },
+    {
+      "name": "web-on-running-emulator",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd \"$HOME/Desktop/Kada Ledger\" && export FIRESTORE_EMULATOR_HOST=127.0.0.1:8187 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9187 GCLOUD_PROJECT=demo-kadaledger && npx ts-node -O '{\"module\":\"commonjs\",\"moduleResolution\":\"node\"}' scripts/dev/seed-emulator.ts && NEXT_DIST_DIR=.next-local FIREBASE_PROJECT_ID=demo-kadaledger npx next dev --webpack -p 3100"
+      ],
+      "port": 3100
+    }
+  ]
+}

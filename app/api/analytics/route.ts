@@ -3,6 +3,7 @@ import { firebaseAdmin } from '@/lib/firebase-admin';
 import { getJwtPayload } from '@/lib/auth';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 import { getClientTimeContext, getLocalDateKey } from '@/lib/time-context';
+import { activityTotals, isUndonePair } from '@/lib/ledger/activity';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -19,15 +20,24 @@ export async function GET(req: Request) {
         const timeContext = getClientTimeContext(req);
 
         // Fetch all customers
-        const customersSnapshot = await db.collection('vendors').doc(vendorId).collection('customers').get();
+        const [vendorDoc, customersSnapshot] = await Promise.all([
+            db.collection('vendors').doc(vendorId).get(),
+            db.collection('vendors').doc(vendorId).collection('customers').get(),
+        ]);
+        const vendorCurrency = vendorDoc.get('currency') || 'INR';
         const totalCustomers = customersSnapshot.size;
 
         // Calculate total outstanding
-        let totalOutstanding = 0;
+        // Paise-exact: what customers owe (positive balances) and advances they've paid (negative).
+        let owedCents = 0;
+        let advanceCents = 0;
         customersSnapshot.docs.forEach(doc => {
-            const customer = doc.data();
-            totalOutstanding += Number(customer.balance || 0);
+            const c = Math.round(Number(doc.data().balance || 0) * 100) || 0;
+            if (c > 0) owedCents += c; else advanceCents -= c;
         });
+        const totalOutstanding = (owedCents - advanceCents) / 100;
+        const toCollect = owedCents / 100;
+        const advances = advanceCents / 100;
 
         // Fetch all transactions
         // Calculate date range for chart (last 30 days) + buffer for timezone differences
@@ -45,22 +55,12 @@ export async function GET(req: Request) {
         // Today's stats in device local timezone
         const todayKey = getLocalDateKey(new Date(), timeContext);
 
-        let todaysCredit = 0;
-        let todaysPayment = 0;
-
-        transactionsSnapshot.docs.forEach(doc => {
-            const tx = doc.data();
+        const todays = activityTotals(transactionsSnapshot.docs.map(doc => doc.data()).filter(tx => {
             const txDate = tx.date?.toDate ? tx.date.toDate() : new Date(tx.date);
-            const txDateKey = getLocalDateKey(txDate, timeContext);
-
-            if (txDateKey === todayKey) {
-                if (tx.type === 'CREDIT') {
-                    todaysCredit += Number(tx.amount || 0);
-                } else if (tx.type === 'PAYMENT' || tx.type === 'DEBIT') {
-                    todaysPayment += Number(tx.amount || 0);
-                }
-            }
-        });
+            return getLocalDateKey(txDate, timeContext) === todayKey;
+        }));
+        const todaysCredit = todays.credit;
+        const todaysPayment = todays.payment;
 
         // Recent Transactions (top 5)
         const recentTransactionsSnapshot = await db.collection('vendors')
@@ -70,30 +70,20 @@ export async function GET(req: Request) {
             .limit(5)
             .get();
 
-        const recentTransactions = await Promise.all(recentTransactionsSnapshot.docs.map(async doc => {
+        const customerById = new Map(customersSnapshot.docs.map(doc => [doc.id, doc.data()]));
+        const recentTransactions = recentTransactionsSnapshot.docs.map(doc => {
             const tx = doc.data();
-            let customer = null;
-            if (tx.customerId) {
-                const customerDoc = await db.collection('vendors')
-                    .doc(vendorId)
-                    .collection('customers')
-                    .doc(tx.customerId)
-                    .get();
-                if (customerDoc.exists) {
-                    const custData = customerDoc.data();
-                    customer = { name: custData?.name, phoneNumber: custData?.phoneNumber };
-                }
-            }
-            return { ...tx, customer };
-        }));
+            const c = tx.customerId ? customerById.get(tx.customerId) : undefined;
+            return { ...tx, id: tx.id || doc.id, customer: c ? { id: tx.customerId, name: c.name, phoneNumber: c.phoneNumber } : null };
+        });
 
         // Top Defaulters (High balance customers)
         const customers = customersSnapshot.docs
-            .map(doc => doc.data())
-            .filter(c => Number(c.balance || 0) > 0)
-            .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0))
+            .map(doc => ({ ...doc.data(), id: doc.data().id || doc.id }))
+            .filter((c: any) => Number(c.balance || 0) > 0)
+            .sort((a: any, b: any) => Number(b.balance || 0) - Number(a.balance || 0))
             .slice(0, 5)
-            .map(c => ({
+            .map((c: any) => ({
                 id: c.id,
                 name: c.name,
                 balance: c.balance,
@@ -113,14 +103,15 @@ export async function GET(req: Request) {
         // Aggregate transactions
         transactionsSnapshot.docs.forEach(doc => {
             const tx = doc.data();
+            if (isUndonePair(tx)) return;
             const txDate = tx.date?.toDate ? tx.date.toDate() : new Date(tx.date);
             const dateKey = getLocalDateKey(txDate, timeContext);
             if (dailyStats.has(dateKey)) {
                 const entry = dailyStats.get(dateKey)!;
                 if (tx.type === 'CREDIT') {
-                    entry.credit += Number(tx.amount || 0);
+                    entry.credit = Math.round((entry.credit + Number(tx.amount || 0)) * 100) / 100;
                 } else if (tx.type === 'PAYMENT' || tx.type === 'DEBIT') {
-                    entry.payment += Number(tx.amount || 0);
+                    entry.payment = Math.round((entry.payment + Number(tx.amount || 0)) * 100) / 100;
                 }
             }
         });
@@ -141,6 +132,9 @@ export async function GET(req: Request) {
         const analyticsData = {
             totalCustomers,
             totalOutstanding,
+            toCollect,
+            advances,
+            currency: vendorCurrency,
             todaysCollection: todaysPayment,
             todaysCredit,
             recentTransactions: recentTransactions,

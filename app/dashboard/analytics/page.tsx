@@ -1,309 +1,145 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import {
-    AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
-} from 'recharts';
-import {
-    TrendingUp, TrendingDown, Users, Wallet, ArrowUpRight,
-    ArrowDownLeft, AlertCircle, ChevronRight, PieChart
-} from 'lucide-react';
-import { useRouter } from 'next/navigation';
+
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowDownLeft, ArrowUpRight, Users, Wallet } from 'lucide-react';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useCustomerView } from '@/contexts/customer-view-context';
+import { useDataRefresh } from '@/contexts/data-refresh-context';
+import { api } from '@/lib/client/api';
 import { getDeviceTimeHeaders } from '@/lib/client-time';
+import { formatMoney } from '@/lib/client/reminder';
 
+type Metrics = {
+    toCollect: number; advances: number; totalOutstanding: number; currency: string;
+    todaysCollection: number; todaysCredit: number; totalCustomers: number;
+    chartData: { date: string; name: string; credit: number; payment: number }[];
+    topDefaulters: { id: string; name?: string; phoneNumber?: string; balance: number }[];
+    recentTransactions: { id: string; type: string; amount: number; date: string; description?: string; reversedBy?: string; reversalOf?: string; customer?: { id?: string; name?: string } | null }[];
+};
+
+const card = 'rounded-[24px] border border-slate-200/80 bg-white dark:border-white/5 dark:bg-white/[0.03]';
+
+/** Last 30 days of credit and collections, plus who owes most. Totals exclude undone entries. */
 export default function AnalyticsPage() {
-    const [metrics, setMetrics] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
-    const router = useRouter();
+    const { openCustomer } = useCustomerView();
+    const { refreshTrigger } = useDataRefresh();
+    const [m, setM] = useState<Metrics | null>(null);
+    const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        fetchAnalytics();
-    }, []);
-
-    const fetchAnalytics = async () => {
+    const load = useCallback(async () => {
         try {
-            const token = localStorage.getItem('token');
-            if (!token) return;
-
-            const res = await fetch('/api/analytics', {
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    ...getDeviceTimeHeaders()
-                }
-            });
-
-            if (res.ok) {
-                const data = await res.json();
-                setMetrics(data);
-            }
-        } catch (error) {
-            console.error('Failed to fetch analytics', error);
-        } finally {
-            setLoading(false);
+            setM(await api<Metrics>('/api/analytics', { headers: getDeviceTimeHeaders() }));
+            setError(null);
+        } catch (e: any) {
+            setError(e.message);
         }
-    };
+    }, []);
+    useEffect(() => { load(); }, [load, refreshTrigger]);
 
-    if (loading) {
-        return (
-            <div className="flex h-[80vh] items-center justify-center">
-                <div className="flex flex-col items-center gap-4">
-                    <div className="h-10 w-10 animate-spin rounded-full border-t-2 border-b-2 border-blue-600 dark:border-blue-400"></div>
-                    <p className="text-slate-500 dark:text-slate-400 text-sm animate-pulse">Analyzing financial data...</p>
-                </div>
-            </div>
-        );
-    }
+    if (error) return <div className="mx-auto max-w-3xl rounded-[20px] border border-red-200 bg-white p-8 text-center text-red-600 dark:bg-white/5">{error} <button onClick={load} className="font-semibold underline">Try again</button></div>;
+    if (!m) return <div className="flex justify-center p-20"><span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" aria-label="Loading" /></div>;
 
-    const cards = [
-        {
-            title: 'Total Outstanding',
-            value: `₹${metrics?.totalOutstanding?.toLocaleString() || '0'}`,
-            icon: Wallet,
-            change: 'Net Receivable',
-            color: 'text-red-600 dark:text-red-400',
-            bg: 'bg-red-50 dark:bg-red-500/10',
-            border: 'border-red-100 dark:border-red-500/20'
-        },
-        {
-            title: "Today's Collection",
-            value: `₹${metrics?.todaysCollection?.toLocaleString() || '0'}`,
-            icon: TrendingDown,
-            change: 'Cash In',
-            color: 'text-emerald-600 dark:text-emerald-400',
-            bg: 'bg-emerald-50 dark:bg-emerald-500/10',
-            border: 'border-emerald-100 dark:border-emerald-500/20'
-        },
-        {
-            title: "Today's Credit",
-            value: `₹${metrics?.todaysCredit?.toLocaleString() || '0'}`,
-            icon: TrendingUp,
-            change: 'Cash Out',
-            color: 'text-amber-600 dark:text-amber-400',
-            bg: 'bg-amber-50 dark:bg-amber-500/10',
-            border: 'border-amber-100 dark:border-amber-500/20'
-        },
-        {
-            title: 'Active Customers',
-            value: metrics?.totalCustomers?.toString() || '0',
-            icon: Users,
-            change: 'Total Base',
-            color: 'text-blue-600 dark:text-blue-400',
-            bg: 'bg-blue-50 dark:bg-blue-500/10',
-            border: 'border-blue-100 dark:border-blue-500/20'
-        },
+    const money = (n: number) => formatMoney(n, m.currency);
+    const total30 = m.chartData.reduce((s, d) => ({ credit: s.credit + d.credit, payment: s.payment + d.payment }), { credit: 0, payment: 0 });
+    const tiles = [
+        { label: 'Customers owe you', value: money(m.toCollect), sub: m.advances > 0 ? `${money(m.advances)} paid in advance` : 'Across all customers', icon: Wallet, tone: 'text-brand-strong bg-brand-soft dark:bg-brand/15 dark:text-brand-wash' },
+        { label: 'Collected today', value: money(m.todaysCollection), sub: `${money(total30.payment)} in 30 days`, icon: ArrowDownLeft, tone: 'text-emerald-700 bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-400' },
+        { label: 'Credit given today', value: money(m.todaysCredit), sub: `${money(total30.credit)} in 30 days`, icon: ArrowUpRight, tone: 'text-amber-700 bg-amber-50 dark:bg-amber-500/10 dark:text-amber-400' },
+        { label: 'Customers', value: String(m.totalCustomers), sub: `${m.topDefaulters.length ? 'See who owes most below' : 'No one owes you'}`, icon: Users, tone: 'text-slate-700 bg-slate-100 dark:bg-white/10 dark:text-slate-200' },
     ];
+    const hasChart = m.chartData.some((d) => d.credit || d.payment);
 
     return (
-        <div className="space-y-8 max-w-7xl mx-auto pb-10 animate-fade-in">
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-3xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                        <PieChart className="text-blue-600" />
-                        Business Analytics
-                    </h1>
-                    <p className="text-slate-500 dark:text-slate-400 mt-1">
-                        Financial performance and customer insights
-                    </p>
-                </div>
-                <div className="hidden md:flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-white/5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    Live Data
-                </div>
-            </div>
+        <div className="mx-auto max-w-7xl space-y-6">
+            <header>
+                <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Analytics</h1>
+                <p className="mt-1 text-sm text-slate-500">Credit and collections over the last 30 days. Undone entries are left out.</p>
+            </header>
 
-            {/* Metrics Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {cards.map((card, i) => (
-                    <motion.div
-                        key={i}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: i * 0.1 }}
-                        className={`p-6 rounded-2xl bg-white dark:bg-white/5 border ${card.border} shadow-sm hover:shadow-md transition-all relative overflow-hidden group`}
-                    >
-                        <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                            <card.icon size={60} />
-                        </div>
-                        <div className="flex justify-between items-start mb-4">
-                            <div className={`p-3 rounded-xl ${card.bg} ${card.color}`}>
-                                <card.icon size={24} />
-                            </div>
-                        </div>
-                        <div>
-                            <h3 className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">{card.title}</h3>
-                            <h2 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">{card.value}</h2>
-                            <p className="text-xs font-medium text-slate-400 dark:text-slate-500 mt-2 flex items-center gap-1">
-                                {card.change}
-                            </p>
-                        </div>
-                    </motion.div>
+            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {tiles.map((t) => (
+                    <div key={t.label} className={`${card} p-5`}>
+                        <span className={`grid h-9 w-9 place-items-center rounded-full ${t.tone}`}><t.icon className="h-4 w-4" /></span>
+                        <p className="mt-4 text-sm text-slate-500">{t.label}</p>
+                        <p className="mt-1 truncate font-display text-2xl font-bold tracking-tight text-ink tabular-nums dark:text-white">{t.value}</p>
+                        <p className="mt-1 truncate text-xs text-slate-500">{t.sub}</p>
+                    </div>
                 ))}
-            </div>
+            </section>
 
-            {/* Charts Section */}
-            <div className="grid lg:grid-cols-3 gap-8">
-                {/* Main Cash Flow Chart */}
-                <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.4 }}
-                    className="lg:col-span-2 p-6 rounded-3xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm"
-                >
-                    <div className="flex items-center justify-between mb-8">
-                        <div>
-                            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Cash Flow Trends</h3>
-                            <p className="text-sm text-slate-500 dark:text-slate-400">Credit vs Collections (Last 30 Days)</p>
-                        </div>
-                        <div className="flex items-center gap-4 text-xs font-medium">
-                            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-                                <span className="w-3 h-3 rounded-full bg-emerald-500"></span>
-                                Collections
-                            </div>
-                            <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
-                                <span className="w-3 h-3 rounded-full bg-amber-500"></span>
-                                Credit
-                            </div>
+            <section className="grid gap-4 xl:grid-cols-3">
+                <div className={`${card} p-5 xl:col-span-2`}>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="font-display text-base font-bold text-ink dark:text-white">Credit and collections, by day</h2>
+                        <div className="flex items-center gap-4 text-xs font-medium text-slate-600 dark:text-slate-300">
+                            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Collected</span>
+                            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Credit given</span>
                         </div>
                     </div>
-
-                    <div className="h-[350px] w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={metrics?.chartData || []} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                                <defs>
-                                    <linearGradient id="colorCredit" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.2} />
-                                        <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
-                                    </linearGradient>
-                                    <linearGradient id="colorPayment" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
-                                        <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                                    </linearGradient>
-                                </defs>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-slate-100 dark:stroke-white/5" />
-                                <XAxis
-                                    dataKey="name"
-                                    className="text-xs text-slate-400 font-medium"
-                                    tickLine={false}
-                                    axisLine={false}
-                                    tickMargin={10}
-                                    minTickGap={30}
-                                />
-                                <YAxis
-                                    className="text-xs text-slate-400 font-medium"
-                                    tickLine={false}
-                                    axisLine={false}
-                                    tickFormatter={(value) => `₹${value >= 1000 ? `${(value / 1000).toFixed(1)}k` : value}`}
-                                />
-                                <Tooltip
-                                    contentStyle={{
-                                        backgroundColor: 'rgba(15, 23, 42, 0.95)',
-                                        border: 'none',
-                                        borderRadius: '12px',
-                                        color: '#fff',
-                                        boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)'
-                                    }}
-                                    itemStyle={{ fontSize: '12px', fontWeight: 500 }}
-                                    formatter={(value: any) => [`₹${(value as number).toLocaleString()}`, undefined]}
-                                />
-                                <Area
-                                    type="monotone"
-                                    dataKey="payment"
-                                    name="Collections"
-                                    stroke="#10b981"
-                                    strokeWidth={3}
-                                    fillOpacity={1}
-                                    fill="url(#colorPayment)"
-                                />
-                                <Area
-                                    type="monotone"
-                                    dataKey="credit"
-                                    name="Credit Given"
-                                    stroke="#f59e0b"
-                                    strokeWidth={3}
-                                    fillOpacity={1}
-                                    fill="url(#colorCredit)"
-                                />
-                            </AreaChart>
-                        </ResponsiveContainer>
-                    </div>
-                </motion.div>
-
-                {/* Side Panel: Top Defaulters & Recent */}
-                <div className="space-y-6">
-                    {/* Top Defaulters */}
-                    <motion.div
-                        initial={{ opacity: 0, x: 20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.5 }}
-                        className="p-6 rounded-3xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm"
-                    >
-                        <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-                            <AlertCircle size={18} className="text-red-500" />
-                            Highest Outstanding
-                        </h3>
-                        <div className="space-y-4">
-                            {metrics?.topDefaulters?.length > 0 ? (
-                                metrics.topDefaulters.map((c: any) => (
-                                    <div key={c.id} className="flex items-center justify-between p-3 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors cursor-pointer group">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-8 h-8 rounded-full bg-red-100 dark:bg-red-500/10 flex items-center justify-center text-red-600 dark:text-red-400 font-bold text-xs">
-                                                {c.name?.[0]?.toUpperCase()}
-                                            </div>
-                                            <div>
-                                                <div className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-blue-500 transition-colors">{c.name}</div>
-                                                <div className="text-xs text-slate-400">{c.phoneNumber}</div>
-                                            </div>
-                                        </div>
-                                        <div className="text-right">
-                                            <div className="text-sm font-bold text-red-600 dark:text-red-400">₹{c.balance.toLocaleString()}</div>
-                                        </div>
-                                    </div>
-                                ))
-                            ) : (
-                                <p className="text-center text-slate-400 text-sm py-4">No outstanding accounts</p>
-                            )}
+                    {hasChart ? (
+                        <div className="mt-4 h-[300px] w-full">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <AreaChart data={m.chartData} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+                                    <defs>
+                                        <linearGradient id="gCredit" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#f59e0b" stopOpacity={0.25} /><stop offset="95%" stopColor="#f59e0b" stopOpacity={0} /></linearGradient>
+                                        <linearGradient id="gPayment" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#10b981" stopOpacity={0.25} /><stop offset="95%" stopColor="#10b981" stopOpacity={0} /></linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-slate-100 dark:text-white/5" />
+                                    <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#94a3b8' }} tickLine={false} axisLine={false} tickMargin={10} minTickGap={30} />
+                                    <YAxis width={56} tick={{ fontSize: 12, fill: '#94a3b8' }} tickLine={false} axisLine={false} tickFormatter={(v: number) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(v))} />
+                                    <Tooltip contentStyle={{ backgroundColor: 'rgba(15,23,42,0.92)', border: 'none', borderRadius: 12, color: '#fff', backdropFilter: 'blur(12px)' }} labelStyle={{ color: '#cbd5e1' }} formatter={(v: any, name: any) => [money(Number(v)), name]} />
+                                    <Area type="monotone" dataKey="payment" name="Collected" stroke="#10b981" strokeWidth={2.5} fill="url(#gPayment)" />
+                                    <Area type="monotone" dataKey="credit" name="Credit given" stroke="#f59e0b" strokeWidth={2.5} fill="url(#gCredit)" />
+                                </AreaChart>
+                            </ResponsiveContainer>
                         </div>
-                    </motion.div>
-
-                    {/* Recent Transactions */}
-                    <motion.div
-                        initial={{ opacity: 0, x: 20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.6 }}
-                        className="p-6 rounded-3xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm"
-                    >
-                        <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Recent Actvity</h3>
-                        <div className="space-y-4">
-                            {metrics?.recentTransactions?.length > 0 ? (
-                                metrics.recentTransactions.map((tx: any) => (
-                                    <div key={tx.id} className="flex items-start justify-between p-3 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors">
-                                        <div className="flex items-center gap-3">
-                                            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${tx.type === 'DEBIT' || tx.type === 'PAYMENT'
-                                                ? 'bg-emerald-100 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                                                : 'bg-amber-100 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                                                }`}>
-                                                {tx.type === 'DEBIT' || tx.type === 'PAYMENT' ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
-                                            </div>
-                                            <div>
-                                                <div className="text-sm font-semibold text-slate-900 dark:text-white">{tx.customer?.name}</div>
-                                                <div className="text-xs text-slate-400">{new Date(tx.date).toLocaleDateString()}</div>
-                                            </div>
-                                        </div>
-                                        <div className={`text-sm font-bold ${tx.type === 'DEBIT' || tx.type === 'PAYMENT'
-                                            ? 'text-emerald-600 dark:text-emerald-400'
-                                            : 'text-amber-600 dark:text-amber-400'
-                                            }`}>
-                                            {tx.type === 'DEBIT' || tx.type === 'PAYMENT' ? '+' : '-'} ₹{tx.amount.toLocaleString()}
-                                        </div>
-                                    </div>
-                                ))
-                            ) : (
-                                <p className="text-center text-slate-400 text-sm py-4">No recent activity</p>
-                            )}
-                        </div>
-                    </motion.div>
+                    ) : <p className="py-16 text-center text-sm text-slate-500">No entries in the last 30 days yet.</p>}
                 </div>
-            </div>
+
+                <div className="space-y-4">
+                    <List title="Who owes most" empty="No outstanding balances.">
+                        {m.topDefaulters.map((c) => (
+                            <Row key={c.id} onClick={() => openCustomer(c.id)} title={c.name || c.phoneNumber || 'Customer'} sub={c.phoneNumber ?? ''} value={money(c.balance)} />
+                        ))}
+                    </List>
+                    <List title="Recent entries" empty="No entries yet.">
+                        {m.recentTransactions.map((tx) => {
+                            const isPayment = tx.type === 'PAYMENT' || tx.type === 'DEBIT';
+                            const tag = tx.reversedBy ? ' · Undone' : tx.reversalOf ? ' · Reversal' : '';
+                            return (
+                                <Row key={tx.id} onClick={tx.customer?.id ? () => openCustomer(tx.customer!.id!) : undefined}
+                                    title={tx.customer?.name || 'Customer'}
+                                    sub={`${isPayment ? 'Payment received' : 'Credit given'} · ${new Date(tx.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}${tag}`}
+                                    value={`${isPayment ? '−' : '+'}${money(Number(tx.amount))}`}
+                                    tone={isPayment ? 'text-emerald-600' : 'text-ink dark:text-white'} muted={!!tx.reversedBy} />
+                            );
+                        })}
+                    </List>
+                </div>
+            </section>
         </div>
+    );
+}
+
+function List({ title, empty, children }: { title: string; empty: string; children: React.ReactNode[] }) {
+    return (
+        <div className={card}>
+            <h2 className="px-5 pb-2 pt-5 font-display text-base font-bold text-ink dark:text-white">{title}</h2>
+            {children.length ? <ul className="divide-y divide-slate-100 px-2 pb-2 dark:divide-white/5">{children}</ul> : <p className="px-5 pb-6 pt-2 text-sm text-slate-500">{empty}</p>}
+        </div>
+    );
+}
+
+function Row({ title, sub, value, onClick, tone = 'text-ink dark:text-white', muted }: { title: string; sub?: string; value: string; onClick?: () => void; tone?: string; muted?: boolean }) {
+    return (
+        <li>
+            <button type="button" onClick={onClick} disabled={!onClick} className="flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left transition enabled:hover:bg-slate-50 dark:enabled:hover:bg-white/5">
+                <span className="min-w-0">
+                    <span className={`block truncate text-sm font-medium text-ink dark:text-white ${muted ? 'line-through opacity-60' : ''}`}>{title}</span>
+                    {sub ? <span className="block truncate text-xs text-slate-500">{sub}</span> : null}
+                </span>
+                <span className={`shrink-0 text-sm font-semibold tabular-nums ${muted ? 'text-slate-400' : tone}`}>{value}</span>
+            </button>
+        </li>
     );
 }

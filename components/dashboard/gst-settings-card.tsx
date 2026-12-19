@@ -56,7 +56,7 @@ export default function GstSettingsCard() {
                     <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">State</span>
                     <select disabled={!loaded || !!gstinState} value={gstinState ?? f.stateCode} onChange={(e) => setF({ ...f, stateCode: e.target.value })} className={input}>
                         <option value="">Choose…</option>
-                        {Object.entries(GST_STATES).map(([c, n]) => <option key={c} value={c}>{c} — {n}</option>)}
+                        {Object.entries(GST_STATES).sort(([a], [b]) => a.localeCompare(b)).map(([c, n]) => <option key={c} value={c}>{c} — {n}</option>)}
                     </select>
                     {gstinState && <span className="mt-1 block text-xs text-slate-500">Taken from your GSTIN</span>}
                 </label>

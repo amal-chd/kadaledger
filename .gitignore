@@ -29,3 +29,7 @@ yarn-error.log*
 .cache/
 /.next-local/
 firestore-debug.log
+/.vercel/
+
+# Built app bundles and store uploads
+/release/

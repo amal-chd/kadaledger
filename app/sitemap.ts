@@ -2,7 +2,7 @@ import { MetadataRoute } from 'next';
 import { getAllPosts } from '@/lib/blog-api';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-    const baseUrl = 'https://thekada.in';
+    const baseUrl = 'https://ledger.thekada.in';
 
     const routes = [
         '',
@@ -17,6 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
         '/register',
         '/legal/privacy',
         '/legal/terms',
+        '/legal/delete-account',
     ].map((route) => ({
         url: `${baseUrl}${route}`,
         lastModified: new Date(),

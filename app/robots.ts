@@ -7,6 +7,6 @@ export default function robots(): MetadataRoute.Robots {
             allow: '/',
             disallow: ['/api/', '/admin/', '/dashboard/'],
         },
-        sitemap: 'https://thekada.in/sitemap.xml',
+        sitemap: 'https://ledger.thekada.in/sitemap.xml',
     };
 }

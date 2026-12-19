@@ -175,7 +175,7 @@ export default function NewInvoicePage() {
                         <label className="text-sm">
                             <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Place of supply</span>
                             <select value={pos} onChange={(e) => setPlaceOfSupply(e.target.value)} className={input}>
-                                {Object.entries(GST_STATES).map(([code, name]) => <option key={code} value={code}>{code} — {name}</option>)}
+                                {Object.entries(GST_STATES).sort(([a], [b]) => a.localeCompare(b)).map(([code, name]) => <option key={code} value={code}>{code} — {name}</option>)}
                             </select>
                             <span className="mt-1 block text-xs text-slate-500">{pos === sellerState ? 'Same state → CGST + SGST' : 'Other state → IGST'}</span>
                         </label>

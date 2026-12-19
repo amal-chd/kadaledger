@@ -30,6 +30,7 @@ const linkGroups: { title: string; links: [string, string][] }[] = [
             ['About', '/about'],
             ['Log in', '/login'],
             ['Start free', '/register'],
+            ['Android app', 'https://play.google.com/store/apps/details?id=com.thekadaledger.app'],
         ],
     },
 ];
@@ -77,6 +78,7 @@ export default function Footer() {
                     <div className="flex flex-wrap gap-x-6 gap-y-2">
                         <Link href="/legal/privacy" className="hover:text-white">Privacy</Link>
                         <Link href="/legal/terms" className="hover:text-white">Terms</Link>
+                        <Link href="/legal/delete-account" className="hover:text-white">Account deletion</Link>
                     </div>
                 </div>
             </div>
