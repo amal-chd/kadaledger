@@ -22,8 +22,10 @@ class AppConfig {
   /// secrets. Android needs only the server one. Also add the iOS one, reversed, as a URL
   /// scheme in ios/Runner/Info.plist: Google's SDK stops the app without it
   /// (test/social_sign_in_test.dart checks this).
-  static const googleIosClientId = '';
-  static const googleServerClientId = '';
+  static const googleIosClientId =
+      '530019096016-pcikirph7cme21aktjr1a0cgtdt2m5jg.apps.googleusercontent.com';
+  static const googleServerClientId =
+      '530019096016-jl7l22rsc6tq2loirit23jca6mm2g7q7.apps.googleusercontent.com';
   static bool get googleSignInReady =>
       googleServerClientId.isNotEmpty &&
       (defaultTargetPlatform != TargetPlatform.iOS ||
