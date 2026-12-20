@@ -18,6 +18,28 @@ const nextConfig: NextConfig = {
       bodySizeLimit: '2mb',
     },
   },
+  images: {
+    // Keep each resized copy for 31 days, browsers included: give a replaced picture a new file name.
+    minimumCacheTTL: 2678400,
+  },
+  async headers() {
+    return [
+      {
+        // Set here rather than in a proxy, which would run extra code on every API call.
+        source: '/api/:path*',
+        headers: [
+          { key: 'Access-Control-Allow-Origin', value: '*' },
+          { key: 'Access-Control-Allow-Methods', value: 'GET, POST, PUT, DELETE, OPTIONS, PATCH' },
+          { key: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization, X-Requested-With, X-Timezone, X-Timezone-Offset' },
+        ],
+      },
+      {
+        // Without this, browsers ask for every picture again on each visit.
+        source: '/:dir(brand|screens|about|release)/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }],
+      },
+    ];
+  },
   // Skip static optimization for API routes
   skipTrailingSlashRedirect: true,
   // async rewrites() {
