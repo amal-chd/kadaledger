@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
@@ -8,6 +7,7 @@ import '../../core/money.dart';
 import '../../core/widgets/glass.dart';
 import '../../core/widgets/due_chip.dart';
 import '../../core/widgets/ledger_widgets.dart';
+import '../../core/widgets/list_detail.dart';
 import '../../core/widgets/premium.dart';
 import '../../core/widgets/states.dart';
 import '../../data/models.dart';
@@ -25,7 +25,7 @@ class _SuppliersViewState extends ConsumerState<SuppliersView> {
 
   Future<void> _add() async {
     final id = await showSupplierForm(context);
-    if (id != null && mounted) context.push('/suppliers/$id');
+    if (id != null && mounted) openRecord(context, '/suppliers/$id');
   }
 
   @override
@@ -49,6 +49,7 @@ class _SuppliersViewState extends ConsumerState<SuppliersView> {
         onRetry: () => ref.invalidate(suppliersProvider),
         data: (all) {
           if (all.isEmpty) {
+            RecordPane.suggest(context, '/suppliers', null);
             return EmptyState(
               icon: Icons.local_shipping_outlined,
               title: 'No suppliers yet',
@@ -75,6 +76,13 @@ class _SuppliersViewState extends ConsumerState<SuppliersView> {
                   )
                   .toList()
                 ..sort((a, b) => b.payable.compareTo(a.payable));
+          if (_q.isEmpty && list.isNotEmpty) {
+            RecordPane.suggest(
+              context,
+              '/suppliers',
+              '/suppliers/${list.first.id}',
+            );
+          }
           return RefreshIndicator(
             onRefresh: () => ref.refresh(suppliersProvider.future),
             child: ListView(
@@ -121,7 +129,12 @@ class _SuppliersViewState extends ConsumerState<SuppliersView> {
                     children: [
                       for (final s in list)
                         ListTile(
-                          onTap: () => context.push('/suppliers/${s.id}'),
+                          onTap: () =>
+                              openRecord(context, '/suppliers/${s.id}'),
+                          selected: RecordPane.isShown(
+                            context,
+                            '/suppliers/${s.id}',
+                          ),
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: Space.l,
                             vertical: 4,
@@ -176,9 +189,7 @@ class PayableText extends StatelessWidget {
         : payable.isNegative
         ? t.colorScheme.paymentColor
         : t.colorScheme.onSurfaceVariant;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
+    return TrailingPair(
       children: [
         MoneyText(
           payable.abs(),

@@ -191,10 +191,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   List<Widget> _signIn() {
     return [
-      const AuthTitle(
-        'Keep it safe',
-        body: 'Choose how you open this ledger.',
-      ),
+      const AuthTitle('Keep it safe', body: 'Choose how you open this ledger.'),
       const SizedBox(height: Space.xl),
       SocialButtons(enabled: !_busy, onSignIn: _social),
       TextFormField(

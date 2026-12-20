@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/money.dart';
 import '../../core/widgets/glass.dart';
 import '../../core/widgets/ledger_widgets.dart';
+import '../../core/widgets/list_detail.dart';
 import '../../core/widgets/premium.dart';
 import '../../core/widgets/states.dart';
 import '../../data/billing_models.dart';
@@ -25,7 +25,7 @@ class _ItemsViewState extends ConsumerState<ItemsView> {
 
   Future<void> _add() async {
     final id = await showItemForm(context);
-    if (id != null && mounted) context.push('/items/$id');
+    if (id != null && mounted) openRecord(context, '/items/$id');
   }
 
   @override
@@ -50,6 +50,7 @@ class _ItemsViewState extends ConsumerState<ItemsView> {
         onRetry: () => ref.invalidate(itemsProvider),
         data: (all) {
           if (all.isEmpty) {
+            RecordPane.suggest(context, '/items', null);
             return EmptyState(
               icon: Icons.inventory_2_outlined,
               title: 'No items yet',
@@ -79,6 +80,9 @@ class _ItemsViewState extends ConsumerState<ItemsView> {
                 (i.sku ?? '').toLowerCase().contains(q) ||
                 (i.hsn ?? '').contains(q);
           }).toList();
+          if (_q.isEmpty && list.isNotEmpty) {
+            RecordPane.suggest(context, '/items', '/items/${list.first.id}');
+          }
           return RefreshIndicator(
             onRefresh: () => ref.refresh(itemsProvider.future),
             child: ListView(
@@ -153,7 +157,11 @@ class _ItemsViewState extends ConsumerState<ItemsView> {
                     children: [
                       for (final i in list)
                         ListTile(
-                          onTap: () => context.push('/items/${i.id}'),
+                          onTap: () => openRecord(context, '/items/${i.id}'),
+                          selected: RecordPane.isShown(
+                            context,
+                            '/items/${i.id}',
+                          ),
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: Space.l,
                             vertical: 2,
@@ -176,9 +184,7 @@ class _ItemsViewState extends ConsumerState<ItemsView> {
                             ].join(' · '),
                           ),
                           trailing: i.trackStock
-                              ? Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
+                              ? TrailingPair(
                                   children: [
                                     Text(
                                       '${fmtQty(i.stock)} ${i.unit}',

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/widgets/ledger_widgets.dart';
+import '../../core/widgets/list_detail.dart';
 import '../../core/widgets/premium.dart';
 import '../../core/widgets/glass.dart';
 import '../../core/widgets/states.dart';
@@ -43,6 +44,7 @@ class _InvoicesViewState extends ConsumerState<InvoicesView> {
         onRetry: () => ref.invalidate(invoicesProvider),
         data: (all) {
           if (all.isEmpty) {
+            RecordPane.suggest(context, '/invoices', null);
             return EmptyState(
               icon: Icons.receipt_long_outlined,
               title: 'No invoices yet',
@@ -63,6 +65,13 @@ class _InvoicesViewState extends ConsumerState<InvoicesView> {
                     i.buyerName.toLowerCase().contains(_q),
               )
               .toList();
+          if (_q.isEmpty && list.isNotEmpty) {
+            RecordPane.suggest(
+              context,
+              '/invoices',
+              '/invoices/${list.first.id}',
+            );
+          }
           return RefreshIndicator(
             onRefresh: () => ref.refresh(invoicesProvider.future),
             child: ListView(
@@ -109,7 +118,11 @@ class _InvoicesViewState extends ConsumerState<InvoicesView> {
                                 ? t.colorScheme.onSurfaceVariant
                                 : t.colorScheme.primary,
                           ),
-                          onTap: () => context.push('/invoices/${i.id}'),
+                          onTap: () => openRecord(context, '/invoices/${i.id}'),
+                          selected: RecordPane.isShown(
+                            context,
+                            '/invoices/${i.id}',
+                          ),
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: Space.l,
                             vertical: 2,
@@ -128,9 +141,7 @@ class _InvoicesViewState extends ConsumerState<InvoicesView> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          trailing: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.end,
+                          trailing: TrailingPair(
                             children: [
                               MoneyText(
                                 i.total,

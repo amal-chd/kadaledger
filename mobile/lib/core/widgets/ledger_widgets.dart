@@ -132,9 +132,7 @@ class BalanceText extends StatelessWidget {
         : balance.isNegative
         ? 'Advance'
         : 'Settled';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
+    return TrailingPair(
       children: [
         MoneyText(
           balance.abs(),
@@ -153,6 +151,24 @@ class BalanceText extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A figure and its caption at the end of a row. List rows give that slot a
+/// fixed height, so very large text shrinks to fit instead of spilling over.
+class TrailingPair extends StatelessWidget {
+  const TrailingPair({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: AlignmentDirectional.centerEnd,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: children,
+    ),
+  );
 }
 
 class EntryTile extends StatelessWidget {
@@ -360,28 +376,34 @@ class SectionHeader extends StatelessWidget {
         inset,
         Space.s,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                text,
-                style: quiet
-                    ? t.textTheme.labelLarge?.copyWith(
-                        color: t.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      )
-                    : t.textTheme.titleMedium?.copyWith(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                      ),
+      child: LayoutBuilder(
+        builder: (_, box) => Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  text,
+                  style: quiet
+                      ? t.textTheme.labelLarge?.copyWith(
+                          color: t.colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        )
+                      : t.textTheme.titleMedium?.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                ),
               ),
             ),
-          ),
-          ?trailing,
-        ],
+            if (trailing != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+                child: FittedBox(fit: BoxFit.scaleDown, child: trailing),
+              ),
+          ],
+        ),
       ),
     );
   }

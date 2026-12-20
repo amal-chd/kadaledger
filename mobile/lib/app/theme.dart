@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../core/adaptive.dart';
+
 /// Design tokens. Colours meet WCAG AA contrast for text on their surfaces.
 class KadaColors {
   static const brand = Color(0xFFB84A22); // terracotta, AA on paper and white
@@ -113,9 +115,15 @@ ThemeData buildTheme(Brightness b) {
     scaffoldBackgroundColor: scheme.surface,
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
-        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-        TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.android: AdaptiveTransitions(
+          FadeForwardsPageTransitionsBuilder(),
+        ),
+        TargetPlatform.iOS: AdaptiveTransitions(
+          CupertinoPageTransitionsBuilder(),
+        ),
+        TargetPlatform.macOS: AdaptiveTransitions(
+          CupertinoPageTransitionsBuilder(),
+        ),
       },
     ),
     appBarTheme: AppBarTheme(
@@ -146,6 +154,9 @@ ThemeData buildTheme(Brightness b) {
     listTileTheme: ListTileThemeData(
       minVerticalPadding: 10,
       minTileHeight: 62,
+      // The row whose record is open beside the list.
+      selectedColor: scheme.onSurface,
+      selectedTileColor: scheme.primary.withValues(alpha: light ? 0.09 : 0.16),
       leadingAndTrailingTextStyle: text.titleMedium?.copyWith(
         color: scheme.onSurface,
       ),

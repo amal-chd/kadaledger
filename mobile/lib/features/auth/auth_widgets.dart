@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
+import '../../core/adaptive.dart';
 import '../../core/config.dart';
 import '../../core/widgets/glass.dart';
+import '../../core/widgets/premium.dart';
 import '../../core/widgets/states.dart';
+import 'welcome_art.dart';
 
 /// One question per screen: the form scrolls, and the button that moves on
 /// stays in reach above the keyboard.
@@ -44,7 +47,22 @@ class AuthPage extends StatelessWidget {
       ),
     );
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
-    return Scaffold(
+    final size = MediaQuery.sizeOf(context);
+    final fold = verticalFold(context);
+    // On its side a phone has no height to spare for a fixed button.
+    final short = size.height < 480;
+    final foot = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        action,
+        if (footer != null && !typing) ...[
+          const SizedBox(height: Space.xs),
+          footer!,
+        ],
+      ],
+    );
+    final form = Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: onBack == null
@@ -78,37 +96,71 @@ class AuthPage extends StatelessWidget {
                 child: column(
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: children,
+                    children: [
+                      ...children,
+                      if (short) ...[const SizedBox(height: Space.l), foot],
+                    ],
                   ),
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.xl,
-                Space.s,
-                Space.xl,
-                Space.m,
-              ),
-              child: column(
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    action,
-                    if (footer != null && !typing) ...[
-                      const SizedBox(height: Space.xs),
-                      footer!,
-                    ],
-                  ],
+            if (!short)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Space.xl,
+                  Space.s,
+                  Space.xl,
+                  Space.m,
                 ),
+                child: column(foot),
               ),
-            ),
           ],
         ),
       ),
     );
+    // The same tree at every size, so folding keeps what was typed.
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (size.width >= 840 && size.height >= 560)
+          SizedBox(
+            key: const ValueKey('art'),
+            width: fold?.center.dx ?? size.width * 0.46,
+            child: const _ArtPane(),
+          ),
+        Expanded(key: const ValueKey('form'), child: form),
+      ],
+    );
   }
+}
+
+/// The shop at its counter, beside the form on tablets.
+class _ArtPane extends StatelessWidget {
+  const _ArtPane();
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: LedgerPaper(
+      reach: 520,
+      child: Material(
+        type: MaterialType.transparency,
+        child: MediaQuery.withNoTextScaling(
+          child: Padding(
+            padding: const EdgeInsets.all(Space.xxl),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: 460,
+                  maxHeight: 460,
+                ),
+                child: const FittedBox(child: WelcomeScene(WelcomeArt.shop)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Progress extends StatelessWidget {

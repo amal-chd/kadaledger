@@ -52,8 +52,10 @@ void main() {
   testWidgets('signup recovers from a failed profile load and saves onboarding', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(360, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
     FlutterSecureStorage.setMockInitialValues({});
     var registrations = 0;
     var failProfile = true;
@@ -183,14 +185,16 @@ void main() {
   testWidgets('returning account opens each main section on a compact screen', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 700));
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 700);
     final previousErrorHandler = FlutterError.onError;
     FlutterError.onError = (details) {
       debugPrint(details.toString());
       previousErrorHandler?.call(details);
     };
     addTearDown(() => FlutterError.onError = previousErrorHandler);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    addTearDown(tester.view.reset);
     FlutterSecureStorage.setMockInitialValues({});
     final mock = MockClient((req) async {
       switch (req.url.path) {

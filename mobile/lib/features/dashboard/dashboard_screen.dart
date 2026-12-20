@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
+import '../../core/adaptive.dart';
 import '../../core/money.dart';
 import '../../core/widgets/due_chip.dart';
 import '../../core/widgets/ledger_widgets.dart';
@@ -14,6 +15,7 @@ import '../../data/models.dart';
 import '../customers/customer_form_sheet.dart';
 import '../customers/customer_picker.dart';
 import '../entries/entry_sheet.dart';
+import '../home/app_frame.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -23,6 +25,11 @@ class DashboardScreen extends ConsumerWidget {
     if (c != null && context.mounted) {
       await showEntrySheet(context, customer: c, type: type);
     }
+  }
+
+  Future<void> _newCustomer(BuildContext context) async {
+    final id = await showCustomerForm(context);
+    if (id != null && context.mounted) context.push('/customers/$id');
   }
 
   @override
@@ -60,6 +67,7 @@ class DashboardScreen extends ConsumerWidget {
     ];
     final hidden = ref.watch(hideAmountsProvider);
     final t = Theme.of(context);
+    final side = WindowSize.of(context).hasSideNav;
 
     return Scaffold(
       appBar: AppBar(
@@ -67,8 +75,10 @@ class DashboardScreen extends ConsumerWidget {
         titleSpacing: Space.l,
         title: Row(
           children: [
-            _ShopMark(profile?.businessName ?? 'Kada Ledger'),
-            const SizedBox(width: Space.m),
+            if (!side) ...[
+              ShopMark(profile?.businessName ?? 'Kada Ledger'),
+              const SizedBox(width: Space.m),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -89,19 +99,21 @@ class DashboardScreen extends ConsumerWidget {
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            key: const Key('home.settings'),
-            tooltip: 'Settings',
-            style: IconButton.styleFrom(
-              backgroundColor: t.colorScheme.field,
-              minimumSize: const Size(44, 44),
-            ),
-            icon: const Icon(Icons.settings_outlined, size: 22),
-            onPressed: () => context.push('/settings'),
-          ),
-          const SizedBox(width: Space.m),
-        ],
+        actions: side
+            ? null
+            : [
+                IconButton(
+                  key: const Key('home.settings'),
+                  tooltip: 'Settings',
+                  style: IconButton.styleFrom(
+                    backgroundColor: t.colorScheme.field,
+                    minimumSize: const Size(44, 44),
+                  ),
+                  icon: const Icon(Icons.settings_outlined, size: 22),
+                  onPressed: () => context.push('/settings'),
+                ),
+                const SizedBox(width: Space.m),
+              ],
       ),
       body: AsyncBody<Dashboard>(
         value: dash,
@@ -125,205 +137,248 @@ class DashboardScreen extends ConsumerWidget {
               bottom: Space.xxl + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  Space.l,
-                  Space.xs,
-                  Space.l,
-                  Space.l,
-                ),
-                child: _Hero(
-                  d,
-                  toCollect: summary?.receivable ?? split?.$1 ?? d.outstanding,
-                  advances: summary?.advances ?? split?.$2,
-                  hidden: hidden,
-                  onToggle: () =>
-                      ref.read(hideAmountsProvider.notifier).toggle(),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Space.s),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: RoundAction(
-                        key: const Key('home.credit'),
-                        icon: Icons.north_east_rounded,
-                        label: 'Credit',
-                        color: t.colorScheme.creditColor,
-                        onTap: () => _newEntry(context, EntryType.credit),
+              // Phones read in one line: money, work to do, then entries.
+              LayoutBuilder(
+                builder: (context, box) {
+                  final wide = box.maxWidth >= 760;
+                  final money = <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Space.l,
+                        Space.xs,
+                        Space.l,
+                        Space.l,
                       ),
-                    ),
-                    Expanded(
-                      child: RoundAction(
-                        key: const Key('home.payment'),
-                        icon: Icons.south_west_rounded,
-                        label: 'Payment',
-                        color: t.colorScheme.paymentColor,
-                        onTap: () => _newEntry(context, EntryType.payment),
-                      ),
-                    ),
-                    Expanded(
-                      child: RoundAction(
-                        icon: Icons.person_add_alt_1_rounded,
-                        label: 'Customer',
-                        onTap: () async {
-                          final id = await showCustomerForm(context);
-                          if (id != null && context.mounted) {
-                            context.push('/customers/$id');
-                          }
-                        },
-                      ),
-                    ),
-                    Expanded(
-                      child: RoundAction(
-                        key: const Key('home.invoice'),
-                        icon: Icons.receipt_long_rounded,
-                        label: 'Invoice',
-                        onTap: () => context.push('/invoices/new'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: Space.l),
-              _Week(hidden: hidden),
-              Panel(
-                children: [
-                  ListTile(
-                    key: const Key('home.collections'),
-                    onTap: () => context.push('/collections'),
-                    leading: IconTile(
-                      Icons.event_available_rounded,
-                      color: t.colorScheme.primary,
-                    ),
-                    title: const Text('Collections'),
-                    subtitle: Text(
-                      (summary?.overdueCount ?? overdue.length) == 0
-                          ? 'Nobody is overdue'
-                          : '${summary?.overdueCount ?? overdue.length} overdue',
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                  ),
-                  if (youOwe != null && youOwe.isPositive)
-                    ListTile(
-                      onTap: () => context.go('/customers'),
-                      leading: IconTile(
-                        Icons.local_shipping_rounded,
-                        color: t.colorScheme.warningColor,
-                      ),
-                      title: const Text('You owe suppliers'),
-                      trailing: MoneyText(
-                        youOwe,
+                      child: _Hero(
+                        d,
+                        toCollect:
+                            summary?.receivable ?? split?.$1 ?? d.outstanding,
+                        advances: summary?.advances ?? split?.$2,
                         hidden: hidden,
-                        color: t.colorScheme.warningColor,
-                        style: t.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        onToggle: () =>
+                            ref.read(hideAmountsProvider.notifier).toggle(),
                       ),
                     ),
-                  ListTile(
-                    key: const Key('home.expenses'),
-                    onTap: () => context.push('/expenses'),
-                    leading: const IconTile(
-                      Icons.account_balance_wallet_rounded,
-                    ),
-                    title: const Text('Expenses'),
-                    subtitle: const Text('Rent, salaries, bills and more'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ],
-              ),
-              if (overdue.isNotEmpty) ...[
-                SectionHeader(
-                  'Overdue',
-                  trailing: _Count(summary?.overdueCount ?? overdue.length),
-                ),
-                Panel(
-                  children: [
-                    for (final c in overdue.take(5))
-                      _PersonTile(
-                        c,
-                        hidden: hidden,
-                        subtitle: c.due == null
-                            ? null
-                            : Align(
-                                alignment: Alignment.centerLeft,
-                                child: DueChip(c.due!),
-                              ),
-                      ),
-                  ],
-                ),
-              ],
-              if (atRisk.isNotEmpty) ...[
-                SectionHeader(
-                  'Needs attention',
-                  trailing: _Count(atRisk.length),
-                ),
-                Panel(
-                  children: [
-                    for (final c in atRisk.take(5))
-                      _PersonTile(
-                        c,
-                        hidden: hidden,
-                        subtitle: Text(
-                          c.isOverLimit && hidden
-                              ? 'Over credit limit'
-                              : c.isOverLimit
-                              ? 'Over credit limit of ${c.creditLimit!.format()}'
-                              : 'High balance',
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-              SectionHeader(
-                'Latest entries',
-                trailing: TextButton(
-                  // Line the text up with the amounts below; keep a 44pt target.
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.only(left: Space.m),
-                    minimumSize: const Size(44, 44),
-                    alignment: Alignment.centerRight,
-                  ),
-                  onPressed: () => context.go('/entries'),
-                  child: const Text('See all'),
-                ),
-              ),
-              recent.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(Space.xl),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-                error: (e, _) => Padding(
-                  padding: const EdgeInsets.all(Space.l),
-                  child: Text(
-                    "Couldn't load entries. Pull down to retry.",
-                    style: TextStyle(color: t.colorScheme.error),
-                  ),
-                ),
-                data: (list) => list.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(Space.xl),
-                        child: EmptyState(
-                          icon: Icons.receipt_long_outlined,
-                          title: 'No entries yet',
-                          body: 'Credits and payments you record show up here.',
-                        ),
-                      )
-                    : Panel(
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.s),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final e in list.take(6))
-                            EntryTile(
-                              entry: e,
-                              showDay: true,
-                              hideAmount: hidden,
+                          Expanded(
+                            child: RoundAction(
+                              key: const Key('home.credit'),
+                              icon: Icons.north_east_rounded,
+                              label: 'Credit',
+                              color: t.colorScheme.creditColor,
+                              onTap: () => _newEntry(context, EntryType.credit),
+                            ),
+                          ),
+                          Expanded(
+                            child: RoundAction(
+                              key: const Key('home.payment'),
+                              icon: Icons.south_west_rounded,
+                              label: 'Payment',
+                              color: t.colorScheme.paymentColor,
                               onTap: () =>
-                                  context.push('/customers/${e.customerId}'),
+                                  _newEntry(context, EntryType.payment),
+                            ),
+                          ),
+                          Expanded(
+                            child: RoundAction(
+                              icon: Icons.person_add_alt_1_rounded,
+                              label: 'Customer',
+                              onTap: () => _newCustomer(context),
+                            ),
+                          ),
+                          Expanded(
+                            child: RoundAction(
+                              key: const Key('home.invoice'),
+                              icon: Icons.receipt_long_rounded,
+                              label: 'Invoice',
+                              onTap: () => context.push('/invoices/new'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: Space.l),
+                    _Week(hidden: hidden),
+                  ];
+                  final todo = <Widget>[
+                    Panel(
+                      children: [
+                        ListTile(
+                          key: const Key('home.collections'),
+                          onTap: () => context.push('/collections'),
+                          leading: IconTile(
+                            Icons.event_available_rounded,
+                            color: t.colorScheme.primary,
+                          ),
+                          title: const Text('Collections'),
+                          subtitle: Text(
+                            (summary?.overdueCount ?? overdue.length) == 0
+                                ? 'Nobody is overdue'
+                                : '${summary?.overdueCount ?? overdue.length} overdue',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                        ),
+                        if (youOwe != null && youOwe.isPositive)
+                          ListTile(
+                            onTap: () => context.go('/customers'),
+                            leading: IconTile(
+                              Icons.local_shipping_rounded,
+                              color: t.colorScheme.warningColor,
+                            ),
+                            title: const Text('You owe suppliers'),
+                            trailing: MoneyText(
+                              youOwe,
+                              hidden: hidden,
+                              color: t.colorScheme.warningColor,
+                              style: t.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ListTile(
+                          key: const Key('home.expenses'),
+                          onTap: () => context.push('/expenses'),
+                          leading: const IconTile(
+                            Icons.account_balance_wallet_rounded,
+                          ),
+                          title: const Text('Expenses'),
+                          subtitle: const Text(
+                            'Rent, salaries, bills and more',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                        ),
+                      ],
+                    ),
+                    if (overdue.isNotEmpty) ...[
+                      SectionHeader(
+                        'Overdue',
+                        trailing: _Count(
+                          summary?.overdueCount ?? overdue.length,
+                        ),
+                      ),
+                      Panel(
+                        children: [
+                          for (final c in overdue.take(5))
+                            _PersonTile(
+                              c,
+                              hidden: hidden,
+                              subtitle: c.due == null
+                                  ? null
+                                  : Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: DueChip(c.due!),
+                                    ),
                             ),
                         ],
                       ),
+                    ],
+                    if (atRisk.isNotEmpty) ...[
+                      SectionHeader(
+                        'Needs attention',
+                        trailing: _Count(atRisk.length),
+                      ),
+                      Panel(
+                        children: [
+                          for (final c in atRisk.take(5))
+                            _PersonTile(
+                              c,
+                              hidden: hidden,
+                              subtitle: Text(
+                                c.isOverLimit && hidden
+                                    ? 'Over credit limit'
+                                    : c.isOverLimit
+                                    ? 'Over credit limit of ${c.creditLimit!.format()}'
+                                    : 'High balance',
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ];
+                  final fresh =
+                      d.totalEntries == 0 && (recent.value?.isEmpty ?? false);
+                  final latest = fresh
+                      ? <Widget>[
+                          _FirstSteps(
+                            hasCustomer: d.totalCustomers > 0,
+                            upi: profile?.currency == 'INR'
+                                ? (profile?.upiId ?? '')
+                                : null,
+                            onCustomer: () => _newCustomer(context),
+                            onCredit: () =>
+                                _newEntry(context, EntryType.credit),
+                          ),
+                        ]
+                      : <Widget>[
+                          SectionHeader(
+                            'Latest entries',
+                            trailing: TextButton(
+                              // Line the text up with the amounts below; keep a 44pt target.
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.only(left: Space.m),
+                                minimumSize: const Size(44, 44),
+                                alignment: Alignment.centerRight,
+                              ),
+                              onPressed: () => context.go('/entries'),
+                              child: const Text('See all'),
+                            ),
+                          ),
+                          recent.when(
+                            loading: () => const Padding(
+                              padding: EdgeInsets.all(Space.xl),
+                              child: Center(child: CircularProgressIndicator()),
+                            ),
+                            error: (e, _) => Padding(
+                              padding: const EdgeInsets.all(Space.l),
+                              child: Text(
+                                "Couldn't load entries. Pull down to retry.",
+                                style: TextStyle(color: t.colorScheme.error),
+                              ),
+                            ),
+                            data: (list) => list.isEmpty
+                                ? const Padding(
+                                    padding: EdgeInsets.all(Space.xl),
+                                    child: EmptyState(
+                                      icon: Icons.receipt_long_outlined,
+                                      title: 'No entries yet',
+                                      body:
+                                          'Credits and payments you record show up here.',
+                                    ),
+                                  )
+                                : Panel(
+                                    children: [
+                                      for (final e in list.take(6))
+                                        EntryTile(
+                                          entry: e,
+                                          showDay: true,
+                                          hideAmount: hidden,
+                                          onTap: () => context.push(
+                                            '/customers/${e.customerId}',
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                          ),
+                        ];
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: wide ? 1240 : 720),
+                      child: wide
+                          ? TwoColumns(
+                              first: [...money, ...latest],
+                              second: todo,
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [...money, ...todo, ...latest],
+                            ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -342,31 +397,72 @@ class DashboardScreen extends ConsumerWidget {
   }
 }
 
-/// The shop's initial on ink, standing in for a profile picture.
-class _ShopMark extends StatelessWidget {
-  const _ShopMark(this.name);
-  final String name;
+/// What to do first, in place of an empty list, until something is recorded.
+class _FirstSteps extends StatelessWidget {
+  const _FirstSteps({
+    required this.hasCustomer,
+    required this.upi,
+    required this.onCustomer,
+    required this.onCredit,
+  });
+  final bool hasCustomer;
+
+  /// Empty when not set; null where UPI is not used.
+  final String? upi;
+  final VoidCallback onCustomer, onCredit;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: Container(
-      width: 44,
-      height: 44,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: KadaColors.brand,
-        borderRadius: BorderRadius.circular(15),
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    Widget step(
+      IconData icon,
+      String title,
+      String body,
+      VoidCallback onTap, {
+      bool done = false,
+    }) => ListTile(
+      enabled: !done,
+      onTap: done ? null : onTap,
+      leading: IconTile(
+        done ? Icons.check_rounded : icon,
+        color: done ? s.paymentColor : s.primary,
       ),
-      child: Text(
-        name.trim().isEmpty ? 'K' : name.trim().characters.first.toUpperCase(),
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 19,
-          fontWeight: FontWeight.w800,
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(done ? 'Done' : body),
+      trailing: done ? null : const Icon(Icons.chevron_right_rounded),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader('Start your ledger'),
+        Panel(
+          children: [
+            step(
+              Icons.person_add_alt_1_rounded,
+              'Add a customer',
+              'Type a name or pick a contact',
+              onCustomer,
+              done: hasCustomer,
+            ),
+            step(
+              Icons.north_east_rounded,
+              'Record your first credit',
+              'What they took and have not paid for',
+              hasCustomer ? onCredit : onCustomer,
+            ),
+            if (upi != null)
+              step(
+                Icons.qr_code_2_rounded,
+                'Add your UPI ID',
+                'Reminders then carry a payment link',
+                () => context.push('/settings'),
+                done: upi!.isNotEmpty,
+              ),
+          ],
         ),
-      ),
-    ),
-  );
+      ],
+    );
+  }
 }
 
 class _Count extends StatelessWidget {

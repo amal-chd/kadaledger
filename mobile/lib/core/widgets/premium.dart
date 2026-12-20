@@ -236,7 +236,7 @@ class HeroFigures extends StatelessWidget {
                     children: [
                       Text(
                         label,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: t.labelMedium?.copyWith(color: InkHero.muted),
                       ),
@@ -351,13 +351,15 @@ class RoundAction extends StatelessWidget {
                   child: Icon(icon, color: fg, size: onInk ? 21 : 24),
                 ),
                 const SizedBox(height: 7),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.textTheme.labelMedium?.copyWith(
-                    color: text,
-                    fontWeight: FontWeight.w600,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: t.textTheme.labelMedium?.copyWith(
+                      color: text,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -500,7 +502,11 @@ class PillTabs extends StatelessWidget implements PreferredSizeWidget {
       color: Theme.of(context).colorScheme.field,
       borderRadius: BorderRadius.circular(17),
     ),
-    child: TabBar(tabs: tabs, splashBorderRadius: BorderRadius.circular(13)),
+    // The pill has a fixed height, so its labels stop growing early.
+    child: MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: TabBar(tabs: tabs, splashBorderRadius: BorderRadius.circular(13)),
+    ),
   );
 }
 

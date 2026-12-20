@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../app/providers.dart';
+import '../../core/adaptive.dart';
 import '../../core/api_client.dart';
 import '../../core/widgets/ledger_widgets.dart';
 import '../../core/widgets/premium.dart';
@@ -53,6 +54,8 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
     final overview = ref.watch(collectionsProvider);
     return Scaffold(
       appBar: AppBar(
+        // The side bar already leads here and away.
+        automaticallyImplyLeading: !WindowSize.of(context).hasSideNav,
         title: const Text('Collections'),
         actions: [
           IconButton(

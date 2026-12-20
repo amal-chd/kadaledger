@@ -67,7 +67,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           child: SafeArea(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width >= 700
+                      ? 1080
+                      : 520,
+                ),
                 child: Column(
                   children: [
                     Expanded(
@@ -80,46 +84,60 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         ],
                       ),
                     ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (var i = 0; i < _scenes.length; i++)
-                          _Dot(
-                            label: 'Page ${i + 1} of ${_scenes.length}',
-                            on: i == _page,
-                            onTap: () => _show(i),
-                          ),
-                      ],
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        Space.xl,
-                        Space.s,
-                        Space.xl,
-                        Space.m,
-                      ),
-                      child: Column(
-                        children: [
-                          FilledButton(
-                            key: const Key('welcome.register'),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: KadaColors.ink,
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                for (var i = 0; i < _scenes.length; i++)
+                                  _Dot(
+                                    label: 'Page ${i + 1} of ${_scenes.length}',
+                                    on: i == _page,
+                                    onTap: () => _show(i),
+                                  ),
+                              ],
                             ),
-                            onPressed: () => context.go('/welcome/register'),
-                            child: const Text('Create account'),
-                          ),
-                          const SizedBox(height: Space.xs),
-                          TextButton(
-                            key: const Key('welcome.login'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(48),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                Space.xl,
+                                Space.s,
+                                Space.xl,
+                                Space.m,
+                              ),
+                              child: Column(
+                                children: [
+                                  FilledButton(
+                                    key: const Key('welcome.register'),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: Colors.white,
+                                      foregroundColor: KadaColors.ink,
+                                    ),
+                                    onPressed: () =>
+                                        context.go('/welcome/register'),
+                                    child: const Text('Create account'),
+                                  ),
+                                  const SizedBox(height: Space.xs),
+                                  TextButton(
+                                    key: const Key('welcome.login'),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Colors.white,
+                                      minimumSize: const Size.fromHeight(48),
+                                    ),
+                                    onPressed: () =>
+                                        context.go('/welcome/login'),
+                                    child: const Text(
+                                      'I already have an account',
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                            onPressed: () => context.go('/welcome/login'),
-                            child: const Text('I already have an account'),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -174,11 +192,63 @@ class _Page extends StatelessWidget {
   final String body;
   final Widget scene;
 
+  Widget _picture() => ExcludeSemantics(
+    child: MediaQuery.withNoTextScaling(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.m),
+        child: FittedBox(child: scene),
+      ),
+    ),
+  );
+
+  List<Widget> _words(ThemeData t, double size) => [
+    Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: t.textTheme.headlineMedium?.copyWith(
+          color: Colors.white,
+          fontSize: size,
+          height: 1.1,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1.1,
+        ),
+      ),
+    ),
+    const SizedBox(height: Space.s),
+    Text(body, style: t.textTheme.bodyLarge?.copyWith(color: InkHero.muted)),
+  ];
+
+  /// Picture and words side by side, for tablets and phones on their side.
+  Widget _wide(BuildContext context, ThemeData t) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: Space.xxl),
+    child: Row(
+      children: [
+        Expanded(child: _picture()),
+        const SizedBox(width: 48),
+        Expanded(
+          child: Center(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _words(
+                  t,
+                  MediaQuery.sizeOf(context).height < 560 ? 30 : 46,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     return LayoutBuilder(
       builder: (_, box) {
+        if (box.maxWidth >= 700) return _wide(context, t);
         final h = box.maxHeight;
         // Large text wins over the picture; short screens drop it.
         final textRoom = MediaQuery.textScalerOf(context).scale(170);
@@ -188,36 +258,8 @@ class _Page extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (art > 130)
-                SizedBox(
-                  height: art,
-                  child: ExcludeSemantics(
-                    child: MediaQuery.withNoTextScaling(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: Space.m),
-                        child: FittedBox(child: scene),
-                      ),
-                    ),
-                  ),
-                ),
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: t.textTheme.headlineMedium?.copyWith(
-                    color: Colors.white,
-                    fontSize: 33,
-                    height: 1.1,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -1.1,
-                  ),
-                ),
-              ),
-              const SizedBox(height: Space.s),
-              Text(
-                body,
-                style: t.textTheme.bodyLarge?.copyWith(color: InkHero.muted),
-              ),
+              if (art > 130) SizedBox(height: art, child: _picture()),
+              ..._words(t, 33),
             ],
           ),
         );

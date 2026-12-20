@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
@@ -8,6 +7,7 @@ import '../../core/money.dart';
 import '../../core/widgets/glass.dart';
 import '../../core/widgets/due_chip.dart';
 import '../../core/widgets/ledger_widgets.dart';
+import '../../core/widgets/list_detail.dart';
 import '../../core/widgets/premium.dart';
 import '../../core/widgets/states.dart';
 import '../../data/models.dart';
@@ -53,7 +53,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
 
   Future<void> _add() async {
     final id = await showCustomerForm(context);
-    if (id != null && mounted) context.push('/customers/$id');
+    if (id != null && mounted) openRecord(context, '/customers/$id');
   }
 
   @override
@@ -78,6 +78,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
         onRetry: () => ref.invalidate(customersProvider),
         data: (all) {
           if (all.isEmpty) {
+            RecordPane.suggest(context, '/customers', null);
             return EmptyState(
               icon: Icons.people_outline_rounded,
               title: 'No customers yet',
@@ -97,6 +98,13 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                 Money.zero(ref.read(repositoryProvider).currency),
                 (s, c) => s + c.balance,
               );
+          if (_query.isEmpty && list.isNotEmpty) {
+            RecordPane.suggest(
+              context,
+              '/customers',
+              '/customers/${list.first.id}',
+            );
+          }
           return RefreshIndicator(
             onRefresh: () => ref.refresh(customersProvider.future),
             child: CustomScrollView(
@@ -203,8 +211,11 @@ class _CustomerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
+    // Very large text leaves no room for name and balance side by side.
+    final stacked = MediaQuery.textScalerOf(context).scale(10) > 15;
     return ListTile(
-      onTap: () => context.push('/customers/${c.id}'),
+      onTap: () => openRecord(context, '/customers/${c.id}'),
+      selected: RecordPane.isShown(context, '/customers/${c.id}'),
       contentPadding: const EdgeInsets.symmetric(
         horizontal: Space.l,
         vertical: 4,
@@ -224,6 +235,7 @@ class _CustomerTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
+          if (stacked) BalanceText(c.balance),
           if (c.due != null || c.isOverLimit)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -257,7 +269,7 @@ class _CustomerTile extends StatelessWidget {
             ),
         ],
       ),
-      trailing: BalanceText(c.balance),
+      trailing: stacked ? null : BalanceText(c.balance),
     );
   }
 }

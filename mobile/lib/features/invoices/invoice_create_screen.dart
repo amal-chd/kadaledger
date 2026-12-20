@@ -192,235 +192,272 @@ class _InvoiceCreateScreenState extends ConsumerState<InvoiceCreateScreen> {
               gstinTyped.length >= 15 && gstinState(gstinTyped) == null;
           final pos = _placeOfSupply(gst);
           Money m(int v) => Money(v, currency);
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, 120),
-            children: [
-              if (!gstMode && currency == 'INR')
-                Card(
-                  color: t.colorScheme.warningColor.withValues(alpha: 0.08),
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.info_outline_rounded,
-                      color: t.colorScheme.warningColor,
-                    ),
-                    title: const Text(
-                      'Add your GSTIN to issue GST tax invoices',
-                    ),
-                    subtitle: const Text(
-                      'Settings › GST details. Without it this is a plain invoice.',
-                    ),
-                    onTap: () => context.push('/settings/gst'),
+          final form = <Widget>[
+            if (!gstMode && currency == 'INR')
+              Card(
+                color: t.colorScheme.warningColor.withValues(alpha: 0.08),
+                child: ListTile(
+                  leading: Icon(
+                    Icons.info_outline_rounded,
+                    color: t.colorScheme.warningColor,
                   ),
+                  title: const Text('Add your GSTIN to issue GST tax invoices'),
+                  subtitle: const Text(
+                    'Settings › GST details. Without it this is a plain invoice.',
+                  ),
+                  onTap: () => context.push('/settings/gst'),
                 ),
-              Panel(
-                margin: EdgeInsets.zero,
-                children: [
-                  ListTile(
-                    key: const Key('invoice.customer'),
-                    leading: const IconTile(Icons.person_rounded),
-                    title: Text(
-                      _customer?.name ?? 'Choose customer',
-                      style: TextStyle(
-                        fontWeight: _customer == null
-                            ? FontWeight.w400
-                            : FontWeight.w700,
-                      ),
+              ),
+            Panel(
+              margin: EdgeInsets.zero,
+              children: [
+                ListTile(
+                  key: const Key('invoice.customer'),
+                  leading: const IconTile(Icons.person_rounded),
+                  title: Text(
+                    _customer?.name ?? 'Choose customer',
+                    style: TextStyle(
+                      fontWeight: _customer == null
+                          ? FontWeight.w400
+                          : FontWeight.w700,
                     ),
-                    subtitle: _customer?.phoneNumber == null
-                        ? null
-                        : Text(_customer!.phoneNumber!),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () async {
-                      final c = await pickCustomer(context);
-                      if (c != null) {
-                        _customer = c;
-                        _changed();
-                      }
-                    },
                   ),
-                  ListTile(
-                    leading: const IconTile(Icons.event_rounded),
-                    title: Text(DateFormat.yMMMd().format(_date)),
-                    subtitle: const Text('Invoice date'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () async {
-                      final d = await showDatePicker(
-                        context: context,
-                        initialDate: _date,
-                        firstDate: DateTime(DateTime.now().year - 1),
-                        lastDate: DateTime.now(),
-                      );
-                      if (d != null) {
-                        _date = d;
-                        _changed();
-                      }
-                    },
-                  ),
-                ],
+                  subtitle: _customer?.phoneNumber == null
+                      ? null
+                      : Text(_customer!.phoneNumber!),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final c = await pickCustomer(context);
+                    if (c != null) {
+                      _customer = c;
+                      _changed();
+                    }
+                  },
+                ),
+                ListTile(
+                  leading: const IconTile(Icons.event_rounded),
+                  title: Text(DateFormat.yMMMd().format(_date)),
+                  subtitle: const Text('Invoice date'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final d = await showDatePicker(
+                      context: context,
+                      initialDate: _date,
+                      firstDate: DateTime(DateTime.now().year - 1),
+                      lastDate: DateTime.now(),
+                    );
+                    if (d != null) {
+                      _date = d;
+                      _changed();
+                    }
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.m),
+            if (gstMode) ...[
+              TextField(
+                key: const Key('invoice.gstin'),
+                controller: _buyerGstin,
+                maxLength: 15,
+                textCapitalization: TextCapitalization.characters,
+                onChanged: (_) {
+                  _pos = null;
+                  _changed();
+                },
+                decoration: InputDecoration(
+                  labelText: 'Customer GSTIN (B2B, optional)',
+                  counterText: '',
+                  errorText: gstinBad
+                      ? 'GSTIN check digit doesn’t match — please re-check'
+                      : null,
+                ),
               ),
               const SizedBox(height: Space.m),
-              if (gstMode) ...[
-                TextField(
-                  key: const Key('invoice.gstin'),
-                  controller: _buyerGstin,
-                  maxLength: 15,
-                  textCapitalization: TextCapitalization.characters,
-                  onChanged: (_) {
-                    _pos = null;
-                    _changed();
-                  },
-                  decoration: InputDecoration(
-                    labelText: 'Customer GSTIN (B2B, optional)',
-                    counterText: '',
-                    errorText: gstinBad
-                        ? 'GSTIN check digit doesn’t match — please re-check'
-                        : null,
-                  ),
+              DropdownButtonFormField<String>(
+                borderRadius: BorderRadius.circular(18),
+                initialValue: gstStates.containsKey(pos) ? pos : null,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Place of supply',
+                  helperText: pos == (gst.stateCode ?? '32')
+                      ? 'Same state → CGST + SGST'
+                      : 'Other state → IGST',
                 ),
-                const SizedBox(height: Space.m),
-                DropdownButtonFormField<String>(
-                  borderRadius: BorderRadius.circular(18),
-                  initialValue: gstStates.containsKey(pos) ? pos : null,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: 'Place of supply',
-                    helperText: pos == (gst.stateCode ?? '32')
-                        ? 'Same state → CGST + SGST'
-                        : 'Other state → IGST',
-                  ),
-                  items: [
-                    for (final e in gstStates.entries)
-                      DropdownMenuItem(
-                        value: e.key,
-                        child: Text(
-                          '${e.key} · ${e.value}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                items: [
+                  for (final e in gstStates.entries)
+                    DropdownMenuItem(
+                      value: e.key,
+                      child: Text(
+                        '${e.key} · ${e.value}',
+                        overflow: TextOverflow.ellipsis,
                       ),
-                  ],
+                    ),
+                ],
+                onChanged: (v) {
+                  _pos = v;
+                  _changed();
+                },
+              ),
+              const SizedBox(height: Space.m),
+            ],
+            Panel(
+              margin: EdgeInsets.zero,
+              indent: Space.l,
+              children: [
+                if (gstMode)
+                  SwitchListTile(
+                    title: const Text('Prices include GST'),
+                    value: _inclusive,
+                    onChanged: (v) {
+                      _inclusive = v;
+                      _changed();
+                    },
+                  ),
+                SwitchListTile(
+                  title: const Text('Round off to the rupee'),
+                  value: _roundOff ?? gst.roundOff,
                   onChanged: (v) {
-                    _pos = v;
+                    _roundOff = v;
                     _changed();
                   },
                 ),
-                const SizedBox(height: Space.m),
               ],
-              Panel(
-                margin: EdgeInsets.zero,
-                indent: Space.l,
-                children: [
-                  if (gstMode)
-                    SwitchListTile(
-                      title: const Text('Prices include GST'),
-                      value: _inclusive,
-                      onChanged: (v) {
-                        _inclusive = v;
+            ),
+            const SectionHeader('Items', inset: 4),
+            for (var i = 0; i < _lines.length; i++)
+              _LineCard(
+                key: ObjectKey(_lines[i]),
+                line: _lines[i],
+                index: i,
+                items: items,
+                gstMode: gstMode,
+                currency: currency,
+                onChanged: _changed,
+                onRemove: _lines.length == 1
+                    ? null
+                    : () {
+                        _lines.removeAt(i);
                         _changed();
                       },
-                    ),
-                  SwitchListTile(
-                    title: const Text('Round off to the rupee'),
-                    value: _roundOff ?? gst.roundOff,
-                    onChanged: (v) {
-                      _roundOff = v;
-                      _changed();
-                    },
-                  ),
-                ],
               ),
-              const SectionHeader('Items', inset: 4),
-              for (var i = 0; i < _lines.length; i++)
-                _LineCard(
-                  key: ObjectKey(_lines[i]),
-                  line: _lines[i],
-                  index: i,
-                  items: items,
-                  gstMode: gstMode,
-                  currency: currency,
-                  onChanged: _changed,
-                  onRemove: _lines.length == 1
-                      ? null
-                      : () {
-                          _lines.removeAt(i);
-                          _changed();
-                        },
+            Wrap(
+              spacing: Space.s,
+              children: [
+                TextButton.icon(
+                  key: const Key('invoice.addLine'),
+                  onPressed: () {
+                    _lines.add(DraftLine());
+                    _changed();
+                  },
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Add line'),
                 ),
-              Wrap(
-                spacing: Space.s,
-                children: [
+                if (items.any((i) => (i.sku ?? '').trim().isNotEmpty))
                   TextButton.icon(
-                    key: const Key('invoice.addLine'),
-                    onPressed: () {
-                      _lines.add(DraftLine());
-                      _changed();
-                    },
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Add line'),
+                    key: const Key('invoice.scan'),
+                    onPressed: () => _scanItem(items),
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    label: const Text('Scan item'),
                   ),
-                  if (items.any((i) => (i.sku ?? '').trim().isNotEmpty))
-                    TextButton.icon(
-                      key: const Key('invoice.scan'),
-                      onPressed: () => _scanItem(items),
-                      icon: const Icon(Icons.qr_code_scanner_rounded),
-                      label: const Text('Scan item'),
+              ],
+            ),
+            TextField(
+              controller: _notes,
+              maxLines: 2,
+              maxLength: 2000,
+              decoration: const InputDecoration(
+                labelText: 'Notes / terms (optional)',
+                counterText: '',
+              ),
+            ),
+          ];
+          final totals = <Widget>[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(Space.l),
+                child: preview == null
+                    ? const Text(
+                        'Enter quantities and prices like 2 or 120.50 to see the total.',
+                      )
+                    : Column(
+                        children: [
+                          _row('Taxable value', m(preview.taxable).format()),
+                          if (gstMode && preview.interState)
+                            _row('IGST', m(preview.igst).format()),
+                          if (gstMode && !preview.interState) ...[
+                            _row('CGST', m(preview.cgst).format()),
+                            _row('SGST', m(preview.sgst).format()),
+                          ],
+                          if (!gstMode) _row('Tax', m(preview.tax).format()),
+                          if (preview.roundOff != 0)
+                            _row(
+                              'Round off',
+                              '${preview.roundOff > 0 ? '+' : '−'}${m(preview.roundOff.abs()).format()}',
+                            ),
+                          const Divider(),
+                          _row('Total', m(preview.total).format(), bold: true),
+                        ],
+                      ),
+              ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: Space.m),
+                child: Text(
+                  _error!,
+                  key: const Key('invoice.error'),
+                  style: TextStyle(
+                    color: t.colorScheme.error,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+          ];
+          return LayoutBuilder(
+            builder: (_, box) {
+              final beside = box.maxWidth >= 760;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    key: const ValueKey('form'),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(
+                        Space.l,
+                        Space.s,
+                        Space.l,
+                        120,
+                      ),
+                      children: [
+                        ...form,
+                        if (!beside) ...[
+                          const SizedBox(height: Space.l),
+                          ...totals,
+                        ],
+                      ],
+                    ),
+                  ),
+                  // The total stays in view while lines are added.
+                  if (beside)
+                    SizedBox(
+                      width: 340,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(
+                          0,
+                          Space.s,
+                          Space.l,
+                          Space.l,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: totals,
+                        ),
+                      ),
                     ),
                 ],
-              ),
-              TextField(
-                controller: _notes,
-                maxLines: 2,
-                maxLength: 2000,
-                decoration: const InputDecoration(
-                  labelText: 'Notes / terms (optional)',
-                  counterText: '',
-                ),
-              ),
-              const SizedBox(height: Space.l),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.l),
-                  child: preview == null
-                      ? const Text(
-                          'Enter quantities and prices like 2 or 120.50 to see the total.',
-                        )
-                      : Column(
-                          children: [
-                            _row('Taxable value', m(preview.taxable).format()),
-                            if (gstMode && preview.interState)
-                              _row('IGST', m(preview.igst).format()),
-                            if (gstMode && !preview.interState) ...[
-                              _row('CGST', m(preview.cgst).format()),
-                              _row('SGST', m(preview.sgst).format()),
-                            ],
-                            if (!gstMode) _row('Tax', m(preview.tax).format()),
-                            if (preview.roundOff != 0)
-                              _row(
-                                'Round off',
-                                '${preview.roundOff > 0 ? '+' : '−'}${m(preview.roundOff.abs()).format()}',
-                              ),
-                            const Divider(),
-                            _row(
-                              'Total',
-                              m(preview.total).format(),
-                              bold: true,
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: Space.m),
-                  child: Text(
-                    _error!,
-                    key: const Key('invoice.error'),
-                    style: TextStyle(
-                      color: t.colorScheme.error,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-            ],
+              );
+            },
           );
         },
       ),

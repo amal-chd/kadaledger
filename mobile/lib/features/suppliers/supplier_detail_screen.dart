@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/widgets/ledger_widgets.dart';
+import '../../core/widgets/list_detail.dart';
 import '../../core/widgets/premium.dart';
 import '../../core/widgets/states.dart';
 import '../../data/models.dart';
@@ -244,7 +244,7 @@ class SupplierDetailScreen extends ConsumerWidget {
       await ref.read(repositoryProvider).deleteSupplier(s.id);
       invalidateSuppliers(ref);
       if (context.mounted) {
-        context.pop();
+        closeRecord(context);
         showSnack(context, '${s.name} deleted');
       }
     } on ApiException catch (e) {

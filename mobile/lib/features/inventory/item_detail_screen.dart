@@ -143,9 +143,7 @@ class ItemDetailScreen extends ConsumerWidget {
                               if (m.note != null) m.note!,
                             ].join(' · '),
                           ),
-                          trailing: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.end,
+                          trailing: TrailingPair(
                             children: [
                               Text(
                                 '${m.quantity > 0 ? '+' : ''}${fmtQty(m.quantity)}',

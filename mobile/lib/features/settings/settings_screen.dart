@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../app/providers.dart';
 import '../../app/reminders.dart';
 import '../../app/theme.dart';
+import '../../core/adaptive.dart';
 import '../../core/api_client.dart';
 import '../../core/config.dart';
 import '../../core/social_sign_in.dart';
@@ -208,7 +209,11 @@ class SettingsScreen extends ConsumerWidget {
         ? '${_title(p.planType)} · access through ${DateFormat.yMMMd().format(p.planEndDate!)}'
         : _title(p.planType);
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(
+        // The side bar already leads here and away.
+        automaticallyImplyLeading: !WindowSize.of(context).hasSideNav,
+        title: const Text('Settings'),
+      ),
       body: ListView(
         children: [
           Padding(

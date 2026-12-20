@@ -14,8 +14,10 @@ void main() {
   testWidgets('edits a Pro follow-up and refreshes the saved note', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(420, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(420, 1000);
+    addTearDown(tester.view.reset);
     Map<String, dynamic>? written;
     final mock = MockClient((request) async {
       expect(request.url.path, '/api/collections');

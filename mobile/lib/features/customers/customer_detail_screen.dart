@@ -2,7 +2,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,6 +9,7 @@ import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/widgets/ledger_widgets.dart';
+import '../../core/widgets/list_detail.dart';
 import '../../core/widgets/premium.dart';
 import '../../core/widgets/states.dart';
 import '../../data/models.dart';
@@ -338,7 +338,7 @@ class CustomerDetailScreen extends ConsumerWidget {
       await ref.read(repositoryProvider).deleteCustomer(c.id);
       invalidateLedger(ref);
       if (!context.mounted) return;
-      context.pop();
+      closeRecord(context);
       showSnack(context, '${c.name} deleted');
     } on ApiException catch (e) {
       if (context.mounted) showSnack(context, e.message, error: true);

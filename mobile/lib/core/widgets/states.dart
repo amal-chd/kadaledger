@@ -125,36 +125,42 @@ class _Centered extends StatelessWidget {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(Space.xxl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: t.colorScheme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(26),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  color: t.colorScheme.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(26),
+                ),
+                child: Icon(icon, size: 34, color: t.colorScheme.primary),
               ),
-              child: Icon(icon, size: 34, color: t.colorScheme.primary),
-            ),
-            const SizedBox(height: Space.l),
-            Text(
-              title,
-              style: t.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.3,
+              const SizedBox(height: Space.l),
+              Text(
+                title,
+                style: t.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: Space.s),
-            Text(
-              body,
-              style: t.textTheme.bodyMedium?.copyWith(
-                color: t.colorScheme.onSurfaceVariant,
+              const SizedBox(height: Space.s),
+              Text(
+                body,
+                style: t.textTheme.bodyMedium?.copyWith(
+                  color: t.colorScheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
-            ),
-            if (action != null) ...[const SizedBox(height: Space.xl), action!],
-          ],
+              if (action != null) ...[
+                const SizedBox(height: Space.xl),
+                action!,
+              ],
+            ],
+          ),
         ),
       ),
     );

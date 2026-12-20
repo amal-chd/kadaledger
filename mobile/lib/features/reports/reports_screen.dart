@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/api_client.dart';
+import '../../core/adaptive.dart';
 import '../../core/widgets/ledger_widgets.dart';
 import '../../core/widgets/premium.dart';
 import '../../core/widgets/states.dart';
@@ -108,6 +109,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     return Scaffold(
       appBar: mainAppBar(context, 'Reports'),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -166,85 +168,106 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     bottom: Space.xxl + MediaQuery.paddingOf(context).bottom,
                   ),
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        Space.l,
-                        Space.xs,
-                        Space.l,
-                        Space.m,
-                      ),
-                      child: InkHero(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Net change in receivables',
-                              style: t.textTheme.bodyLarge?.copyWith(
-                                color: InkHero.muted,
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1240),
+                        child: TwoColumns(
+                          first: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                Space.l,
+                                Space.xs,
+                                Space.l,
+                                Space.m,
+                              ),
+                              child: InkHero(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Net change in receivables',
+                                      style: t.textTheme.bodyLarge?.copyWith(
+                                        color: InkHero.muted,
+                                      ),
+                                    ),
+                                    HeroAmount(r.net, signed: true),
+                                    const SizedBox(height: Space.s),
+                                    HeroPill(
+                                      '${r.count} ${r.count == 1 ? 'entry' : 'entries'}',
+                                    ),
+                                    const SizedBox(height: 20),
+                                    HeroFigures([
+                                      (
+                                        'Credit given',
+                                        MoneyText(
+                                          r.credit,
+                                          color: InkHero.credit,
+                                        ),
+                                      ),
+                                      (
+                                        'Collected',
+                                        MoneyText(
+                                          r.payment,
+                                          color: InkHero.payment,
+                                        ),
+                                      ),
+                                    ]),
+                                  ],
+                                ),
                               ),
                             ),
-                            HeroAmount(r.net, signed: true),
-                            const SizedBox(height: Space.s),
-                            HeroPill(
-                              '${r.count} ${r.count == 1 ? 'entry' : 'entries'}',
+                            Panel(
+                              children: [
+                                _ExpensesRow(from: _range.from, to: _range.to),
+                                ListTile(
+                                  leading: const IconTile(
+                                    Icons.compare_arrows_rounded,
+                                  ),
+                                  title: const Text('Compare periods'),
+                                  subtitle: Text(
+                                    r == _comparedReport && _comparison != null
+                                        ? _comparison!
+                                        : 'Against the days just before',
+                                  ),
+                                  trailing: TextButton(
+                                    onPressed: _comparing || value.isLoading
+                                        ? null
+                                        : () => _compare(r),
+                                    child: Text(
+                                      _comparing ? 'Loading…' : 'Compare',
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 20),
-                            HeroFigures([
-                              (
-                                'Credit given',
-                                MoneyText(r.credit, color: InkHero.credit),
+                            if (r.entries.isNotEmpty &&
+                                _range.from != _range.to) ...[
+                              const SectionHeader('By day'),
+                              _DailyBars(r),
+                            ],
+                          ],
+                          second: [
+                            if (r.entries.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.only(top: Space.xxl),
+                                child: EmptyState(
+                                  icon: Icons.insights_outlined,
+                                  title: 'No entries in this period',
+                                  body: 'Pick a different date range.',
+                                ),
+                              )
+                            else
+                              ...groupedEntries(
+                                [...r.entries]
+                                  ..sort((a, b) => b.date.compareTo(a.date)),
+                                showCustomer: true,
+                                onTap: (e) =>
+                                    context.push('/customers/${e.customerId}'),
                               ),
-                              (
-                                'Collected',
-                                MoneyText(r.payment, color: InkHero.payment),
-                              ),
-                            ]),
                           ],
                         ),
                       ),
                     ),
-                    Panel(
-                      children: [
-                        _ExpensesRow(from: _range.from, to: _range.to),
-                        ListTile(
-                          leading: const IconTile(Icons.compare_arrows_rounded),
-                          title: const Text('Compare periods'),
-                          subtitle: Text(
-                            r == _comparedReport && _comparison != null
-                                ? _comparison!
-                                : 'Against the days just before',
-                          ),
-                          trailing: TextButton(
-                            onPressed: _comparing || value.isLoading
-                                ? null
-                                : () => _compare(r),
-                            child: Text(_comparing ? 'Loading…' : 'Compare'),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (r.entries.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.only(top: Space.xxl),
-                        child: EmptyState(
-                          icon: Icons.insights_outlined,
-                          title: 'No entries in this period',
-                          body: 'Pick a different date range.',
-                        ),
-                      )
-                    else ...[
-                      if (_range.from != _range.to) ...[
-                        const SectionHeader('By day'),
-                        _DailyBars(r),
-                      ],
-                      ...groupedEntries(
-                        [...r.entries]
-                          ..sort((a, b) => b.date.compareTo(a.date)),
-                        showCustomer: true,
-                        onTap: (e) =>
-                            context.push('/customers/${e.customerId}'),
-                      ),
-                    ],
                   ],
                 ),
               ),

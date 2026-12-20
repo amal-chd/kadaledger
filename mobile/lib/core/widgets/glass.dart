@@ -94,6 +94,29 @@ Future<T?> showGlassSheet<T>({
   bool useSafeArea = false,
   bool showDragHandle = true,
 }) {
+  final window = MediaQuery.sizeOf(context);
+  // With room to spare, a card in the middle beats a strip along the bottom.
+  if (window.width >= 600 && window.height >= 600) {
+    return showDialog<T>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.32),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: _SheetSurface(
+            handle: false,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 18),
+              child: Builder(builder: builder),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
   return showModalBottomSheet<T>(
     context: context,
     // Above the floating tab bar: the tab's own navigator sits under it.
@@ -103,41 +126,49 @@ Future<T?> showGlassSheet<T>({
     backgroundColor: Colors.transparent,
     elevation: 0,
     barrierColor: Colors.black.withValues(alpha: 0.28),
-    builder: (ctx) {
-      final scheme = Theme.of(ctx).colorScheme;
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-        child: Glass(
-          radius: 32,
-          opacity: 0.94,
-          tint: Theme.of(ctx).brightness == Brightness.dark
-              ? const Color(0xFF1E1815)
-              : const Color(0xFFFDFCFB),
-          child: Material(
-            type: MaterialType.transparency,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (showDragHandle)
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 10, bottom: 6),
-                      width: 40,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: scheme.onSurface.withValues(alpha: 0.22),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  ),
-                Flexible(child: builder(ctx)),
-              ],
+    builder: (ctx) => Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: _SheetSurface(handle: showDragHandle, child: builder(ctx)),
+    ),
+  );
+}
+
+class _SheetSurface extends StatelessWidget {
+  const _SheetSurface({required this.handle, required this.child});
+  final bool handle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Glass(
+    radius: 32,
+    opacity: 0.94,
+    tint: Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF1E1815)
+        : const Color(0xFFFDFCFB),
+    child: Material(
+      type: MaterialType.transparency,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (handle)
+            Center(
+              child: Container(
+                margin: const EdgeInsets.only(top: 10, bottom: 6),
+                width: 40,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
             ),
-          ),
-        ),
-      );
-    },
+          Flexible(child: child),
+        ],
+      ),
+    ),
   );
 }
 
@@ -164,21 +195,25 @@ class GlassTabBar extends StatelessWidget {
       child: Glass(
         radius: 30,
         padding: const EdgeInsets.all(6),
-        child: Row(
-          children: [
-            for (var i = 0; i < items.length; i++)
-              Expanded(
-                child: _TabButton(
-                  tab: items[i],
-                  selected: i == selectedIndex,
-                  onTap: () {
-                    if (i != selectedIndex) HapticFeedback.selectionClick();
-                    onSelected(i);
-                  },
-                  scheme: scheme,
+        // Labels stay on one line; the bar never grows past the thumb's reach.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2,
+          child: Row(
+            children: [
+              for (var i = 0; i < items.length; i++)
+                Expanded(
+                  child: _TabButton(
+                    tab: items[i],
+                    selected: i == selectedIndex,
+                    onTap: () {
+                      if (i != selectedIndex) HapticFeedback.selectionClick();
+                      onSelected(i);
+                    },
+                    scheme: scheme,
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

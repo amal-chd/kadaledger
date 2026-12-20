@@ -1,0 +1,1672 @@
+{
+ "GET /api/vendor/profile": {
+  "id": "demo_vendor",
+  "businessName": "Demo Kirana Store",
+  "phoneNumber": "9000000001",
+  "language": "English",
+  "currency": "INR",
+  "timezone": "Asia/Kolkata",
+  "upiId": "demokirana@okaxis",
+  "gstin": "32ABCDE1234F1Z9",
+  "stateCode": "32",
+  "address": "Market Road, Thalap, Kannur, Kerala 670002",
+  "invoicePrefix": "DK",
+  "invoiceRoundOff": true,
+  "subscription": {
+   "planType": "LIFETIME",
+   "status": "ACTIVE",
+   "startDate": "2026-11-10T06:45:28.400Z",
+   "source": "LEGACY",
+   "storeAvailable": false,
+   "storeSource": null,
+   "daysLeft": null,
+   "endDate": null
+  },
+  "signInMethods": {
+   "password": true,
+   "google": false,
+   "apple": false
+  },
+  "totalPending": 17658.5
+ },
+ "GET /api/vendor/dashboard": {
+  "totalCustomers": 8,
+  "totalOutstanding": 17658.5,
+  "todaysActivity": {
+   "credits": 120,
+   "payments": 300,
+   "count": 2
+  },
+  "highRiskCustomers": [
+   {
+    "id": "cust_suresh",
+    "name": "Suresh Babu",
+    "phoneNumber": "9605099900",
+    "balance": 6850.75,
+    "creditLimit": 6000,
+    "dueDate": "2026-12-19"
+   },
+   {
+    "id": "cust_joseph",
+    "name": "Joseph Thomas",
+    "phoneNumber": "9562033344",
+    "balance": 5385.25,
+    "creditLimit": 10000,
+    "dueDate": "2026-12-22"
+   },
+   {
+    "id": "cust_ravi",
+    "name": "Ravi Kumar",
+    "phoneNumber": "9447098765",
+    "balance": 3280,
+    "creditLimit": 3000,
+    "dueDate": "2026-12-14"
+   }
+  ],
+  "customerSummary": {
+   "receivableMinor": "1785850",
+   "advancesMinor": "20000",
+   "owingCount": 6,
+   "overdueCount": 2,
+   "topOwing": [
+    {
+     "id": "cust_suresh",
+     "name": "Suresh Babu",
+     "phoneNumber": "9605099900",
+     "balance": 6850.75,
+     "creditLimit": 6000,
+     "dueDate": "2026-12-19"
+    },
+    {
+     "id": "cust_joseph",
+     "name": "Joseph Thomas",
+     "phoneNumber": "9562033344",
+     "balance": 5385.25,
+     "creditLimit": 10000,
+     "dueDate": "2026-12-22"
+    },
+    {
+     "id": "cust_ravi",
+     "name": "Ravi Kumar",
+     "phoneNumber": "9447098765",
+     "balance": 3280,
+     "creditLimit": 3000,
+     "dueDate": "2026-12-14"
+    },
+    {
+     "id": "cust_asha",
+     "name": "Asha Nair",
+     "phoneNumber": "9846012345",
+     "balance": 1212.5,
+     "creditLimit": 5000,
+     "dueDate": null
+    },
+    {
+     "id": "cust_lakshmi",
+     "name": "Lakshmi Menon",
+     "phoneNumber": "9746055566",
+     "balance": 680,
+     "creditLimit": 2000,
+     "dueDate": null
+    }
+   ],
+   "overdueByBalance": [
+    {
+     "id": "cust_suresh",
+     "name": "Suresh Babu",
+     "phoneNumber": "9605099900",
+     "balance": 6850.75,
+     "creditLimit": 6000,
+     "dueDate": "2026-12-19"
+    },
+    {
+     "id": "cust_ravi",
+     "name": "Ravi Kumar",
+     "phoneNumber": "9447098765",
+     "balance": 3280,
+     "creditLimit": 3000,
+     "dueDate": "2026-12-14"
+    }
+   ],
+   "oldestOverdue": [
+    {
+     "id": "cust_ravi",
+     "name": "Ravi Kumar",
+     "phoneNumber": "9447098765",
+     "balance": 3280,
+     "creditLimit": 3000,
+     "dueDate": "2026-12-14"
+    },
+    {
+     "id": "cust_suresh",
+     "name": "Suresh Babu",
+     "phoneNumber": "9605099900",
+     "balance": 6850.75,
+     "creditLimit": 6000,
+     "dueDate": "2026-12-19"
+    }
+   ]
+  }
+ },
+ "GET /api/collections": {
+  "currency": "INR",
+  "today": "2026-12-20",
+  "isPro": true,
+  "outstanding": {
+   "amountMinor": "1785850",
+   "count": 6
+  },
+  "overdue": {
+   "amountMinor": "1013075",
+   "count": 2
+  },
+  "followUpsDue": 0,
+  "aging": [
+   {
+    "label": "Due today or later",
+    "amountMinor": "538525",
+    "count": 1
+   },
+   {
+    "label": "1–30 days overdue",
+    "amountMinor": "1013075",
+    "count": 2
+   },
+   {
+    "label": "31–60 days overdue",
+    "amountMinor": "0",
+    "count": 0
+   },
+   {
+    "label": "61+ days overdue",
+    "amountMinor": "0",
+    "count": 0
+   },
+   {
+    "label": "No due date",
+    "amountMinor": "234250",
+    "count": 3
+   }
+  ],
+  "customers": [
+   {
+    "id": "cust_ravi",
+    "name": "Ravi Kumar",
+    "balanceMinor": "328000",
+    "dueDate": "2026-12-14",
+    "daysOverdue": 6,
+    "followUp": null
+   },
+   {
+    "id": "cust_suresh",
+    "name": "Suresh Babu",
+    "balanceMinor": "685075",
+    "dueDate": "2026-12-19",
+    "daysOverdue": 1,
+    "followUp": null
+   },
+   {
+    "id": "cust_joseph",
+    "name": "Joseph Thomas",
+    "balanceMinor": "538525",
+    "dueDate": "2026-12-22",
+    "daysOverdue": 0,
+    "followUp": null
+   },
+   {
+    "id": "cust_asha",
+    "name": "Asha Nair",
+    "balanceMinor": "121250",
+    "dueDate": null,
+    "daysOverdue": 0,
+    "followUp": null
+   },
+   {
+    "id": "cust_lakshmi",
+    "name": "Lakshmi Menon",
+    "balanceMinor": "68000",
+    "dueDate": null,
+    "daysOverdue": 0,
+    "followUp": null
+   },
+   {
+    "id": "cust_arjun",
+    "name": "Arjun Das",
+    "balanceMinor": "45000",
+    "dueDate": null,
+    "daysOverdue": 0,
+    "followUp": null
+   }
+  ]
+ },
+ "GET /api/transactions": [
+  {
+   "id": "seed_cust_lakshmi_14",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_lakshmi",
+   "type": "PAYMENT",
+   "amount": 300,
+   "amountMinor": "30000",
+   "description": "UPI payment",
+   "date": "2026-12-20T06:45:28.400Z",
+   "createdAt": "2026-12-20T06:45:28.400Z",
+   "customer": {
+    "id": "cust_lakshmi",
+    "name": "Lakshmi Menon",
+    "phoneNumber": "9746055566"
+   }
+  },
+  {
+   "id": "seed_cust_asha_3",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_asha",
+   "type": "CREDIT",
+   "amount": 120,
+   "amountMinor": "12000",
+   "description": "Milk and bread",
+   "date": "2026-12-20T03:45:28.400Z",
+   "createdAt": "2026-12-20T03:45:28.400Z",
+   "customer": {
+    "id": "cust_asha",
+    "name": "Asha Nair",
+    "phoneNumber": "9846012345"
+   }
+  },
+  {
+   "id": "seed_cust_joseph_12",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_joseph",
+   "type": "CREDIT",
+   "amount": 310,
+   "amountMinor": "31000",
+   "description": "Snacks",
+   "date": "2026-12-19T01:45:28.400Z",
+   "createdAt": "2026-12-19T01:45:28.400Z",
+   "customer": {
+    "id": "cust_joseph",
+    "name": "Joseph Thomas",
+    "phoneNumber": "9562033344"
+   }
+  },
+  {
+   "id": "seed_cust_ravi_6",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_ravi",
+   "type": "PAYMENT",
+   "amount": 500,
+   "amountMinor": "50000",
+   "description": "Cash",
+   "date": "2026-12-18T00:45:28.400Z",
+   "createdAt": "2026-12-18T00:45:28.400Z",
+   "customer": {
+    "id": "cust_ravi",
+    "name": "Ravi Kumar",
+    "phoneNumber": "9447098765"
+   }
+  },
+  {
+   "id": "seed_cust_arjun_15",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_arjun",
+   "type": "CREDIT",
+   "amount": 450,
+   "amountMinor": "45000",
+   "description": "Stationery",
+   "date": "2026-12-17T05:45:28.400Z",
+   "createdAt": "2026-12-17T05:45:28.400Z",
+   "customer": {
+    "id": "cust_arjun",
+    "name": "Arjun Das",
+    "phoneNumber": null
+   }
+  },
+  {
+   "id": "seed_cust_meera_19",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_meera",
+   "type": "PAYMENT",
+   "amount": 200,
+   "amountMinor": "20000",
+   "description": "Advance for next order",
+   "date": "2026-12-16T01:45:28.400Z",
+   "createdAt": "2026-12-16T01:45:28.400Z",
+   "customer": {
+    "id": "cust_meera",
+    "name": "Meera Pillai",
+    "phoneNumber": "9037077788"
+   }
+  },
+  {
+   "id": "seed_cust_asha_2",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_asha",
+   "type": "CREDIT",
+   "amount": 842.5,
+   "amountMinor": "84250",
+   "description": "Rice, oil, dal",
+   "date": "2026-12-14T04:45:28.400Z",
+   "createdAt": "2026-12-14T04:45:28.400Z",
+   "customer": {
+    "id": "cust_asha",
+    "name": "Asha Nair",
+    "phoneNumber": "9846012345"
+   }
+  },
+  {
+   "id": "seed_cust_suresh_21",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_suresh",
+   "type": "CREDIT",
+   "amount": 450.75,
+   "amountMinor": "45075",
+   "description": "Groceries",
+   "date": "2026-12-12T06:45:28.400Z",
+   "createdAt": "2026-12-12T06:45:28.400Z",
+   "customer": {
+    "id": "cust_suresh",
+    "name": "Suresh Babu",
+    "phoneNumber": "9605099900"
+   }
+  },
+  {
+   "id": "seed_cust_fatima_8",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_fatima",
+   "type": "PAYMENT",
+   "amount": 640,
+   "amountMinor": "64000",
+   "description": "Settled in cash",
+   "date": "2026-12-11T05:45:28.400Z",
+   "createdAt": "2026-12-11T05:45:28.400Z",
+   "customer": {
+    "id": "cust_fatima",
+    "name": "Fatima Beevi",
+    "phoneNumber": "9895011122"
+   }
+  },
+  {
+   "id": "seed_cust_joseph_11",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_joseph",
+   "type": "CREDIT",
+   "amount": 1875.25,
+   "amountMinor": "187525",
+   "description": "Groceries",
+   "date": "2026-12-09T02:45:28.400Z",
+   "createdAt": "2026-12-09T02:45:28.400Z",
+   "customer": {
+    "id": "cust_joseph",
+    "name": "Joseph Thomas",
+    "phoneNumber": "9562033344"
+   }
+  },
+  {
+   "id": "seed_cust_meera_18",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_meera",
+   "type": "PAYMENT",
+   "amount": 660,
+   "amountMinor": "66000",
+   "description": "Cash",
+   "date": "2026-12-08T02:45:28.400Z",
+   "createdAt": "2026-12-08T02:45:28.400Z",
+   "customer": {
+    "id": "cust_meera",
+    "name": "Meera Pillai",
+    "phoneNumber": "9037077788"
+   }
+  },
+  {
+   "id": "seed_cust_lakshmi_13",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_lakshmi",
+   "type": "CREDIT",
+   "amount": 980,
+   "amountMinor": "98000",
+   "description": "Monthly groceries",
+   "date": "2026-12-06T00:45:28.400Z",
+   "createdAt": "2026-12-06T00:45:28.400Z",
+   "customer": {
+    "id": "cust_lakshmi",
+    "name": "Lakshmi Menon",
+    "phoneNumber": "9746055566"
+   }
+  },
+  {
+   "id": "seed_cust_ravi_5",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_ravi",
+   "type": "CREDIT",
+   "amount": 1480,
+   "amountMinor": "148000",
+   "description": "Groceries",
+   "date": "2026-12-05T01:45:28.400Z",
+   "createdAt": "2026-12-05T01:45:28.400Z",
+   "customer": {
+    "id": "cust_ravi",
+    "name": "Ravi Kumar",
+    "phoneNumber": "9447098765"
+   }
+  },
+  {
+   "id": "seed_cust_fatima_7",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_fatima",
+   "type": "CREDIT",
+   "amount": 640,
+   "amountMinor": "64000",
+   "description": "Vegetables",
+   "date": "2026-12-02T06:45:28.400Z",
+   "createdAt": "2026-12-02T06:45:28.400Z",
+   "customer": {
+    "id": "cust_fatima",
+    "name": "Fatima Beevi",
+    "phoneNumber": "9895011122"
+   }
+  },
+  {
+   "id": "seed_cust_asha_1",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_asha",
+   "type": "PAYMENT",
+   "amount": 1000,
+   "amountMinor": "100000",
+   "description": "UPI payment",
+   "date": "2026-11-30T05:45:28.400Z",
+   "createdAt": "2026-11-30T05:45:28.400Z",
+   "customer": {
+    "id": "cust_asha",
+    "name": "Asha Nair",
+    "phoneNumber": "9846012345"
+   }
+  },
+  {
+   "id": "seed_cust_joseph_10",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_joseph",
+   "type": "PAYMENT",
+   "amount": 2000,
+   "amountMinor": "200000",
+   "description": "Bank transfer",
+   "date": "2026-11-29T03:45:28.400Z",
+   "createdAt": "2026-11-29T03:45:28.400Z",
+   "customer": {
+    "id": "cust_joseph",
+    "name": "Joseph Thomas",
+    "phoneNumber": "9562033344"
+   }
+  },
+  {
+   "id": "seed_cust_suresh_20",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_suresh",
+   "type": "CREDIT",
+   "amount": 6400,
+   "amountMinor": "640000",
+   "description": "Bulk order",
+   "date": "2026-11-28T00:45:28.400Z",
+   "createdAt": "2026-11-28T00:45:28.400Z",
+   "customer": {
+    "id": "cust_suresh",
+    "name": "Suresh Babu",
+    "phoneNumber": "9605099900"
+   }
+  },
+  {
+   "id": "seed_cust_ravi_4",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_ravi",
+   "type": "CREDIT",
+   "amount": 2300,
+   "amountMinor": "230000",
+   "description": "Party order",
+   "date": "2026-11-25T02:45:28.400Z",
+   "createdAt": "2026-11-25T02:45:28.400Z",
+   "customer": {
+    "id": "cust_ravi",
+    "name": "Ravi Kumar",
+    "phoneNumber": "9447098765"
+   }
+  },
+  {
+   "id": "seed_cust_meera_16",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_meera",
+   "type": "CREDIT",
+   "amount": 760,
+   "amountMinor": "76000",
+   "description": "Groceries",
+   "date": "2026-11-23T04:45:28.400Z",
+   "createdAt": "2026-11-23T04:45:28.400Z",
+   "customer": {
+    "id": "cust_meera",
+    "name": "Meera Pillai",
+    "phoneNumber": "9037077788"
+   }
+  },
+  {
+   "id": "seed_cust_meera_17",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_meera",
+   "type": "PAYMENT",
+   "amount": 100,
+   "amountMinor": "10000",
+   "description": "Advance",
+   "date": "2026-11-23T03:45:28.400Z",
+   "createdAt": "2026-11-23T03:45:28.400Z",
+   "customer": {
+    "id": "cust_meera",
+    "name": "Meera Pillai",
+    "phoneNumber": "9037077788"
+   }
+  },
+  {
+   "id": "seed_cust_asha_0",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_asha",
+   "type": "CREDIT",
+   "amount": 1250,
+   "amountMinor": "125000",
+   "description": "Monthly groceries",
+   "date": "2026-11-22T06:45:28.400Z",
+   "createdAt": "2026-11-22T06:45:28.400Z",
+   "customer": {
+    "id": "cust_asha",
+    "name": "Asha Nair",
+    "phoneNumber": "9846012345"
+   }
+  },
+  {
+   "id": "seed_cust_joseph_9",
+   "vendorId": "demo_vendor",
+   "customerId": "cust_joseph",
+   "type": "CREDIT",
+   "amount": 5200,
+   "amountMinor": "520000",
+   "description": "Wedding supplies",
+   "date": "2026-11-20T04:45:28.400Z",
+   "createdAt": "2026-11-20T04:45:28.400Z",
+   "customer": {
+    "id": "cust_joseph",
+    "name": "Joseph Thomas",
+    "phoneNumber": "9562033344"
+   }
+  }
+ ],
+ "GET /api/expenses": {
+  "from": "2026-12-01",
+  "to": "2026-12-20",
+  "currency": "INR",
+  "categories": [
+   {
+    "code": "RENT",
+    "label": "Rent"
+   },
+   {
+    "code": "SALARY",
+    "label": "Salary & wages"
+   },
+   {
+    "code": "UTILITIES",
+    "label": "Electricity, water, internet"
+   },
+   {
+    "code": "TRANSPORT",
+    "label": "Transport & delivery"
+   },
+   {
+    "code": "SUPPLIES",
+    "label": "Shop supplies"
+   },
+   {
+    "code": "FOOD",
+    "label": "Tea & food"
+   },
+   {
+    "code": "MAINTENANCE",
+    "label": "Repairs & maintenance"
+   },
+   {
+    "code": "OTHER",
+    "label": "Other"
+   }
+  ],
+  "expenses": [],
+  "summary": {
+   "totalMinor": "0",
+   "count": 0,
+   "byCategory": []
+  }
+ },
+ "GET /api/customers": [
+  {
+   "id": "cust_arjun",
+   "vendorId": "demo_vendor",
+   "name": "Arjun Das",
+   "phoneNumber": null,
+   "phoneSearchKey": null,
+   "balance": 450,
+   "creditLimit": null,
+   "createdAt": "2026-11-10T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "dueDate": null
+  },
+  {
+   "id": "cust_asha",
+   "vendorId": "demo_vendor",
+   "name": "Asha Nair",
+   "phoneNumber": "9846012345",
+   "phoneSearchKey": "9846012345",
+   "balance": 1212.5,
+   "creditLimit": 5000,
+   "createdAt": "2026-11-10T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "dueDate": null
+  },
+  {
+   "id": "cust_fatima",
+   "vendorId": "demo_vendor",
+   "name": "Fatima Beevi",
+   "phoneNumber": "9895011122",
+   "phoneSearchKey": "9895011122",
+   "balance": 0,
+   "creditLimit": null,
+   "createdAt": "2026-11-10T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "dueDate": null
+  },
+  {
+   "id": "cust_joseph",
+   "vendorId": "demo_vendor",
+   "name": "Joseph Thomas",
+   "phoneNumber": "9562033344",
+   "phoneSearchKey": "9562033344",
+   "balance": 5385.25,
+   "creditLimit": 10000,
+   "createdAt": "2026-11-10T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "dueDate": "2026-12-22"
+  },
+  {
+   "id": "cust_lakshmi",
+   "vendorId": "demo_vendor",
+   "name": "Lakshmi Menon",
+   "phoneNumber": "9746055566",
+   "phoneSearchKey": "9746055566",
+   "balance": 680,
+   "creditLimit": 2000,
+   "createdAt": "2026-11-10T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "dueDate": null
+  },
+  {
+   "id": "cust_meera",
+   "vendorId": "demo_vendor",
+   "name": "Meera Pillai",
+   "phoneNumber": "9037077788",
+   "phoneSearchKey": "9037077788",
+   "balance": -200,
+   "creditLimit": 4000,
+   "createdAt": "2026-11-10T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "dueDate": null
+  },
+  {
+   "id": "cust_ravi",
+   "vendorId": "demo_vendor",
+   "name": "Ravi Kumar",
+   "phoneNumber": "9447098765",
+   "phoneSearchKey": "9447098765",
+   "balance": 3280,
+   "creditLimit": 3000,
+   "createdAt": "2026-11-10T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "dueDate": "2026-12-14"
+  },
+  {
+   "id": "cust_suresh",
+   "vendorId": "demo_vendor",
+   "name": "Suresh Babu",
+   "phoneNumber": "9605099900",
+   "phoneSearchKey": "9605099900",
+   "balance": 6850.75,
+   "creditLimit": 6000,
+   "createdAt": "2026-11-10T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "dueDate": "2026-12-19"
+  }
+ ],
+ "GET /api/customers/cust_arjun": {
+  "id": "cust_arjun",
+  "vendorId": "demo_vendor",
+  "name": "Arjun Das",
+  "phoneNumber": null,
+  "phoneSearchKey": null,
+  "balance": 450,
+  "creditLimit": null,
+  "createdAt": "2026-11-10T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "dueDate": null,
+  "transactions": [
+   {
+    "id": "seed_cust_arjun_15",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_arjun",
+    "type": "CREDIT",
+    "amount": 450,
+    "amountMinor": "45000",
+    "description": "Stationery",
+    "date": "2026-12-17T05:45:28.400Z",
+    "createdAt": "2026-12-17T05:45:28.400Z",
+    "customer": {
+     "id": "cust_arjun",
+     "name": "Arjun Das",
+     "phoneNumber": null
+    }
+   }
+  ]
+ },
+ "GET /api/customers/cust_asha": {
+  "id": "cust_asha",
+  "vendorId": "demo_vendor",
+  "name": "Asha Nair",
+  "phoneNumber": "9846012345",
+  "phoneSearchKey": "9846012345",
+  "balance": 1212.5,
+  "creditLimit": 5000,
+  "createdAt": "2026-11-10T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "dueDate": null,
+  "transactions": [
+   {
+    "id": "seed_cust_asha_3",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_asha",
+    "type": "CREDIT",
+    "amount": 120,
+    "amountMinor": "12000",
+    "description": "Milk and bread",
+    "date": "2026-12-20T03:45:28.400Z",
+    "createdAt": "2026-12-20T03:45:28.400Z",
+    "customer": {
+     "id": "cust_asha",
+     "name": "Asha Nair",
+     "phoneNumber": "9846012345"
+    }
+   },
+   {
+    "id": "seed_cust_asha_2",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_asha",
+    "type": "CREDIT",
+    "amount": 842.5,
+    "amountMinor": "84250",
+    "description": "Rice, oil, dal",
+    "date": "2026-12-14T04:45:28.400Z",
+    "createdAt": "2026-12-14T04:45:28.400Z",
+    "customer": {
+     "id": "cust_asha",
+     "name": "Asha Nair",
+     "phoneNumber": "9846012345"
+    }
+   },
+   {
+    "id": "seed_cust_asha_1",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_asha",
+    "type": "PAYMENT",
+    "amount": 1000,
+    "amountMinor": "100000",
+    "description": "UPI payment",
+    "date": "2026-11-30T05:45:28.400Z",
+    "createdAt": "2026-11-30T05:45:28.400Z",
+    "customer": {
+     "id": "cust_asha",
+     "name": "Asha Nair",
+     "phoneNumber": "9846012345"
+    }
+   },
+   {
+    "id": "seed_cust_asha_0",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_asha",
+    "type": "CREDIT",
+    "amount": 1250,
+    "amountMinor": "125000",
+    "description": "Monthly groceries",
+    "date": "2026-11-22T06:45:28.400Z",
+    "createdAt": "2026-11-22T06:45:28.400Z",
+    "customer": {
+     "id": "cust_asha",
+     "name": "Asha Nair",
+     "phoneNumber": "9846012345"
+    }
+   }
+  ]
+ },
+ "GET /api/customers/cust_fatima": {
+  "id": "cust_fatima",
+  "vendorId": "demo_vendor",
+  "name": "Fatima Beevi",
+  "phoneNumber": "9895011122",
+  "phoneSearchKey": "9895011122",
+  "balance": 0,
+  "creditLimit": null,
+  "createdAt": "2026-11-10T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "dueDate": null,
+  "transactions": [
+   {
+    "id": "seed_cust_fatima_8",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_fatima",
+    "type": "PAYMENT",
+    "amount": 640,
+    "amountMinor": "64000",
+    "description": "Settled in cash",
+    "date": "2026-12-11T05:45:28.400Z",
+    "createdAt": "2026-12-11T05:45:28.400Z",
+    "customer": {
+     "id": "cust_fatima",
+     "name": "Fatima Beevi",
+     "phoneNumber": "9895011122"
+    }
+   },
+   {
+    "id": "seed_cust_fatima_7",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_fatima",
+    "type": "CREDIT",
+    "amount": 640,
+    "amountMinor": "64000",
+    "description": "Vegetables",
+    "date": "2026-12-02T06:45:28.400Z",
+    "createdAt": "2026-12-02T06:45:28.400Z",
+    "customer": {
+     "id": "cust_fatima",
+     "name": "Fatima Beevi",
+     "phoneNumber": "9895011122"
+    }
+   }
+  ]
+ },
+ "GET /api/customers/cust_joseph": {
+  "id": "cust_joseph",
+  "vendorId": "demo_vendor",
+  "name": "Joseph Thomas",
+  "phoneNumber": "9562033344",
+  "phoneSearchKey": "9562033344",
+  "balance": 5385.25,
+  "creditLimit": 10000,
+  "createdAt": "2026-11-10T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "dueDate": "2026-12-22",
+  "transactions": [
+   {
+    "id": "seed_cust_joseph_12",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_joseph",
+    "type": "CREDIT",
+    "amount": 310,
+    "amountMinor": "31000",
+    "description": "Snacks",
+    "date": "2026-12-19T01:45:28.400Z",
+    "createdAt": "2026-12-19T01:45:28.400Z",
+    "customer": {
+     "id": "cust_joseph",
+     "name": "Joseph Thomas",
+     "phoneNumber": "9562033344"
+    }
+   },
+   {
+    "id": "seed_cust_joseph_11",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_joseph",
+    "type": "CREDIT",
+    "amount": 1875.25,
+    "amountMinor": "187525",
+    "description": "Groceries",
+    "date": "2026-12-09T02:45:28.400Z",
+    "createdAt": "2026-12-09T02:45:28.400Z",
+    "customer": {
+     "id": "cust_joseph",
+     "name": "Joseph Thomas",
+     "phoneNumber": "9562033344"
+    }
+   },
+   {
+    "id": "seed_cust_joseph_10",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_joseph",
+    "type": "PAYMENT",
+    "amount": 2000,
+    "amountMinor": "200000",
+    "description": "Bank transfer",
+    "date": "2026-11-29T03:45:28.400Z",
+    "createdAt": "2026-11-29T03:45:28.400Z",
+    "customer": {
+     "id": "cust_joseph",
+     "name": "Joseph Thomas",
+     "phoneNumber": "9562033344"
+    }
+   },
+   {
+    "id": "seed_cust_joseph_9",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_joseph",
+    "type": "CREDIT",
+    "amount": 5200,
+    "amountMinor": "520000",
+    "description": "Wedding supplies",
+    "date": "2026-11-20T04:45:28.400Z",
+    "createdAt": "2026-11-20T04:45:28.400Z",
+    "customer": {
+     "id": "cust_joseph",
+     "name": "Joseph Thomas",
+     "phoneNumber": "9562033344"
+    }
+   }
+  ]
+ },
+ "GET /api/customers/cust_lakshmi": {
+  "id": "cust_lakshmi",
+  "vendorId": "demo_vendor",
+  "name": "Lakshmi Menon",
+  "phoneNumber": "9746055566",
+  "phoneSearchKey": "9746055566",
+  "balance": 680,
+  "creditLimit": 2000,
+  "createdAt": "2026-11-10T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "dueDate": null,
+  "transactions": [
+   {
+    "id": "seed_cust_lakshmi_14",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_lakshmi",
+    "type": "PAYMENT",
+    "amount": 300,
+    "amountMinor": "30000",
+    "description": "UPI payment",
+    "date": "2026-12-20T06:45:28.400Z",
+    "createdAt": "2026-12-20T06:45:28.400Z",
+    "customer": {
+     "id": "cust_lakshmi",
+     "name": "Lakshmi Menon",
+     "phoneNumber": "9746055566"
+    }
+   },
+   {
+    "id": "seed_cust_lakshmi_13",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_lakshmi",
+    "type": "CREDIT",
+    "amount": 980,
+    "amountMinor": "98000",
+    "description": "Monthly groceries",
+    "date": "2026-12-06T00:45:28.400Z",
+    "createdAt": "2026-12-06T00:45:28.400Z",
+    "customer": {
+     "id": "cust_lakshmi",
+     "name": "Lakshmi Menon",
+     "phoneNumber": "9746055566"
+    }
+   }
+  ]
+ },
+ "GET /api/customers/cust_meera": {
+  "id": "cust_meera",
+  "vendorId": "demo_vendor",
+  "name": "Meera Pillai",
+  "phoneNumber": "9037077788",
+  "phoneSearchKey": "9037077788",
+  "balance": -200,
+  "creditLimit": 4000,
+  "createdAt": "2026-11-10T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "dueDate": null,
+  "transactions": [
+   {
+    "id": "seed_cust_meera_19",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_meera",
+    "type": "PAYMENT",
+    "amount": 200,
+    "amountMinor": "20000",
+    "description": "Advance for next order",
+    "date": "2026-12-16T01:45:28.400Z",
+    "createdAt": "2026-12-16T01:45:28.400Z",
+    "customer": {
+     "id": "cust_meera",
+     "name": "Meera Pillai",
+     "phoneNumber": "9037077788"
+    }
+   },
+   {
+    "id": "seed_cust_meera_18",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_meera",
+    "type": "PAYMENT",
+    "amount": 660,
+    "amountMinor": "66000",
+    "description": "Cash",
+    "date": "2026-12-08T02:45:28.400Z",
+    "createdAt": "2026-12-08T02:45:28.400Z",
+    "customer": {
+     "id": "cust_meera",
+     "name": "Meera Pillai",
+     "phoneNumber": "9037077788"
+    }
+   },
+   {
+    "id": "seed_cust_meera_16",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_meera",
+    "type": "CREDIT",
+    "amount": 760,
+    "amountMinor": "76000",
+    "description": "Groceries",
+    "date": "2026-11-23T04:45:28.400Z",
+    "createdAt": "2026-11-23T04:45:28.400Z",
+    "customer": {
+     "id": "cust_meera",
+     "name": "Meera Pillai",
+     "phoneNumber": "9037077788"
+    }
+   },
+   {
+    "id": "seed_cust_meera_17",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_meera",
+    "type": "PAYMENT",
+    "amount": 100,
+    "amountMinor": "10000",
+    "description": "Advance",
+    "date": "2026-11-23T03:45:28.400Z",
+    "createdAt": "2026-11-23T03:45:28.400Z",
+    "customer": {
+     "id": "cust_meera",
+     "name": "Meera Pillai",
+     "phoneNumber": "9037077788"
+    }
+   }
+  ]
+ },
+ "GET /api/customers/cust_ravi": {
+  "id": "cust_ravi",
+  "vendorId": "demo_vendor",
+  "name": "Ravi Kumar",
+  "phoneNumber": "9447098765",
+  "phoneSearchKey": "9447098765",
+  "balance": 3280,
+  "creditLimit": 3000,
+  "createdAt": "2026-11-10T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "dueDate": "2026-12-14",
+  "transactions": [
+   {
+    "id": "seed_cust_ravi_6",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_ravi",
+    "type": "PAYMENT",
+    "amount": 500,
+    "amountMinor": "50000",
+    "description": "Cash",
+    "date": "2026-12-18T00:45:28.400Z",
+    "createdAt": "2026-12-18T00:45:28.400Z",
+    "customer": {
+     "id": "cust_ravi",
+     "name": "Ravi Kumar",
+     "phoneNumber": "9447098765"
+    }
+   },
+   {
+    "id": "seed_cust_ravi_5",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_ravi",
+    "type": "CREDIT",
+    "amount": 1480,
+    "amountMinor": "148000",
+    "description": "Groceries",
+    "date": "2026-12-05T01:45:28.400Z",
+    "createdAt": "2026-12-05T01:45:28.400Z",
+    "customer": {
+     "id": "cust_ravi",
+     "name": "Ravi Kumar",
+     "phoneNumber": "9447098765"
+    }
+   },
+   {
+    "id": "seed_cust_ravi_4",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_ravi",
+    "type": "CREDIT",
+    "amount": 2300,
+    "amountMinor": "230000",
+    "description": "Party order",
+    "date": "2026-11-25T02:45:28.400Z",
+    "createdAt": "2026-11-25T02:45:28.400Z",
+    "customer": {
+     "id": "cust_ravi",
+     "name": "Ravi Kumar",
+     "phoneNumber": "9447098765"
+    }
+   }
+  ]
+ },
+ "GET /api/customers/cust_suresh": {
+  "id": "cust_suresh",
+  "vendorId": "demo_vendor",
+  "name": "Suresh Babu",
+  "phoneNumber": "9605099900",
+  "phoneSearchKey": "9605099900",
+  "balance": 6850.75,
+  "creditLimit": 6000,
+  "createdAt": "2026-11-10T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "dueDate": "2026-12-19",
+  "transactions": [
+   {
+    "id": "seed_cust_suresh_21",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_suresh",
+    "type": "CREDIT",
+    "amount": 450.75,
+    "amountMinor": "45075",
+    "description": "Groceries",
+    "date": "2026-12-12T06:45:28.400Z",
+    "createdAt": "2026-12-12T06:45:28.400Z",
+    "customer": {
+     "id": "cust_suresh",
+     "name": "Suresh Babu",
+     "phoneNumber": "9605099900"
+    }
+   },
+   {
+    "id": "seed_cust_suresh_20",
+    "vendorId": "demo_vendor",
+    "customerId": "cust_suresh",
+    "type": "CREDIT",
+    "amount": 6400,
+    "amountMinor": "640000",
+    "description": "Bulk order",
+    "date": "2026-11-28T00:45:28.400Z",
+    "createdAt": "2026-11-28T00:45:28.400Z",
+    "customer": {
+     "id": "cust_suresh",
+     "name": "Suresh Babu",
+     "phoneNumber": "9605099900"
+    }
+   }
+  ]
+ },
+ "GET /api/suppliers": [
+  {
+   "id": "sup_wholesale",
+   "businessId": "demo_vendor",
+   "name": "Malabar Wholesale Traders",
+   "phoneNumber": "9846100200",
+   "currentPayable": 10740.5,
+   "currency": "INR",
+   "dueDate": "2026-12-25",
+   "createdAt": "2026-11-20T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z"
+  },
+  {
+   "id": "sup_dairy",
+   "businessId": "demo_vendor",
+   "name": "Milma Dairy Agent",
+   "phoneNumber": "9447300400",
+   "currentPayable": 2750,
+   "currency": "INR",
+   "dueDate": "2026-12-18",
+   "createdAt": "2026-11-20T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z"
+  }
+ ],
+ "GET /api/suppliers/sup_wholesale": {
+  "id": "sup_wholesale",
+  "businessId": "demo_vendor",
+  "name": "Malabar Wholesale Traders",
+  "phoneNumber": "9846100200",
+  "currentPayable": 10740.5,
+  "currency": "INR",
+  "dueDate": "2026-12-25",
+  "createdAt": "2026-11-20T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "entries": [
+   {
+    "id": "seed_sup_wholesale_24",
+    "vendorId": "demo_vendor",
+    "supplierId": "sup_wholesale",
+    "type": "PURCHASE",
+    "amount": 3240.5,
+    "amountMinor": "324050",
+    "description": "Cooking oil 12 L",
+    "date": "2026-12-17T06:45:28.400Z",
+    "createdAt": "2026-12-17T06:45:28.400Z"
+   },
+   {
+    "id": "seed_sup_wholesale_23",
+    "vendorId": "demo_vendor",
+    "supplierId": "sup_wholesale",
+    "type": "PAYMENT",
+    "amount": 5000,
+    "amountMinor": "500000",
+    "description": "Bank transfer",
+    "date": "2026-12-08T06:45:28.400Z",
+    "createdAt": "2026-12-08T06:45:28.400Z"
+   },
+   {
+    "id": "seed_sup_wholesale_22",
+    "vendorId": "demo_vendor",
+    "supplierId": "sup_wholesale",
+    "type": "PURCHASE",
+    "amount": 12500,
+    "amountMinor": "1250000",
+    "description": "Rice 10 bags, sugar",
+    "date": "2026-11-30T06:45:28.400Z",
+    "createdAt": "2026-11-30T06:45:28.400Z"
+   }
+  ],
+  "hasMore": false
+ },
+ "GET /api/suppliers/sup_dairy": {
+  "id": "sup_dairy",
+  "businessId": "demo_vendor",
+  "name": "Milma Dairy Agent",
+  "phoneNumber": "9447300400",
+  "currentPayable": 2750,
+  "currency": "INR",
+  "dueDate": "2026-12-18",
+  "createdAt": "2026-11-20T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "entries": [
+   {
+    "id": "seed_sup_dairy_26",
+    "vendorId": "demo_vendor",
+    "supplierId": "sup_dairy",
+    "type": "PURCHASE",
+    "amount": 950,
+    "amountMinor": "95000",
+    "description": "Curd and ghee",
+    "date": "2026-12-19T06:45:28.400Z",
+    "createdAt": "2026-12-19T06:45:28.400Z"
+   },
+   {
+    "id": "seed_sup_dairy_25",
+    "vendorId": "demo_vendor",
+    "supplierId": "sup_dairy",
+    "type": "PURCHASE",
+    "amount": 1800,
+    "amountMinor": "180000",
+    "description": "Milk crates",
+    "date": "2026-12-11T06:45:28.400Z",
+    "createdAt": "2026-12-11T06:45:28.400Z"
+   }
+  ],
+  "hasMore": false
+ },
+ "GET /api/items": [
+  {
+   "id": "item_soap",
+   "name": "Bath soap",
+   "nameLower": "bath soap",
+   "sku": null,
+   "hsn": "3401",
+   "unit": "PCS",
+   "gstRateBp": 1800,
+   "taxInclusive": false,
+   "trackStock": true,
+   "salePrice": 42,
+   "salePriceMinor": "4200",
+   "purchasePrice": 34,
+   "purchasePriceMinor": "3400",
+   "stockMilli": 60000,
+   "lowStockMilli": 20000,
+   "archived": false,
+   "createdAt": "2026-11-20T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "gstRate": 18,
+   "stock": 60,
+   "lowStockAlert": 20,
+   "lowStock": false
+  },
+  {
+   "id": "item_oil",
+   "name": "Coconut oil 1 L",
+   "nameLower": "coconut oil 1 l",
+   "sku": null,
+   "hsn": "1513",
+   "unit": "BTL",
+   "gstRateBp": 500,
+   "taxInclusive": false,
+   "trackStock": true,
+   "salePrice": 210,
+   "salePriceMinor": "21000",
+   "purchasePrice": 185,
+   "purchasePriceMinor": "18500",
+   "stockMilli": 6000,
+   "lowStockMilli": 8000,
+   "archived": false,
+   "createdAt": "2026-11-20T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "gstRate": 5,
+   "stock": 6,
+   "lowStockAlert": 8,
+   "lowStock": true
+  },
+  {
+   "id": "item_delivery",
+   "name": "Home delivery",
+   "nameLower": "home delivery",
+   "sku": null,
+   "hsn": "996812",
+   "unit": "OTH",
+   "gstRateBp": 1800,
+   "taxInclusive": false,
+   "trackStock": false,
+   "salePrice": 30,
+   "salePriceMinor": "3000",
+   "purchasePrice": 0,
+   "purchasePriceMinor": "0",
+   "stockMilli": 0,
+   "lowStockMilli": null,
+   "archived": false,
+   "createdAt": "2026-11-20T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "gstRate": 18,
+   "stock": 0,
+   "lowStockAlert": null,
+   "lowStock": false
+  },
+  {
+   "id": "item_rice",
+   "name": "Matta rice 5 kg",
+   "nameLower": "matta rice 5 kg",
+   "sku": null,
+   "hsn": "1006",
+   "unit": "BAG",
+   "gstRateBp": 500,
+   "taxInclusive": false,
+   "trackStock": true,
+   "salePrice": 325,
+   "salePriceMinor": "32500",
+   "purchasePrice": 290,
+   "purchasePriceMinor": "29000",
+   "stockMilli": 24000,
+   "lowStockMilli": 10000,
+   "archived": false,
+   "createdAt": "2026-11-20T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "gstRate": 5,
+   "stock": 24,
+   "lowStockAlert": 10,
+   "lowStock": false
+  },
+  {
+   "id": "item_sugar",
+   "name": "Sugar 1 kg",
+   "nameLower": "sugar 1 kg",
+   "sku": null,
+   "hsn": "1701",
+   "unit": "PAC",
+   "gstRateBp": 500,
+   "taxInclusive": false,
+   "trackStock": true,
+   "salePrice": 48,
+   "salePriceMinor": "4800",
+   "purchasePrice": 42.5,
+   "purchasePriceMinor": "4250",
+   "stockMilli": 40000,
+   "lowStockMilli": 15000,
+   "archived": false,
+   "createdAt": "2026-11-20T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "gstRate": 5,
+   "stock": 40,
+   "lowStockAlert": 15,
+   "lowStock": false
+  },
+  {
+   "id": "item_tea",
+   "name": "Tea powder 250 g",
+   "nameLower": "tea powder 250 g",
+   "sku": null,
+   "hsn": "0902",
+   "unit": "PAC",
+   "gstRateBp": 500,
+   "taxInclusive": false,
+   "trackStock": true,
+   "salePrice": 135,
+   "salePriceMinor": "13500",
+   "purchasePrice": 118,
+   "purchasePriceMinor": "11800",
+   "stockMilli": 18000,
+   "lowStockMilli": 5000,
+   "archived": false,
+   "createdAt": "2026-11-20T06:45:28.400Z",
+   "updatedAt": "2026-12-20T06:45:28.400Z",
+   "gstRate": 5,
+   "stock": 18,
+   "lowStockAlert": 5,
+   "lowStock": false
+  }
+ ],
+ "GET /api/items/item_soap": {
+  "id": "item_soap",
+  "name": "Bath soap",
+  "nameLower": "bath soap",
+  "sku": null,
+  "hsn": "3401",
+  "unit": "PCS",
+  "gstRateBp": 1800,
+  "taxInclusive": false,
+  "trackStock": true,
+  "salePrice": 42,
+  "salePriceMinor": "4200",
+  "purchasePrice": 34,
+  "purchasePriceMinor": "3400",
+  "stockMilli": 60000,
+  "lowStockMilli": 20000,
+  "archived": false,
+  "createdAt": "2026-11-20T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "gstRate": 18,
+  "stock": 60,
+  "lowStockAlert": 20,
+  "lowStock": false,
+  "movements": [
+   {
+    "id": "item_soap_opening",
+    "itemId": "item_soap",
+    "type": "OPENING",
+    "qtyMilli": 60000,
+    "balanceMilli": 60000,
+    "note": "Opening stock",
+    "date": "2026-11-20T06:45:28.400Z",
+    "createdAt": "2026-11-20T06:45:28.400Z",
+    "quantity": 60,
+    "balance": 60
+   }
+  ]
+ },
+ "GET /api/items/item_oil": {
+  "id": "item_oil",
+  "name": "Coconut oil 1 L",
+  "nameLower": "coconut oil 1 l",
+  "sku": null,
+  "hsn": "1513",
+  "unit": "BTL",
+  "gstRateBp": 500,
+  "taxInclusive": false,
+  "trackStock": true,
+  "salePrice": 210,
+  "salePriceMinor": "21000",
+  "purchasePrice": 185,
+  "purchasePriceMinor": "18500",
+  "stockMilli": 6000,
+  "lowStockMilli": 8000,
+  "archived": false,
+  "createdAt": "2026-11-20T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "gstRate": 5,
+  "stock": 6,
+  "lowStockAlert": 8,
+  "lowStock": true,
+  "movements": [
+   {
+    "id": "item_oil_opening",
+    "itemId": "item_oil",
+    "type": "OPENING",
+    "qtyMilli": 6000,
+    "balanceMilli": 6000,
+    "note": "Opening stock",
+    "date": "2026-11-20T06:45:28.400Z",
+    "createdAt": "2026-11-20T06:45:28.400Z",
+    "quantity": 6,
+    "balance": 6
+   }
+  ]
+ },
+ "GET /api/items/item_delivery": {
+  "id": "item_delivery",
+  "name": "Home delivery",
+  "nameLower": "home delivery",
+  "sku": null,
+  "hsn": "996812",
+  "unit": "OTH",
+  "gstRateBp": 1800,
+  "taxInclusive": false,
+  "trackStock": false,
+  "salePrice": 30,
+  "salePriceMinor": "3000",
+  "purchasePrice": 0,
+  "purchasePriceMinor": "0",
+  "stockMilli": 0,
+  "lowStockMilli": null,
+  "archived": false,
+  "createdAt": "2026-11-20T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "gstRate": 18,
+  "stock": 0,
+  "lowStockAlert": null,
+  "lowStock": false,
+  "movements": []
+ },
+ "GET /api/items/item_rice": {
+  "id": "item_rice",
+  "name": "Matta rice 5 kg",
+  "nameLower": "matta rice 5 kg",
+  "sku": null,
+  "hsn": "1006",
+  "unit": "BAG",
+  "gstRateBp": 500,
+  "taxInclusive": false,
+  "trackStock": true,
+  "salePrice": 325,
+  "salePriceMinor": "32500",
+  "purchasePrice": 290,
+  "purchasePriceMinor": "29000",
+  "stockMilli": 24000,
+  "lowStockMilli": 10000,
+  "archived": false,
+  "createdAt": "2026-11-20T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "gstRate": 5,
+  "stock": 24,
+  "lowStockAlert": 10,
+  "lowStock": false,
+  "movements": [
+   {
+    "id": "item_rice_opening",
+    "itemId": "item_rice",
+    "type": "OPENING",
+    "qtyMilli": 24000,
+    "balanceMilli": 24000,
+    "note": "Opening stock",
+    "date": "2026-11-20T06:45:28.400Z",
+    "createdAt": "2026-11-20T06:45:28.400Z",
+    "quantity": 24,
+    "balance": 24
+   }
+  ]
+ },
+ "GET /api/items/item_sugar": {
+  "id": "item_sugar",
+  "name": "Sugar 1 kg",
+  "nameLower": "sugar 1 kg",
+  "sku": null,
+  "hsn": "1701",
+  "unit": "PAC",
+  "gstRateBp": 500,
+  "taxInclusive": false,
+  "trackStock": true,
+  "salePrice": 48,
+  "salePriceMinor": "4800",
+  "purchasePrice": 42.5,
+  "purchasePriceMinor": "4250",
+  "stockMilli": 40000,
+  "lowStockMilli": 15000,
+  "archived": false,
+  "createdAt": "2026-11-20T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "gstRate": 5,
+  "stock": 40,
+  "lowStockAlert": 15,
+  "lowStock": false,
+  "movements": [
+   {
+    "id": "item_sugar_opening",
+    "itemId": "item_sugar",
+    "type": "OPENING",
+    "qtyMilli": 40000,
+    "balanceMilli": 40000,
+    "note": "Opening stock",
+    "date": "2026-11-20T06:45:28.400Z",
+    "createdAt": "2026-11-20T06:45:28.400Z",
+    "quantity": 40,
+    "balance": 40
+   }
+  ]
+ },
+ "GET /api/items/item_tea": {
+  "id": "item_tea",
+  "name": "Tea powder 250 g",
+  "nameLower": "tea powder 250 g",
+  "sku": null,
+  "hsn": "0902",
+  "unit": "PAC",
+  "gstRateBp": 500,
+  "taxInclusive": false,
+  "trackStock": true,
+  "salePrice": 135,
+  "salePriceMinor": "13500",
+  "purchasePrice": 118,
+  "purchasePriceMinor": "11800",
+  "stockMilli": 18000,
+  "lowStockMilli": 5000,
+  "archived": false,
+  "createdAt": "2026-11-20T06:45:28.400Z",
+  "updatedAt": "2026-12-20T06:45:28.400Z",
+  "gstRate": 5,
+  "stock": 18,
+  "lowStockAlert": 5,
+  "lowStock": false,
+  "movements": [
+   {
+    "id": "item_tea_opening",
+    "itemId": "item_tea",
+    "type": "OPENING",
+    "qtyMilli": 18000,
+    "balanceMilli": 18000,
+    "note": "Opening stock",
+    "date": "2026-11-20T06:45:28.400Z",
+    "createdAt": "2026-11-20T06:45:28.400Z",
+    "quantity": 18,
+    "balance": 18
+   }
+  ]
+ },
+ "GET /api/invoices": []
+}

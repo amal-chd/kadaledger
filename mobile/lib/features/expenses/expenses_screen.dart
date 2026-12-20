@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
+import '../../core/adaptive.dart';
 import '../../core/api_client.dart';
 import '../../core/input_formatters.dart';
 import '../../core/money.dart';
@@ -82,7 +83,11 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
     final range = _range;
     final value = ref.watch(expensesProvider(range));
     return Scaffold(
-      appBar: AppBar(title: const Text('Expenses')),
+      appBar: AppBar(
+        // The side bar already leads here and away.
+        automaticallyImplyLeading: !WindowSize.of(context).hasSideNav,
+        title: const Text('Expenses'),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('expenses.add'),
         onPressed: _add,

@@ -20,6 +20,7 @@ import '../features/customers/parties_screen.dart';
 import '../features/suppliers/supplier_detail_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/entries/entries_screen.dart';
+import '../features/home/app_frame.dart';
 import '../features/home/home_shell.dart';
 import '../features/reports/reports_screen.dart';
 import '../features/settings/settings_screen.dart';
@@ -77,39 +78,76 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingScreen()),
-      GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
+      GoRoute(
+        path: '/settings',
+        builder: (_, _) => const AppFrame(
+          section: AppSection.settings,
+          child: SettingsScreen(),
+        ),
+      ),
       GoRoute(
         path: '/settings/subscription',
-        builder: (_, _) => const SubscriptionScreen(),
+        builder: (_, _) => const AppFrame(
+          section: AppSection.settings,
+          child: SubscriptionScreen(),
+        ),
       ),
       GoRoute(
         path: '/settings/gst',
-        builder: (_, _) => const GstSettingsScreen(),
+        builder: (_, _) => const AppFrame(
+          section: AppSection.settings,
+          child: GstSettingsScreen(),
+        ),
       ),
-      GoRoute(path: '/expenses', builder: (_, _) => const ExpensesScreen()),
+      GoRoute(
+        path: '/expenses',
+        builder: (_, _) => const AppFrame(
+          section: AppSection.expenses,
+          child: ExpensesScreen(),
+        ),
+      ),
       GoRoute(
         path: '/collections',
-        builder: (_, _) => const CollectionsScreen(),
+        builder: (_, _) => const AppFrame(
+          section: AppSection.collections,
+          child: CollectionsScreen(),
+        ),
       ),
       GoRoute(
         path: '/items/:id',
-        builder: (_, s) => ItemDetailScreen(id: s.pathParameters['id']!),
+        builder: (_, s) => AppFrame(
+          section: AppSection.billing,
+          child: ItemDetailScreen(id: s.pathParameters['id']!),
+        ),
       ),
       GoRoute(
         path: '/invoices/new',
-        builder: (_, _) => const InvoiceCreateScreen(),
+        builder: (_, _) => const AppFrame(
+          section: AppSection.billing,
+          maxWidth: 1080,
+          child: InvoiceCreateScreen(),
+        ),
       ),
       GoRoute(
         path: '/invoices/:id',
-        builder: (_, s) => InvoiceDetailScreen(id: s.pathParameters['id']!),
+        builder: (_, s) => AppFrame(
+          section: AppSection.billing,
+          child: InvoiceDetailScreen(id: s.pathParameters['id']!),
+        ),
       ),
       GoRoute(
         path: '/customers/:id',
-        builder: (_, s) => CustomerDetailScreen(id: s.pathParameters['id']!),
+        builder: (_, s) => AppFrame(
+          section: AppSection.khata,
+          child: CustomerDetailScreen(id: s.pathParameters['id']!),
+        ),
       ),
       GoRoute(
         path: '/suppliers/:id',
-        builder: (_, s) => SupplierDetailScreen(id: s.pathParameters['id']!),
+        builder: (_, s) => AppFrame(
+          section: AppSection.khata,
+          child: SupplierDetailScreen(id: s.pathParameters['id']!),
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => HomeShell(shell: shell),
@@ -194,4 +232,16 @@ class _Splash extends ConsumerWidget {
             ),
     );
   }
+}
+
+/// The screen for a record's path, for showing it beside a list.
+Widget recordScreen(String path) {
+  final [_, kind, id] = path.split('/');
+  return switch (kind) {
+    'customers' => CustomerDetailScreen(id: id),
+    'suppliers' => SupplierDetailScreen(id: id),
+    'items' => ItemDetailScreen(id: id),
+    'invoices' => InvoiceDetailScreen(id: id),
+    _ => throw ArgumentError.value(path, 'path'),
+  };
 }

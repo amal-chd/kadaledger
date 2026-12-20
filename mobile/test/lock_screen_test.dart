@@ -9,8 +9,10 @@ void main() {
   testWidgets('"Forgot PIN?" shows sign-out choices without overflowing', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(360, 780));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 780);
+    addTearDown(tester.view.reset);
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(
       ProviderScope(
