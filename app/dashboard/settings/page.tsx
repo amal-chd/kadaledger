@@ -11,9 +11,12 @@ import DriveBackup from '@/components/dashboard/drive-backup';
 import PlanBilling from '@/components/dashboard/plan-billing';
 import GlassSheet, { fieldCls, labelCls, secondaryBtn } from '@/components/ui/glass-sheet';
 import { useDataRefresh } from '@/contexts/data-refresh-context';
+import { useConfirm } from '@/contexts/confirm-context';
+import { SocialLogo } from '@/components/auth/SocialButtons';
 import { api } from '@/lib/client/api';
+import { SOCIAL_NAMES, socialOffered, startSocial, type SocialProvider } from '@/lib/client/social';
 
-type Profile = { businessName: string; phoneNumber?: string | null; currency: string; upiId?: string | null; signInMethods?: { password?: boolean }; subscription?: { planType?: string } };
+type Profile = { businessName: string; phoneNumber?: string | null; currency: string; upiId?: string | null; signInMethods?: Record<'password' | SocialProvider, boolean>; subscription?: { planType?: string } };
 type Sheet = 'name' | 'upi' | 'gst' | 'password' | 'signout';
 const THEMES = [{ id: 'system', label: 'System', icon: Monitor }, { id: 'light', label: 'Light', icon: Sun }, { id: 'dark', label: 'Dark', icon: Moon }];
 
@@ -21,6 +24,7 @@ const THEMES = [{ id: 'system', label: 'System', icon: Monitor }, { id: 'light',
 export default function SettingsPage() {
     const { theme, setTheme } = useTheme();
     const { triggerRefresh } = useDataRefresh();
+    const confirm = useConfirm();
     const [profile, setProfile] = useState<Profile | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -43,6 +47,20 @@ export default function SettingsPage() {
     const plan = String(profile.subscription?.planType || 'FREE').toLowerCase();
     const symbol = new Intl.NumberFormat('en-IN', { style: 'currency', currency: profile.currency }).formatToParts(0).find((x) => x.type === 'currency')?.value;
     const hasPassword = profile.signInMethods?.password !== false;
+    const connected = (p: SocialProvider) => !!profile.signInMethods?.[p];
+    const providers = (['apple', 'google'] as const).filter((p) => connected(p) || socialOffered.includes(p));
+    const waysIn = [...(hasPassword ? ['your phone number and password'] : []), ...providers.filter(connected).map((p) => SOCIAL_NAMES[p])].join(' or ') || 'the same account';
+    const toggleSocial = async (p: SocialProvider) => {
+        try {
+            if (!connected(p)) return await startSocial(p, { from: 'settings', search: '' });
+            if (!(await confirm({ title: `Disconnect ${SOCIAL_NAMES[p]}?`, body: `${SOCIAL_NAMES[p]} will no longer open this ledger.`, action: 'Disconnect', danger: true }))) return;
+            const { signInMethods } = await api<Pick<Profile, 'signInMethods'>>(`/api/auth/social/link?provider=${p}`, { method: 'DELETE' });
+            setProfile({ ...profile, signInMethods });
+            toast.success(`${SOCIAL_NAMES[p]} disconnected`);
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : 'Could not update your sign-in. Please try again.');
+        }
+    };
 
     return (
         <div className="mx-auto max-w-[720px] space-y-5">
@@ -78,6 +96,10 @@ export default function SettingsPage() {
             <section>
                 <SectionHeader title="Account" />
                 <ul className="panel rows">
+                    {providers.map((p) => (
+                        <Row key={p} onClick={() => toggleSocial(p)} leading={<span className="grid h-11 w-11 shrink-0 place-items-center text-ink dark:text-white"><SocialLogo provider={p} /></span>} title={SOCIAL_NAMES[p]} sub={connected(p) ? 'Opens this ledger' : 'Connect to sign in without a password'}
+                            trailing={<span className="text-sm font-semibold text-brand-strong">{connected(p) ? 'Disconnect' : 'Connect'}</span>} />
+                    ))}
                     {hasPassword && <Row chevron onClick={() => setSheet('password')} leading={<IconTile icon={LockKeyhole} />} title="Change password" />}
                     <Row onClick={() => setSheet('signout')} leading={<IconTile icon={LogOut} tone="bg-red-600/10 text-red-600" />} title={<span className="text-red-600">Sign out</span>} />
                     <Row chevron href="/legal/delete-account" leading={<IconTile icon={UserRoundX} />} title="Request account deletion" />
@@ -96,7 +118,7 @@ export default function SettingsPage() {
             <GlassSheet open={sheet === 'gst'} onClose={close} title="GST details"><GstSettingsForm onSaved={close} /></GlassSheet>
             <GlassSheet open={sheet === 'password'} onClose={close} title="Change password"><ChangePasswordForm onSaved={close} /></GlassSheet>
             <GlassSheet open={sheet === 'signout'} onClose={close} title="Sign out?">
-                <p className="text-sm text-slate-600">Your ledger stays safe. Sign in again at any time with {hasPassword ? 'your phone number and password' : 'the same account'}.</p>
+                <p className="text-sm text-slate-600">Your ledger stays safe. Sign in again at any time with {waysIn}.</p>
                 <div className="mt-5 grid grid-cols-2 gap-3"><button type="button" onClick={close} className={secondaryBtn}>Cancel</button><button type="button" onClick={signOut} className={`${brandBtn} !h-12`}>Sign out</button></div>
             </GlassSheet>
         </div>

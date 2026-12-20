@@ -19,13 +19,19 @@ class AppConfig {
   static const String publicSiteUrl = 'https://ledger.thekada.in';
 
   /// Google OAuth client ids for this app. They are public identifiers, not
-  /// secrets. When both are set, also add the iOS one, reversed, as a URL
+  /// secrets. Android needs only the server one. Also add the iOS one, reversed, as a URL
   /// scheme in ios/Runner/Info.plist: Google's SDK stops the app without it
   /// (test/social_sign_in_test.dart checks this).
   static const googleIosClientId = '';
   static const googleServerClientId = '';
   static bool get googleSignInReady =>
-      googleIosClientId.isNotEmpty && googleServerClientId.isNotEmpty;
+      googleServerClientId.isNotEmpty &&
+      (defaultTargetPlatform != TargetPlatform.iOS ||
+          googleIosClientId.isNotEmpty);
+
+  /// Apple's Services ID, which Android needs because it signs in through
+  /// Apple's web page. iPhones use the app's own id instead.
+  static const appleServicesId = '';
 
   static const Duration requestTimeout = Duration(seconds: 20);
 }

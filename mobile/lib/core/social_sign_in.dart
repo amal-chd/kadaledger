@@ -39,10 +39,13 @@ class SocialSignInException implements Exception {
 class SocialSignIn {
   static Future<void>? _googleReady;
 
-  /// What to offer on this phone. Apple's own sheet exists only on Apple
-  /// devices. Release builds leave Google out until its client ids are set.
+  static bool get _android => defaultTargetPlatform == TargetPlatform.android;
+
+  /// What to offer on this phone. Release builds leave out a provider whose
+  /// ids aren't set; Apple on an iPhone needs none.
   List<SocialProvider> get offered => [
-    if (defaultTargetPlatform == TargetPlatform.iOS) SocialProvider.apple,
+    if (!_android || AppConfig.appleServicesId.isNotEmpty || kDebugMode)
+      SocialProvider.apple,
     if (AppConfig.googleSignInReady || kDebugMode) SocialProvider.google,
   ];
 
@@ -53,8 +56,15 @@ class SocialSignIn {
   };
 
   Future<SocialCredential?> _apple() async {
-    const failed = SocialSignInException(
-      'Apple sign-in did not finish. Check that this device is signed in to an Apple Account, then try again.',
+    if (_android && AppConfig.appleServicesId.isEmpty) {
+      throw const SocialSignInException(
+        "Apple sign-in isn't set up in this build yet.",
+      );
+    }
+    final failed = SocialSignInException(
+      _android
+          ? 'Apple sign-in did not finish. Please try again.'
+          : 'Apple sign-in did not finish. Check that this device is signed in to an Apple Account, then try again.',
     );
     final nonce = generateNonce();
     try {
@@ -62,6 +72,16 @@ class SocialSignIn {
       final c = await SignInWithApple.getAppleIDCredential(
         scopes: const [],
         nonce: sha256.convert(utf8.encode(nonce)).toString(),
+        // Android has no Apple sheet: Apple's web page answers our server,
+        // which hands the token back to the app.
+        webAuthenticationOptions: _android
+            ? WebAuthenticationOptions(
+                clientId: AppConfig.appleServicesId,
+                redirectUri: Uri.parse(
+                  '${AppConfig.publicSiteUrl}/api/auth/apple/callback',
+                ),
+              )
+            : null,
       );
       final token = c.identityToken;
       if (token == null) throw failed;

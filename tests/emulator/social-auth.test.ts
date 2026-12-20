@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import { getJwtPayload, verifyVendorToken } from '@/lib/auth';
 import { POST as register } from '@/app/api/auth/register/route';
 import { POST as social } from '@/app/api/auth/social/route';
+import { POST as appleCallback } from '@/app/api/auth/apple/callback/route';
 import { DELETE as unlink, POST as link } from '@/app/api/auth/social/link/route';
 
 const real = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -107,4 +108,36 @@ test('an account cannot be moved between ledgers, nor its only way in removed', 
     expect((await admin.firestore().doc(`vendors/${mine.vendor.id}`).get()).get('signInProviders.google')).toBeTruthy();
     as(other.vendor.id);
     expect((await link(post({ provider: 'google', idToken }))).status).toBe(409);
+});
+
+test('a web Google token needs its nonce; the Services ID is accepted for Apple', async () => {
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = 'site';
+    process.env.NEXT_PUBLIC_APPLE_SERVICES_ID = 'in.thekada.web';
+    const hash = createHash('sha256').update('right').digest('hex');
+    const web = google(randomUUID(), { aud: 'site', azp: 'site', nonce: hash });
+    expect((await social(post({ provider: 'google', idToken: web, businessName: 'A' }))).status).toBe(401);
+    expect((await social(post({ provider: 'google', idToken: web, nonce: 'wrong', businessName: 'A' }))).status).toBe(401);
+    expect((await social(post({ provider: 'google', idToken: web, nonce: 'right', businessName: 'A' }))).status).toBe(201);
+    // The apps' tokens are made for the site's id too, but by the app.
+    const app = google(randomUUID(), { aud: 'site', azp: 'android-client' });
+    expect((await social(post({ provider: 'google', idToken: app, businessName: 'A' }))).status).toBe(201);
+
+    // One person, two Apple ids of ours: the same ledger.
+    const sub = randomUUID();
+    const onPhone = await (await social(post({ provider: 'apple', idToken: apple(sub, 'right'), nonce: 'right', businessName: 'A' }))).json();
+    const onWeb = google(sub, { iss: 'https://appleid.apple.com', aud: 'in.thekada.web', nonce: hash });
+    const back = await social(post({ provider: 'apple', idToken: onWeb, nonce: 'right' }));
+    expect(back.status).toBe(200);
+    expect((await back.json()).vendor.id).toBe(onPhone.vendor.id);
+    delete process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    delete process.env.NEXT_PUBLIC_APPLE_SERVICES_ID;
+});
+
+test("Apple's answer goes back to our Android app and nowhere else", async () => {
+    const res = await appleCallback(new Request('http://t', {
+        method: 'POST', body: new URLSearchParams({ code: 'c', id_token: 'a.b-c', state: '#Intent;package=evil;end', user: '{}' }).toString(),
+    }));
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(
+        'intent://callback?code=c&id_token=a.b-c&state=%23Intent%3Bpackage%3Devil%3Bend#Intent;package=com.thekadaledger.app;scheme=signinwithapple;end');
 });

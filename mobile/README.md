@@ -36,14 +36,7 @@ lib/
 
 Phone and password works without any of this.
 
-**Google.** Release builds hide the button until both ids are set.
-
-1. In Google Cloud, create three OAuth client ids: Web, iOS (bundle `in.thekada.kadaLedger`) and Android (package `com.thekadaledger.app` with the SHA-1 of the signing key; add Play's app-signing SHA-1 too).
-2. In `lib/core/config.dart`, set `googleIosClientId` to the iOS id and `googleServerClientId` to the Web id.
-3. In `ios/Runner/Info.plist`, add the reversed iOS client id as a URL scheme. Google's SDK stops the app without it.
-4. On the server, set `GOOGLE_SIGN_IN_CLIENT_IDS` to the accepted client ids, separated by commas.
-
-**Apple** (iOS only). Turn on Sign in with Apple for the App ID in the Apple developer account, and deploy the server routes.
+Release builds hide a provider until its ids are set in `lib/core/config.dart`. Steps for the website, iPhone and Android: [docs/SIGN_IN_SETUP.md](../docs/SIGN_IN_SETUP.md).
 
 ## Rules the code follows
 

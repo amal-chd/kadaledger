@@ -25,16 +25,19 @@ const PROVIDERS = {
         name: 'Google',
         keys: 'https://www.googleapis.com/oauth2/v3/certs',
         issuer: ['https://accounts.google.com', 'accounts.google.com'] as [string, ...string[]],
-        // The web and iOS OAuth client ids, comma separated.
-        audience: () => list(process.env.GOOGLE_SIGN_IN_CLIENT_IDS),
+        // The web client id, which the apps' tokens are also made for, and any others.
+        audience: () => [...list(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID), ...list(process.env.GOOGLE_SIGN_IN_CLIENT_IDS)],
     },
     apple: {
         name: 'Apple',
         keys: 'https://appleid.apple.com/auth/keys',
         issuer: ['https://appleid.apple.com'] as [string, ...string[]],
-        audience: () => list(process.env.APPLE_SIGN_IN_CLIENT_IDS || process.env.APPLE_BUNDLE_ID || 'in.thekada.kadaLedger'),
+        // The iPhone app's bundle id, and the Services ID used on the web and Android.
+        audience: () => [...list(process.env.NEXT_PUBLIC_APPLE_SERVICES_ID), ...list(process.env.APPLE_SIGN_IN_CLIENT_IDS || process.env.APPLE_BUNDLE_ID || 'in.thekada.kadaLedger')],
     },
 };
+
+export const ANDROID_PACKAGE = 'com.thekadaledger.app';
 
 function list(value: string | undefined): string[] {
     return (value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -95,9 +98,11 @@ export async function verifySocialToken(body: any): Promise<{ provider: SocialPr
         throw failed;
     }
     if (typeof claims.sub !== 'string' || !claims.sub) throw failed;
-    if (provider === 'apple') {
-        // Ties the token to the request the app made, so a captured one is no use.
-        const nonce = typeof body?.nonce === 'string' ? body.nonce : '';
+    // Ties the token to the request that was made, so a captured one is no use.
+    // Google's app SDKs don't take a nonce from us; its web page does.
+    const googleWeb = provider === 'google' && list(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID).includes(claims.azp);
+    const nonce = typeof body?.nonce === 'string' ? body.nonce : '';
+    if (provider === 'apple' || googleWeb || nonce) {
         if (!nonce || claims.nonce !== createHash('sha256').update(nonce).digest('hex')) throw failed;
     }
     return { provider, subject: claims.sub };

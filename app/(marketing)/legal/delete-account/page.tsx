@@ -7,10 +7,10 @@ export const metadata = {
 
 export default function DeleteAccountPage() {
     return (
-        <LegalPage title="Delete your Kada Ledger account" updated="4 December 2026">
+        <LegalPage title="Delete your Kada Ledger account" updated="20 December 2026">
             <section>
                 <h2>Request deletion</h2>
-                <p>Email support using the button below. Include the business name and phone number on your Kada Ledger account so we can verify ownership. Keep your password and one-time codes private.</p>
+                <p>Email support using the button below. Include the business name and phone number on your Kada Ledger account so we can verify ownership. If you sign in with Google or Apple and have no phone number on the account, say which one you use. Keep your password and one-time codes private.</p>
                 <p><a href="mailto:support@thekada.in?subject=Kada%20Ledger%20account%20deletion">Email Kada Ledger support to request deletion</a></p>
             </section>
             <section>

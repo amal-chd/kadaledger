@@ -38,12 +38,21 @@ async function post(path: string, body: unknown, token?: string) {
 
 export const PASSWORD_MIN = 8;
 
+type SocialBody = { provider: 'google' | 'apple'; idToken: string; nonce: string };
+
 export const authApi = {
     login: async (credentials: { phoneNumber: string; password?: string }) =>
         handle(await post('/login', credentials), 'Login failed'),
 
     register: async (credentials: { businessName: string; phoneNumber: string; password?: string }) =>
         handle(await post('/register', credentials), 'Registration failed'),
+
+    /** Throws an AuthRequestError with status 404 when no ledger uses the account and no name was given. */
+    social: async (body: SocialBody & { businessName?: string }) =>
+        handle(await post('/social', body), 'Sign-in failed'),
+
+    connectSocial: async (token: string, body: SocialBody) =>
+        handle(await post('/social/link', body, token), 'Could not connect the account'),
 
     changePassword: async (token: string, currentPassword: string, newPassword: string) =>
         handle(await post('/change-password', { currentPassword, newPassword }, token), 'Could not change password'),

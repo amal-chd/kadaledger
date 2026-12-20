@@ -7,7 +7,7 @@ export const metadata = {
 
 export default function PrivacyPage() {
     return (
-        <LegalPage title="Privacy policy" updated="4 December 2026">
+        <LegalPage title="Privacy policy" updated="20 December 2026">
             <section>
                 <h2>Introduction</h2>
                 <p>At Kada Ledger, we are committed to protecting the privacy of our users. This Privacy Policy outlines how we collect, use, and safeguard your personal and business information when you use our platform.</p>
@@ -29,6 +29,10 @@ export default function PrivacyPage() {
             <section>
                 <h2>How we protect it</h2>
                 <p>All data transmitted between your device and our servers is encrypted in transit (TLS). Records and attachments are stored on Google Cloud (Firebase), which encrypts data at rest. Passwords are never stored in readable form — only as a salted bcrypt hash. Attachments can be opened only by your signed-in account.</p>
+            </section>
+            <section>
+                <h2>Signing in with Google or Apple</h2>
+                <p>You can open your ledger with a Google or Apple account instead of a password. We ask only for proof that the account is yours. We store the permanent account identifier Google or Apple gives us, and we don&apos;t ask for your name, email address, contacts or password from them. Signing in this way doesn&apos;t share your ledger records with them. You can disconnect either one in Settings while another way to sign in remains.</p>
             </section>
             <section>
                 <h2>Subscription payments</h2>

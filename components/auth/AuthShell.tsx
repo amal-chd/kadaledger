@@ -48,6 +48,9 @@ export function AuthAction({ busy, busyLabel, footer, children, onClick }: { bus
         </div>
     );
 }
+export function AuthLegal() {
+    return <p className="mt-2 text-[13px] leading-5 text-slate-600">By creating an account you agree to our <Link href="/legal/terms" className="font-semibold text-brand-strong underline">terms of service</Link> and <Link href="/legal/privacy" className="font-semibold text-brand-strong underline">privacy policy</Link>.</p>;
+}
 export const authLink = 'inline-flex min-h-11 items-center rounded-xl px-3 text-[15px] font-semibold text-brand-strong hover:bg-brand-soft';
 
 export function AuthField({ label, icon: Icon, hint, error, password, ...input }: { label: string; icon?: React.ElementType; hint?: string; error?: string | null; password?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
