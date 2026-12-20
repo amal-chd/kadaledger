@@ -1,14 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { X, Loader2, User, Phone } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import GlassSheet, { fieldCls, labelCls } from '@/components/ui/glass-sheet';
+import { brandBtn } from '@/components/dashboard/ui';
+import { api } from '@/lib/client/api';
 
 interface AddCustomerModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onSuccess: () => void;
-    customer?: any;
+    /** Called with the saved customer before the sheet closes. */
+    onSuccess: (saved?: { id?: string }) => void;
+    customer?: { id: string; name?: string | null; phoneNumber?: string | null };
 }
 
 export default function AddCustomerModal({ isOpen, onClose, onSuccess, customer }: AddCustomerModalProps) {
@@ -23,99 +26,39 @@ export default function AddCustomerModal({ isOpen, onClose, onSuccess, customer 
         }
     }, [isOpen, customer]);
 
-    if (!isOpen) return null;
-
-    const handleSubmit = async (e: React.FormEvent) => {
+    const submit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (loading) return;
         setLoading(true);
-
         try {
-            const token = localStorage.getItem('token');
-            const url = customer ? `/api/customers/${customer.id}` : '/api/customers';
-            const method = customer ? 'PATCH' : 'POST';
-
-            const res = await fetch(url, {
-                method,
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ name, phoneNumber: phone })
+            const saved = await api<{ id?: string }>(customer ? `/api/customers/${encodeURIComponent(customer.id)}` : '/api/customers', {
+                method: customer ? 'PATCH' : 'POST',
+                json: { name, phoneNumber: phone },
             });
-
-            if (res.ok) {
-                toast.success(customer ? 'Customer updated successfully!' : 'Customer added successfully!');
-                setName('');
-                setPhone('');
-                onSuccess();
-                onClose();
-            } else {
-                const data = await res.json();
-                toast.error(data.error || 'Failed to save customer');
-            }
-        } catch (error) {
-            toast.error('Something went wrong');
+            toast.success(customer ? 'Customer saved' : 'Customer added');
+            onSuccess(saved);
+            onClose();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Could not save the customer');
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-            <div className="bg-white dark:bg-[#0f172a] rounded-3xl w-full max-w-md p-6 relative shadow-2xl border border-slate-200 dark:border-white/10">
-
-                <div className="flex items-center justify-between mb-6">
-                    <h2 className="text-xl font-bold text-slate-900 dark:text-white">{customer ? 'Edit Customer' : 'Add New Customer'}</h2>
-                    <button onClick={onClose} className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 transition-colors">
-                        <X size={20} />
-                    </button>
+        <GlassSheet open={isOpen} onClose={onClose} title={customer ? 'Edit customer' : 'Add a customer'}>
+            <form onSubmit={submit} className="space-y-4">
+                <div>
+                    <label className={labelCls} htmlFor="c-name">Name</label>
+                    <input id="c-name" required maxLength={120} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} className={fieldCls} />
                 </div>
-
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <div>
-                        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Customer Name</label>
-                        <div className="relative">
-                            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
-                                <User size={18} />
-                            </span>
-                            <input
-                                type="text"
-                                required
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                placeholder="Enter name"
-                                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl pl-11 pr-4 py-3 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
-                            />
-                        </div>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Phone Number (Optional)</label>
-                        <div className="relative">
-                            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
-                                <Phone size={18} />
-                            </span>
-                            <input
-                                type="tel"
-                                value={phone}
-                                onChange={(e) => setPhone(e.target.value)}
-                                placeholder="Enter phone number"
-                                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl pl-11 pr-4 py-3 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
-                            />
-                        </div>
-                    </div>
-
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full bg-accent hover:bg-accent/90 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed mt-4"
-                    >
-                        {loading && <Loader2 className="animate-spin" size={18} />}
-                        {loading ? 'Saving...' : (customer ? 'Update Customer' : 'Add Customer')}
-                    </button>
-                </form>
-
-            </div>
-        </div>
+                <div>
+                    <label className={labelCls} htmlFor="c-phone">Phone number (optional)</label>
+                    <input id="c-phone" type="tel" inputMode="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98460 12345" className={fieldCls} />
+                    <p className="mt-1.5 text-xs text-slate-500">Needed for calls and WhatsApp reminders.</p>
+                </div>
+                <button disabled={loading} className={`${brandBtn} w-full`}>{loading ? 'Saving…' : customer ? 'Save changes' : 'Add customer'}</button>
+            </form>
+        </GlassSheet>
     );
 }

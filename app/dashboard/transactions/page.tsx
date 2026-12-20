@@ -83,7 +83,7 @@ export default function TransactionsPage() {
         }
     };
 
-    if (error) return <div className="mx-auto max-w-3xl rounded-[20px] border border-red-200 bg-white p-8 text-center text-red-600 dark:bg-white/5">{error} <button onClick={load} className="font-semibold underline">Try again</button></div>;
+    if (error) return <div className="mx-auto max-w-3xl rounded-[22px] border border-red-200 bg-white p-8 text-center text-red-600 dark:bg-white/5">{error} <button onClick={load} className="font-semibold underline">Try again</button></div>;
     const money = (n: number) => formatMoney(n, currency);
     const chips: { id: Filter; label: string }[] = [{ id: 'ALL', label: 'All' }, { id: 'CREDIT', label: 'Credit given' }, { id: 'PAYMENT', label: 'Payments' }];
 
@@ -91,7 +91,7 @@ export default function TransactionsPage() {
         <div className="mx-auto max-w-4xl space-y-5">
             <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">All entries</h1>
+                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Entries</h1>
                     <p className="mt-1 text-sm text-slate-500">Your latest 100 entries across every customer. Export to get all of them.</p>
                 </div>
                 <button onClick={exportAll} disabled={exporting} className="inline-flex h-10 items-center gap-1.5 self-start rounded-xl border border-slate-200 bg-white px-3.5 text-[13px] font-semibold text-ink hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-white sm:self-auto">
@@ -115,8 +115,8 @@ export default function TransactionsPage() {
 
             {entries && visible.length > 0 && (
                 <div className="grid grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-white/5 dark:bg-white/[0.03]"><p className="text-slate-500">Credit given</p><p className="mt-1 font-display text-xl font-bold tabular-nums text-ink dark:text-white">{money(totals.credit)}</p></div>
-                    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-white/5 dark:bg-white/[0.03]"><p className="text-slate-500">Payments received</p><p className="mt-1 font-display text-xl font-bold tabular-nums text-emerald-600">{money(totals.payment)}</p></div>
+                    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-white/5 dark:bg-panel"><p className="text-slate-500">Credit given</p><p className="mt-1 font-display text-xl font-bold tabular-nums text-ink dark:text-white">{money(totals.credit)}</p></div>
+                    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-white/5 dark:bg-panel"><p className="text-slate-500">Payments received</p><p className="mt-1 font-display text-xl font-bold tabular-nums text-emerald-600">{money(totals.payment)}</p></div>
                 </div>
             )}
 
@@ -127,7 +127,7 @@ export default function TransactionsPage() {
                     {groups.map((g) => (
                         <section key={g.label}>
                             <h2 className="px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{g.label}</h2>
-                            <ul className="divide-y divide-slate-100 overflow-hidden rounded-[20px] border border-slate-200/80 bg-white dark:divide-white/5 dark:border-white/5 dark:bg-white/[0.03]">
+                            <ul className="divide-y divide-slate-100 overflow-hidden rounded-[22px] border border-slate-200/80 bg-white dark:divide-white/5 dark:border-white/5 dark:bg-panel">
                                 {g.items.map((tx) => {
                                     const pay = isPay(tx.type);
                                     const cid = tx.customer?.id || tx.customerId;
@@ -155,7 +155,7 @@ export default function TransactionsPage() {
                     ))}
                 </div>
             ) : (
-                <div className="rounded-[24px] border border-dashed border-slate-200 px-6 py-16 text-center dark:border-white/10">
+                <div className="rounded-[22px] border border-dashed border-slate-200 px-6 py-16 text-center dark:border-white/10">
                     <ListOrdered className="mx-auto h-10 w-10 text-slate-300" />
                     <p className="mt-3 font-semibold text-ink dark:text-white">{entries.length ? 'No entries match' : 'No entries yet'}</p>
                     <p className="mt-1 text-sm text-slate-500">{entries.length ? 'Try a different search or type.' : 'Record credit or a payment from a customer’s page.'}</p>

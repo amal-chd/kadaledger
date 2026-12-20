@@ -172,24 +172,13 @@ export default function ReportsPage() {
 
     return (
         <div className="space-y-6 md:space-y-8 animate-fade-in p-4 md:p-0 pb-20 md:pb-10">
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/10 dark:bg-white/5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="font-semibold">Previous-period comparison</h2>
-                    <button type="button" disabled={loading} onClick={() => fetchReport(true)} className="rounded-lg border border-blue-500 px-4 py-2 text-sm font-semibold text-blue-700 disabled:opacity-50 dark:text-blue-200">Compare with Pro</button>
-                </div>
-                {comparisonError && <p role="status" className="mt-3 text-sm">{comparisonError} <Link href="/dashboard/settings#billing" className="font-semibold underline">View billing</Link></p>}
-                {data?.comparison && <p className="mt-3 text-sm">
-                    {data.comparison.startDate} to {data.comparison.endDate} · Credit {inr.format(data.comparison.totalCredit)} · Collected {inr.format(data.comparison.totalPayment)}
-                </p>}
-            </section>
-
             <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Financial Reports</h1>
+                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Statements</h1>
                     <p className="text-slate-500 dark:text-slate-400">Track your business performance and cash flow</p>
                 </div>
                 <div className="flex gap-2">
-                    <button onClick={generatePDF} disabled={!data || loading} className="flex items-center gap-2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2 rounded-xl font-medium hover:opacity-90 transition-opacity disabled:opacity-50">
+                    <button onClick={generatePDF} disabled={!data || loading} className="flex items-center gap-2 fill-brand px-5 py-2.5 rounded-2xl font-semibold transition disabled:opacity-50">
                         <Download size={18} />
                         Export PDF
                     </button>
@@ -237,6 +226,17 @@ export default function ReportsPage() {
                     </button>
                 </div>
             </div>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/10 dark:bg-white/5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="font-semibold">Previous-period comparison</h2>
+                    <button type="button" disabled={loading} onClick={() => fetchReport(true)} className="rounded-lg border border-blue-500 px-4 py-2 text-sm font-semibold text-blue-700 disabled:opacity-50 dark:text-blue-200">Compare with Pro</button>
+                </div>
+                {comparisonError && <p role="status" className="mt-3 text-sm">{comparisonError} <Link href="/dashboard/settings#billing" className="font-semibold underline">View billing</Link></p>}
+                {data?.comparison && <p className="mt-3 text-sm">
+                    {data.comparison.startDate} to {data.comparison.endDate} · Credit {inr.format(data.comparison.totalCredit)} · Collected {inr.format(data.comparison.totalPayment)}
+                </p>}
+            </section>
 
             {/* Results */}
             {data ? (
@@ -290,8 +290,8 @@ export default function ReportsPage() {
                                     cursor={{ fill: 'transparent' }}
                                 />
                                 <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                                <Bar dataKey="credit" name="Credit Given" fill="#ef4444" radius={[4, 4, 0, 0]} />
-                                <Bar dataKey="payment" name="Payment Received" fill="#10b981" radius={[4, 4, 0, 0]} />
+                                <Bar dataKey="credit" name="Credit Given" fill="var(--color-red-600)" radius={[4, 4, 0, 0]} />
+                                <Bar dataKey="payment" name="Payment Received" fill="var(--color-emerald-600)" radius={[4, 4, 0, 0]} />
                             </BarChart>
                         </ResponsiveContainer>
                     </motion.div>

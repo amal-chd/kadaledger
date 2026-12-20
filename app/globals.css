@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./design-system.css";
+@import "./ledger-theme.css";
 
 /* Dark mode follows the theme toggle (next-themes sets .dark on <html>), not only the OS setting. */
 @custom-variant dark (&:where(.dark, .dark *));

@@ -1,0 +1,152 @@
+/*
+ * Kada Ledger product theme: the mobile app's warm paper, ink and terracotta.
+ *
+ * Applies to any page that renders an element with the `kada-app` class (the
+ * dashboard and the sign-in pages). The marketing site keeps the family
+ * palette in design-system.css. Values match mobile/lib/core/theme.dart.
+ *
+ * Neutrals are remapped rather than renamed, so existing slate-* utilities
+ * turn warm without touching every page.
+ */
+:root:has(.kada-app) {
+  --color-ink: #231813;
+  --color-ink-soft: #3a2a22;
+  --color-brand: #b84a22;
+  --color-brand-strong: #a03d19;
+  --color-brand-deep: #5c2410;
+  --color-brand-soft: #f9e9e1;
+  --color-brand-wash: #f3cfbe;
+  --color-paper: #f6f2ee;
+  --color-panel: #ffffff;
+
+  --color-slate-50: #faf7f4;
+  --color-slate-100: #f3ede8;
+  --color-slate-200: #e9e1da;
+  --color-slate-300: #d5c9c0;
+  --color-slate-400: #93847a;
+  --color-slate-500: #74655b;
+  --color-slate-600: #5d4f46;
+  --color-slate-700: #463a33;
+  --color-slate-800: #33281f;
+  --color-slate-900: #231813;
+  --color-slate-950: #120e0c;
+
+  /* Blue was the old accent; it now means terracotta. */
+  --color-blue-50: #fbf0ea;
+  --color-blue-100: #f9e9e1;
+  --color-blue-400: #ef9470;
+  --color-blue-500: #c9592f;
+  --color-blue-600: #b84a22;
+  --color-blue-700: #a03d19;
+
+  /* Payment received / credit owed / needs attention. */
+  --color-emerald-50: #e8f3ec;
+  --color-emerald-100: #d6eadd;
+  --color-emerald-400: #6cc894;
+  --color-emerald-500: #1e8a59;
+  --color-emerald-600: #14744a;
+  --color-emerald-700: #0f5f3c;
+  --color-red-50: #fbeceb;
+  --color-red-100: #f7dad8;
+  --color-red-300: #f3a39d;
+  --color-red-400: #f08d86;
+  --color-red-500: #d03b3b;
+  --color-red-600: #bf2b2b;
+  --color-red-700: #9f2222;
+  --color-amber-600: #9a5200;
+  --color-amber-700: #854700;
+
+  --color-background: #f6f2ee;
+  --color-foreground: #231813;
+  --color-border: #e9e1da;
+  --color-input: #e9e1da;
+  --color-primary: #b84a22;
+  --color-ring: #b84a22;
+
+  background: #f6f2ee;
+}
+
+:root.dark:has(.kada-app:not(.kada-light)) {
+  --color-paper: #120e0c;
+  --color-panel: #1e1815;
+  --color-brand-strong: #ef9470;
+  --color-brand-soft: #3a2218;
+  --color-brand-deep: #ffd9c8;
+
+  --color-slate-50: #241d19;
+  --color-slate-400: #a39389;
+  --color-slate-500: #b3a399;
+  --color-slate-600: #c4b6ad;
+  --color-slate-800: #2a221e;
+  --color-slate-900: #1e1815;
+
+  --color-emerald-600: #6cc894;
+  --color-emerald-700: #6cc894;
+  --color-red-600: #f08d86;
+  --color-red-700: #f08d86;
+  --color-amber-600: #f0b25e;
+  --color-amber-700: #f0b25e;
+
+  --color-background: #120e0c;
+  --color-foreground: #f7f1ec;
+  --color-border: rgb(255 255 255 / 0.08);
+  --color-input: rgb(255 255 255 / 0.12);
+  --color-primary: #ef9470;
+  --color-ring: #ef9470;
+
+  background: #120e0c;
+}
+
+/* A printed document is black on white in both themes. */
+.paper-doc {
+  --color-slate-200: #e9e1da;
+  --color-slate-500: #74655b;
+  --color-slate-600: #5d4f46;
+  --color-slate-900: #231813;
+  --color-foreground: #231813;
+}
+
+.kada-app {
+  background: var(--color-paper);
+}
+
+@layer components {
+  /* Headline balance card: ink, warmed in the corner, ruled like a ledger page. */
+  .ink-card {
+    position: relative;
+    overflow: hidden;
+    border-radius: 28px;
+    color: #fff;
+    background:
+      repeating-linear-gradient(to bottom, transparent 0 27px, rgb(255 255 255 / 0.045) 27px 28px),
+      radial-gradient(120% 140% at 100% 0%, #8a3f20 0%, rgb(138 63 32 / 0) 62%),
+      #2a1c16;
+    box-shadow: 0 18px 36px -20px rgb(35 24 19 / 0.45);
+  }
+  .panel {
+    border-radius: 22px;
+    background: var(--color-panel);
+  }
+  /* Solid fills keep white text readable in both themes. */
+  .fill-brand { background: #b84a22; color: #fff; }
+  .fill-brand:hover { background: #a03d19; }
+  .fill-credit { background: #bf2b2b; color: #fff; }
+  .fill-credit:hover { background: #a82424; }
+  .fill-payment { background: #14744a; color: #fff; }
+  .fill-payment:hover { background: #0f5f3c; }
+}
+
+.kada-app :focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+.kada-app input:focus-visible,
+.kada-app select:focus-visible,
+.kada-app textarea:focus-visible { outline: none; }
+
+/* Glass picks up the paper instead of cool white. */
+:root:has(.kada-app) .glass-sheet { --lg-fill: rgb(255 253 251 / 0.94); }
+:root.dark:has(.kada-app:not(.kada-light)) .glass-sheet { --lg-fill: rgb(30 24 21 / 0.95); }
+:root.dark:has(.kada-app:not(.kada-light)) :is(.liquid-glass, .glass-bar) { --lg-fill: rgb(30 24 21 / 0.72); }
+
+.kada-app :is(input[type='checkbox'], input[type='radio']) { accent-color: #b84a22; }

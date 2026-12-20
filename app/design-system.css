@@ -33,6 +33,9 @@
   --color-brand-deep: #5c2410;   /* text on brand-soft */
   --color-brand-soft: #ffeee4;   /* hero wash, icon tiles, active nav pill */
   --color-brand-wash: #ffd9c4;   /* stronger wash shapes */
+
+  --color-paper: #f6f2ee;        /* app background; see ledger-theme.css */
+  --color-panel: #ffffff;        /* app panels */
 }
 
 /* Floating marketing header: content slides under it so hero colour runs to the top.

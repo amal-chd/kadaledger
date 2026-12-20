@@ -28,18 +28,18 @@ const PLAN_META: Record<string, {
     },
     YEARLY: {
         icon: Crown,
-        color: 'text-purple-400',
-        buttonClass: 'bg-purple-600 hover:bg-purple-500 shadow-lg shadow-purple-600/25',
+        color: 'text-blue-400',
+        buttonClass: 'bg-blue-600 hover:bg-blue-500 shadow-lg shadow-blue-600/25',
         badge: 'Save ~16%',
-        badgeClass: 'bg-purple-600',
+        badgeClass: 'bg-blue-600',
         intervalLabel: '/ year',
     },
     LIFETIME: {
         icon: Sparkles,
         color: 'text-amber-400',
-        buttonClass: 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 shadow-lg shadow-amber-600/25',
+        buttonClass: 'bg-gradient-to-r from-amber-600 to-blue-600 hover:from-amber-500 hover:to-blue-500 shadow-lg shadow-amber-600/25',
         badge: 'Best Value',
-        badgeClass: 'bg-gradient-to-r from-amber-500 to-orange-500',
+        badgeClass: 'bg-gradient-to-r from-amber-500 to-blue-500',
         intervalLabel: 'one-time',
     },
 };
@@ -168,7 +168,7 @@ export default function SubscriptionModal({ isOpen, onClose }: SubscriptionModal
                 src="https://checkout.razorpay.com/v1/checkout.js"
             />
 
-            <div className="bg-[#0f172a] border border-white/10 rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto relative shadow-2xl">
+            <div className="bg-[#0f172a] border border-white/10 rounded-[22px] w-full max-w-4xl max-h-[90vh] overflow-y-auto relative shadow-2xl">
                 <button
                     onClick={onClose}
                     className="absolute top-6 right-6 p-2 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors z-10"

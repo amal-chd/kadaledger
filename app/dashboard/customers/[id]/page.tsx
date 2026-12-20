@@ -1,35 +1,36 @@
 'use client';
 import EntryAttachments from '@/components/dashboard/entry-attachments';
 
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Phone, Plus, Minus, Calendar, Download, MessageSquare, MessageCircle } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Download, MessageCircle, MessageSquare, Pencil, Phone, ReceiptText, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { getDeviceTimeHeaders, getLocalDateInputValue } from '@/lib/client-time';
 import { buildReminder, formatMoney, whatsAppNumber } from '@/lib/client/reminder';
-import { postKhataEntry, newIdempotencyKey } from '@/lib/client/khata-entry';
+import { api } from '@/lib/client/api';
+import { formatDay } from '@/lib/client/dates';
+import AddCustomerModal from '@/components/dashboard/add-customer-modal';
+import { EmptyState, LoadError, Spinner } from '@/components/dashboard/ui';
+import { markRemoved } from '@/components/dashboard/list-detail';
+import { useDataRefresh } from '@/contexts/data-refresh-context';
+import { useQuickAdd } from '@/contexts/quick-add-context';
 
 export default function CustomerDetailsPage() {
     const params = useParams();
     const router = useRouter();
     const [customer, setCustomer] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
-    const [modal, setModal] = useState<{ isOpen: boolean; type: 'CREDIT' | 'PAYMENT' }>({ isOpen: false, type: 'CREDIT' });
-    const [amount, setAmount] = useState('');
-    const [description, setDescription] = useState('');
-    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [editing, setEditing] = useState(false);
+    const { refreshTrigger, triggerRefresh } = useDataRefresh();
+    const { addEntry } = useQuickAdd();
     const [profile, setProfile] = useState<{ businessName?: string; upiId?: string | null; currency?: string }>({});
     const [dueDraft, setDueDraft] = useState('');
-    // One key per entry attempt: reused on retry, reset when the entry changes or succeeds.
-    const entryKey = useRef<string | null>(null);
-    useEffect(() => { entryKey.current = null; }, [amount, modal.type, customer?.id]);
 
-    useEffect(() => {
-        if (params.id) {
-            fetchCustomer();
-        }
-    }, [params.id]);
+    const fetchCustomer = useCallback(() => api(`/api/customers/${encodeURIComponent(String(params.id))}`)
+        .then((c) => { setCustomer(c); setError(null); })
+        .catch((e) => setError(e.message)), [params.id]);
+    useEffect(() => { fetchCustomer(); }, [fetchCustomer, refreshTrigger]);
 
     useEffect(() => {
         fetch('/api/vendor/profile', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
@@ -53,7 +54,7 @@ export default function CustomerDetailsPage() {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return toast.error(data.error || 'Could not save the due date');
         toast.success(value ? 'Due date saved' : 'Due date cleared');
-        fetchCustomer();
+        triggerRefresh('customer');
     };
 
     const undoEntry = async (tx: any) => {
@@ -66,59 +67,20 @@ export default function CustomerDetailsPage() {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return toast.error(data.error || 'Could not undo the entry');
         toast.success('Entry undone — a reversal was added');
-        fetchCustomer();
+        triggerRefresh();
     };
 
-    const fetchCustomer = async () => {
+    const remove = async () => {
+        if (Math.round(Number(customer.balance || 0) * 100) !== 0) return toast.error('This khata still has a balance. Settle it before deleting.');
+        if (!window.confirm(`Delete ${customer.name || 'this customer'} and their entry history? This can't be undone.`)) return;
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`/api/customers/${params.id}`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                const data = await res.json();
-                setCustomer(data);
-            } else {
-                router.push('/dashboard/customers');
-            }
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleTransaction = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (submitting) return;
-        setSubmitting(true);
-        entryKey.current ??= newIdempotencyKey();
-
-        try {
-            const result = await postKhataEntry(
-                {
-                    customerId: customer.id,
-                    amount,
-                    type: modal.type,
-                    description: description || (modal.type === 'CREDIT' ? 'Credit Added' : 'Payment Received'),
-                },
-                { token: localStorage.getItem('token'), idempotencyKey: entryKey.current }
-            );
-
-            if (result.ok) {
-                entryKey.current = null;
-                toast.success('Transaction added successfully!');
-                setModal({ ...modal, isOpen: false });
-                setAmount('');
-                setDescription('');
-                fetchCustomer(); // Refresh data
-            } else {
-                // Keep the key on retryable errors so a retry cannot double-post.
-                if (!result.retryable) entryKey.current = null;
-                toast.error(result.error);
-            }
-        } finally {
-            setSubmitting(false);
+            await api(`/api/customers/${encodeURIComponent(customer.id)}`, { method: 'DELETE' });
+            markRemoved(customer.id);
+            toast.success('Customer deleted');
+            triggerRefresh();
+            router.replace('/dashboard/customers');
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : 'Could not delete the customer');
         }
     };
 
@@ -159,7 +121,7 @@ export default function CustomerDetailsPage() {
             doc.text('Customer Transaction Report', 14, 22);
             doc.setFontSize(11);
             doc.text(`Customer: ${customer.name}`, 14, 30);
-            doc.text(`Phone: ${customer.phoneNumber}`, 14, 36);
+            doc.text(`Phone: ${customer.phoneNumber || '-'}`, 14, 36);
             doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 14, 42);
 
             // Balance summary
@@ -181,8 +143,8 @@ export default function CustomerDetailsPage() {
                 head: headers,
                 body: data,
                 theme: 'grid' as any,
-                headStyles: { fillColor: [37, 99, 235] as [number, number, number] },
-                alternateRowStyles: { fillColor: [240, 250, 255] as [number, number, number] },
+                headStyles: { fillColor: [184, 74, 34] as [number, number, number] },
+                alternateRowStyles: { fillColor: [250, 247, 244] as [number, number, number] },
                 styles: { fontSize: 9 }
             });
 
@@ -194,209 +156,80 @@ export default function CustomerDetailsPage() {
         }
     };
 
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center min-h-[400px]">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-            </div>
-        );
-    }
+    if (error && !customer) return <LoadError message={error} onRetry={fetchCustomer} />;
+    if (!customer) return <Spinner />;
 
-    if (!customer) return null;
+    const balance = Math.round(Number(customer.balance || 0) * 100);
+    const phone = String(customer.phoneNumber || '').trim();
+    const money = (n: number) => formatMoney(n, currency);
+    const overdue = balance > 0 && customer.dueDate && customer.dueDate < getLocalDateInputValue();
+    const entries: any[] = customer.transactions ?? [];
+    const round = 'inline-flex h-11 items-center gap-2 rounded-2xl bg-panel px-3.5 text-sm font-semibold text-ink transition hover:bg-slate-100 dark:text-white dark:hover:bg-white/10';
 
     return (
-        <div className="space-y-8 max-w-5xl mx-auto">
+        <article className="space-y-4">
+            <AddCustomerModal isOpen={editing} customer={customer} onClose={() => setEditing(false)} onSuccess={() => triggerRefresh('customer')} />
 
-            {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                <div className="flex items-center gap-4">
-                    <Link href="/dashboard/customers" className="p-2 hover:bg-slate-100 dark:hover:bg-white/5 rounded-full transition-colors">
-                        <ArrowLeft className="text-slate-500 dark:text-slate-400" />
-                    </Link>
-                    <div>
-                        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">{customer.name}</h1>
-                        <p className="text-slate-500 dark:text-slate-400 text-sm flex items-center gap-2">
-                            <Phone size={14} /> {customer.phoneNumber}
-                        </p>
-                    </div>
+            <header className="flex items-center gap-2">
+                <Link href="/dashboard/customers" aria-label="Back to customers" className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-slate-200/60 lg:hidden dark:hover:bg-white/10"><ArrowLeft className="h-5 w-5" /></Link>
+                <div className="min-w-0 flex-1">
+                    <h1 className="truncate font-display text-2xl font-bold tracking-tight text-ink dark:text-white">{customer.name || 'Unnamed customer'}</h1>
+                    <p className="truncate text-sm text-slate-500">{phone || 'No phone number'}</p>
                 </div>
+                <button type="button" onClick={() => setEditing(true)} aria-label="Edit customer" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-white/10"><Pencil className="h-[18px] w-[18px]" /></button>
+                <button type="button" onClick={remove} aria-label="Delete customer" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-red-50 hover:text-red-600 dark:text-slate-300 dark:hover:bg-red-500/10"><Trash2 className="h-[18px] w-[18px]" /></button>
+            </header>
 
-                <div className="flex items-center gap-3">
-                    <a
-                        href={`tel:${customer.phoneNumber}`}
-                        className="bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 p-3 rounded-xl text-slate-600 dark:text-slate-300 transition-colors"
-                        title="Call"
-                    >
-                        <Phone size={20} />
-                    </a>
-                    <a
-                        href={`sms:${customer.phoneNumber}?body=${encodeURIComponent(reminderText)}`}
-                        className="bg-blue-50 dark:bg-blue-900/10 hover:bg-blue-100 dark:hover:bg-blue-900/20 p-3 rounded-xl text-blue-600 dark:text-blue-400 transition-colors"
-                        title="SMS Reminder"
-                    >
-                        <MessageSquare size={20} />
-                    </a>
-                    <a
-                        href={`https://wa.me/${whatsAppNumber(String(customer.phoneNumber || ''))}?text=${encodeURIComponent(reminderText)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="bg-green-50 dark:bg-green-900/10 hover:bg-green-100 dark:hover:bg-green-900/20 p-3 rounded-xl text-green-600 dark:text-green-400 transition-colors"
-                        title="WhatsApp Reminder"
-                    >
-                        <MessageCircle size={20} />
-                    </a>
+            <section className="ink-card p-5 sm:p-6" aria-label="Balance">
+                <p className="text-sm text-white/75">{balance > 0 ? 'Owes you' : balance < 0 ? 'Paid in advance' : 'All settled'}</p>
+                <p className="mt-1 font-display text-4xl font-bold tracking-tight tabular-nums sm:text-[44px]">{money(Math.abs(balance) / 100)}</p>
+                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl bg-white/10 px-3 py-1 text-sm">
+                    <label htmlFor="due" className={overdue ? 'font-semibold text-[#ffb4ad]' : 'text-white/75'}>{overdue ? 'Was due' : 'Payment due'}</label>
+                    <input id="due" type="date" value={dueDraft} onChange={(e) => setDueDraft(e.target.value)} className="h-9 rounded-lg bg-transparent px-1 !text-sm font-semibold text-white outline-none [color-scheme:dark] focus:ring-2 focus:ring-white/60" />
+                    {dueDraft !== (customer.dueDate || '') && <button type="button" onClick={() => saveDueDate(dueDraft || null)} className="!min-h-9 rounded-xl bg-white px-3 font-semibold text-[#231813]">Save</button>}
+                    {customer.dueDate && dueDraft === customer.dueDate && <button type="button" onClick={() => saveDueDate(null)} className="!min-h-9 rounded-xl px-2 text-white/80 underline">Clear</button>}
                 </div>
+            </section>
+
+            <div className="grid grid-cols-2 gap-3">
+                <button type="button" onClick={() => addEntry('CREDIT', customer)} className="fill-credit flex h-14 items-center justify-center gap-2 rounded-[22px] text-[15px] font-semibold transition"><ArrowUpRight className="h-5 w-5" aria-hidden="true" /> You gave</button>
+                <button type="button" onClick={() => addEntry('PAYMENT', customer)} className="fill-payment flex h-14 items-center justify-center gap-2 rounded-[22px] text-[15px] font-semibold transition"><ArrowDownLeft className="h-5 w-5" aria-hidden="true" /> You got</button>
             </div>
 
-            {/* Balance Card */}
-            <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-3xl p-8 text-white shadow-xl relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
-
-                <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-8">
-                    <div>
-                        <p className="text-blue-100/80 font-medium mb-2">Current Balance</p>
-                        <h2 className="text-5xl font-bold mb-2">{formatMoney(Math.abs(Number(customer.balance || 0)), currency)}</h2>
-                        <p className={`text-sm font-bold px-3 py-1 rounded-full w-fit ${customer.balance < 0 ? 'bg-red-500/20 text-red-100' : 'bg-emerald-500/20 text-emerald-100'}`}>
-                            {customer.balance < 0 ? 'You will Give' : customer.balance > 0 ? 'You will Get' : 'Settled'}
-                        </p>
-                        <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-                            <label htmlFor="due" className="text-blue-100/80">Payment due</label>
-                            <input id="due" type="date" value={dueDraft} onChange={(e) => setDueDraft(e.target.value)}
-                                className="rounded-lg bg-white/15 px-2 py-1 text-white [color-scheme:dark]" />
-                            {dueDraft !== (customer.dueDate || '') && (
-                                <button type="button" onClick={() => saveDueDate(dueDraft || null)} className="rounded-lg bg-white px-3 py-1 font-semibold text-blue-700">Save</button>
-                            )}
-                            {customer.dueDate && dueDraft === customer.dueDate && (
-                                <button type="button" onClick={() => saveDueDate(null)} className="rounded-lg px-2 py-1 text-blue-100 underline">Clear</button>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="flex gap-4">
-                        <button
-                            onClick={() => setModal({ isOpen: true, type: 'CREDIT' })}
-                            className="bg-red-500 hover:bg-red-600 text-white px-8 py-4 rounded-xl font-bold shadow-lg transition-all flex flex-col items-center gap-2 min-w-[140px]"
-                        >
-                            <Minus size={24} />
-                            <span>Gave Credit</span>
-                        </button>
-                        <button
-                            onClick={() => setModal({ isOpen: true, type: 'PAYMENT' })}
-                            className="bg-emerald-500 hover:bg-emerald-600 text-white px-8 py-4 rounded-xl font-bold shadow-lg transition-all flex flex-col items-center gap-2 min-w-[140px]"
-                        >
-                            <Plus size={24} />
-                            <span>Got Payment</span>
-                        </button>
-                    </div>
-                </div>
+            <div className="flex flex-wrap gap-2">
+                {phone && <>
+                    <a href={`https://wa.me/${whatsAppNumber(phone)}?text=${encodeURIComponent(reminderText)}`} target="_blank" rel="noopener noreferrer" className={round}><MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" /> WhatsApp</a>
+                    <a href={`sms:${phone}?body=${encodeURIComponent(reminderText)}`} className={round}><MessageSquare className="h-4 w-4 text-slate-500" aria-hidden="true" /> SMS</a>
+                    <a href={`tel:${phone}`} className={round}><Phone className="h-4 w-4 text-slate-500" aria-hidden="true" /> Call</a>
+                </>}
+                <button type="button" onClick={downloadCustomerPDF} className={round}><Download className="h-4 w-4 text-slate-500" aria-hidden="true" /> Statement PDF</button>
             </div>
 
-            {/* Transactions History */}
-            <div className="bg-white dark:bg-[#0f172a] rounded-3xl border border-slate-200 dark:border-white/5 overflow-hidden">
-                <div className="p-6 border-b border-slate-100 dark:border-white/5 flex items-center justify-between">
-                    <h3 className="font-bold text-slate-900 dark:text-white text-lg">Transaction History</h3>
-                    <button
-                        onClick={downloadCustomerPDF}
-                        className="text-blue-600 dark:text-blue-400 text-sm font-bold flex items-center gap-2 hover:bg-blue-50 dark:hover:bg-blue-900/20 px-4 py-2 rounded-lg transition-colors"
-                    >
-                        <Download size={16} /> PDF Report
-                    </button>
-                </div>
-
-                <div className="divide-y divide-slate-100 dark:divide-white/5">
-                    {customer.transactions?.length > 0 ? (
-                        customer.transactions.map((tx: any) => (
-                            <div key={tx.id} className="p-6 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
-                                <div className="flex items-center gap-4">
-                                    <div className={`w-12 h-12 rounded-full flex items-center justify-center ${(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400'}`}>
-                                        {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? <Plus size={20} /> : <Minus size={20} />}
-                                    </div>
-                                    <div>
-                                        <p className={`font-bold text-slate-900 dark:text-white ${tx.reversedBy ? 'line-through opacity-60' : ''}`}>{tx.description || ((tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'Payment Received' : 'Credit Given')}</p>
-                                        {(tx.reversedBy || tx.reversalOf) && (
-                                            <span className="text-xs font-semibold text-slate-500">{tx.reversedBy ? 'Undone' : 'Reversal'}</span>
-                                        )}
-                                        <p className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                                            <Calendar size={12} /> {new Date(tx.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                        </p>
-                                        {tx.invoiceId && <Link href={`/dashboard/invoices/${tx.invoiceId}`} className="text-xs font-semibold text-[#C4532B] hover:underline">View invoice</Link>}
+            <section className="panel p-1.5" aria-label="Entries">
+                <h2 className="px-3 pb-1 pt-3 font-display text-base font-bold text-ink dark:text-white">Entries</h2>
+                {entries.length ? (
+                    <ul>
+                        {entries.map((tx) => {
+                            const payment = tx.type === 'PAYMENT' || tx.type === 'DEBIT';
+                            return (
+                                <li key={tx.id} className="flex items-start gap-3 rounded-[18px] px-3 py-3">
+                                    <span aria-hidden="true" className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full ${payment ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15' : 'bg-red-50 text-red-600 dark:bg-red-500/15'}`}>{payment ? <ArrowDownLeft className="h-5 w-5" /> : <ArrowUpRight className="h-5 w-5" />}</span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className={`break-words text-[15px] font-semibold text-ink dark:text-white ${tx.reversedBy ? 'line-through opacity-60' : ''}`}>{tx.description || (payment ? 'Payment received' : 'Credit given')}</p>
+                                        <p className="text-[13px] text-slate-500">{formatDay(tx.date)}, {new Date(tx.date).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}{tx.reversedBy ? ' · Undone' : tx.reversalOf ? ' · Reversal' : ''}</p>
+                                        {tx.invoiceId && <Link href={`/dashboard/invoices/${tx.invoiceId}`} className="text-[13px] font-semibold text-brand-strong hover:underline">View invoice</Link>}
                                         <EntryAttachments kind="customer" partyId={String(params.id)} entryId={tx.id} attachments={tx.attachments} onChange={fetchCustomer} />
                                     </div>
-                                </div>
-                                <div className="flex items-center gap-3">
-                                    <span className={`text-lg font-bold ${(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'} ${tx.reversedBy ? 'line-through opacity-60' : ''}`}>
-                                        {(tx.type === 'PAYMENT' || tx.type === 'DEBIT') ? '−' : '+'}{formatMoney(Number(tx.amount), currency)}
-                                    </span>
-                                    {!tx.reversedBy && !tx.reversalOf && tx.source !== 'INVOICE' && (
-                                        <button type="button" onClick={() => undoEntry(tx)} title="Undo this entry"
-                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10">
-                                            Undo
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        ))
-                    ) : (
-                        <div className="p-12 text-center text-slate-500">
-                            No transactions yet. Start by adding one!
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {/* Transaction Modal */}
-            {modal.isOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-                    <div className="bg-white dark:bg-[#0f172a] rounded-3xl w-full max-w-md p-8 relative shadow-2xl border border-slate-200 dark:border-white/10">
-                        <h2 className={`text-2xl font-bold mb-6 ${modal.type === 'PAYMENT' ? 'text-emerald-600' : 'text-red-600'}`}>
-                            {modal.type === 'PAYMENT' ? 'Record Payment' : 'Give Credit'}
-                        </h2>
-
-                        <form onSubmit={handleTransaction} className="space-y-6">
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Amount ({currency})</label>
-                                <input
-                                    type="number"
-                                    required
-                                    value={amount}
-                                    onChange={(e) => setAmount(e.target.value)}
-                                    className="w-full text-3xl font-bold bg-transparent border-b-2 border-slate-200 dark:border-white/10 focus:border-blue-500 focus:outline-none py-2 text-slate-900 dark:text-white placeholder:text-slate-300"
-                                    placeholder="0"
-                                    autoFocus
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Description (Optional)</label>
-                                <input
-                                    type="text"
-                                    value={description}
-                                    onChange={(e) => setDescription(e.target.value)}
-                                    className="w-full bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50"
-                                    placeholder="e.g. Rice, Sugar, etc."
-                                />
-                            </div>
-
-                            <div className="flex gap-4 pt-4">
-                                <button
-                                    type="button"
-                                    onClick={() => setModal({ ...modal, isOpen: false })}
-                                    className="flex-1 py-3.5 rounded-xl font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={submitting}
-                                    className={`flex-1 py-3.5 rounded-xl font-bold text-white shadow-lg transition-all ${modal.type === 'PAYMENT' ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/20' : 'bg-red-600 hover:bg-red-500 shadow-red-600/20'}`}
-                                >
-                                    {submitting ? 'Saving...' : 'Confirm'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-        </div>
+                                    <div className="shrink-0 text-right">
+                                        <p className={`text-[15px] font-bold tabular-nums ${tx.reversedBy ? 'text-slate-400 line-through' : payment ? 'text-emerald-600' : 'text-red-600'}`}>{payment ? '−' : '+'}{money(Number(tx.amount))}</p>
+                                        {!tx.reversedBy && !tx.reversalOf && tx.source !== 'INVOICE' && <button type="button" onClick={() => undoEntry(tx)} className="!min-h-8 rounded-lg px-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10">Undo</button>}
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                ) : <EmptyState icon={ReceiptText} title="No entries yet" body="Record what they took or paid with the buttons above." />}
+            </section>
+        </article>
     );
 }

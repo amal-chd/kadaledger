@@ -245,7 +245,7 @@ export default function DriveBackup() {
                 <DatabaseBackup size={20} className="text-emerald-500" />
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200">Backup &amp; Export</h2>
             </div>
-            <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm space-y-6">
+            <div className="p-6 md:p-8 rounded-[22px] bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm space-y-6">
                 <div>
                     <h3 className="font-semibold text-slate-900 dark:text-white">Download your data</h3>
                     <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
@@ -302,7 +302,7 @@ export default function DriveBackup() {
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                            <button onClick={backupToDrive} disabled={!!busy} className={`${btn} bg-green-600 hover:bg-green-500 text-white shadow-lg shadow-green-600/20`}>
+                            <button onClick={backupToDrive} disabled={!!busy} className={`${btn} bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-green-600/20`}>
                                 {busy === 'drive-backup' ? <Spinner on="drive-backup" /> : <Upload size={20} />}
                                 Back up to Drive
                             </button>

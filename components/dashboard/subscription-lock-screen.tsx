@@ -9,7 +9,7 @@ interface SubscriptionLockScreenProps {
 
 export default function SubscriptionLockScreen({ onRenew }: SubscriptionLockScreenProps) {
     return (
-        <div className="min-h-screen w-full flex flex-col items-center justify-center bg-slate-50 dark:bg-[#020617] p-4 text-center">
+        <div className="min-h-screen w-full flex flex-col items-center justify-center bg-slate-50 dark:bg-panel p-4 text-center">
             <div className="w-24 h-24 rounded-full bg-red-100 dark:bg-red-500/20 text-red-600 dark:text-red-500 flex items-center justify-center mb-8 animate-pulse">
                 <Lock size={48} />
             </div>

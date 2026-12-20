@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import toast, { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { api, ApiError } from '@/lib/client/api';
 import { formatMoney } from '@/lib/client/reminder';
@@ -138,10 +138,9 @@ export default function NewInvoicePage() {
 
     return (
         <form onSubmit={submit} className="mx-auto max-w-6xl space-y-6 pb-16">
-            <Toaster position="bottom-right" />
             <div className="flex items-center gap-3">
                 <Link href="/dashboard/invoices" aria-label="Back to invoices" className="rounded-full p-2 hover:bg-slate-100 dark:hover:bg-white/5"><ArrowLeft className="text-slate-500" /></Link>
-                <h1 className="text-2xl font-bold text-slate-900 dark:text-white">New {gstMode ? 'tax invoice' : 'invoice'}</h1>
+                <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">New {gstMode ? 'tax invoice' : 'invoice'}</h1>
             </div>
             {profile && !gstMode && currency === 'INR' && (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
@@ -149,7 +148,7 @@ export default function NewInvoicePage() {
                 </div>
             )}
 
-            <div className="grid gap-4 rounded-3xl border border-slate-200 p-6 md:grid-cols-3 dark:border-white/5">
+            <div className="panel grid gap-4 rounded-[22px] p-6 md:grid-cols-3">
                 <label className="text-sm md:col-span-1">
                     <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Customer</span>
                     <select required value={customerId} onChange={(e) => pickCustomer(e.target.value)} className={input}>
@@ -187,7 +186,7 @@ export default function NewInvoicePage() {
                 )}
             </div>
 
-            <div className="overflow-x-auto rounded-3xl border border-slate-200 dark:border-white/5">
+            <div className="panel overflow-x-auto rounded-[22px] ">
                 <table className="w-full min-w-[860px] text-sm">
                     <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-white/5">
                         <tr><th className="p-3 w-56">Item</th><th className="p-3">Description</th>{gstMode && <th className="p-3 w-24">HSN</th>}<th className="p-3 w-20">Qty</th><th className="p-3 w-28">Price</th><th className="p-3 w-24">Discount</th><th className="p-3 w-24">{gstMode ? 'GST' : 'Tax %'}</th><th className="w-10" /></tr>
@@ -218,7 +217,7 @@ export default function NewInvoicePage() {
                         ))}
                     </tbody>
                 </table>
-                <button type="button" onClick={() => setLines([...lines, emptyLine()])} className="m-3 flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold text-[#C4532B] hover:bg-orange-50 dark:hover:bg-white/5"><Plus size={16} /> Add line</button>
+                <button type="button" onClick={() => setLines([...lines, emptyLine()])} className="m-3 flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold text-brand-strong hover:bg-blue-50 dark:hover:bg-white/5"><Plus size={16} /> Add line</button>
             </div>
 
             <div className="grid gap-6 md:grid-cols-2">
@@ -226,7 +225,7 @@ export default function NewInvoicePage() {
                     <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Notes / terms (printed on the invoice)</span>
                     <textarea rows={4} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} className={input} />
                 </label>
-                <div className="space-y-2 rounded-3xl bg-slate-50 p-6 text-sm dark:bg-white/5" aria-live="polite">
+                <div className="panel space-y-2 p-6 text-sm" aria-live="polite">
                     {!preview ? <p className="text-slate-500">Enter valid quantities and prices to see totals.</p> : (
                         <>
                             <Row label="Taxable value" value={show(preview.taxable)} />
@@ -242,7 +241,7 @@ export default function NewInvoicePage() {
             {error && error.field !== 'buyerGstin' && <p role="alert" className="text-sm text-red-600">{error.message}</p>}
             <div className="flex justify-end gap-3">
                 <Link href="/dashboard/invoices" className="px-4 py-2.5 text-slate-500">Cancel</Link>
-                <button disabled={busy || !profile} className="rounded-xl bg-[#C4532B] px-6 py-2.5 font-bold text-white hover:bg-[#B4471F] disabled:opacity-50">{busy ? 'Issuing…' : 'Issue invoice'}</button>
+                <button disabled={busy || !profile} className="rounded-xl fill-brand px-6 py-2.5 font-bold text-white disabled:opacity-50">{busy ? 'Issuing…' : 'Issue invoice'}</button>
             </div>
         </form>
     );

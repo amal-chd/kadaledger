@@ -33,7 +33,7 @@ export default function GstPage() {
         <div className="mx-auto max-w-6xl space-y-6 pb-16">
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-900 dark:text-white">GST returns</h1>
+                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">GST returns</h1>
                     <p className="mt-1 max-w-2xl text-sm text-slate-500">GSTR-1 working summary built from the tax invoices you issued. Review it, then file on the GST portal or send the CSVs to your accountant.</p>
                 </div>
                 <label className="text-sm">
@@ -44,10 +44,10 @@ export default function GstPage() {
 
             {error ? (
                 error.field === 'gstin' ? (
-                    <div className="rounded-3xl border border-dashed border-slate-300 p-10 text-center dark:border-white/10">
+                    <div className="rounded-[22px] border border-dashed border-slate-300 p-10 text-center dark:border-white/10">
                         <Landmark className="mx-auto mb-3 text-slate-400" size={36} />
                         <p className="font-semibold text-slate-700 dark:text-slate-200">Add your GSTIN to prepare GST returns</p>
-                        <Link href="/dashboard/settings" className="mt-3 inline-block font-semibold text-[#C4532B] underline">Go to Settings</Link>
+                        <Link href="/dashboard/settings" className="mt-3 inline-block font-semibold text-brand-strong underline">Go to Settings</Link>
                     </div>
                 ) : <div className="rounded-2xl border border-red-200 p-6 text-center text-red-600">{error.message} <button className="underline" onClick={load}>Try again</button></div>
             ) : !data ? (
@@ -90,7 +90,7 @@ export default function GstPage() {
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
     return (
-        <div className="rounded-2xl border border-slate-200 p-4 dark:border-white/5">
+        <div className="panel rounded-2xl p-4">
             <p className="text-xs font-semibold uppercase text-slate-500">{label}</p>
             <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">{value}</p>
             {sub && <p className="text-xs text-slate-500">{sub}</p>}
@@ -99,10 +99,10 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 }
 function Section({ title, onCsv, empty, children }: { title: string; onCsv?: () => void; empty: boolean; children: React.ReactNode }) {
     return (
-        <section className="overflow-hidden rounded-3xl border border-slate-200 dark:border-white/5">
+        <section className="panel overflow-hidden rounded-[22px] ">
             <div className="flex items-center justify-between border-b border-slate-100 p-4 dark:border-white/5">
                 <h2 className="font-bold text-slate-900 dark:text-white">{title}</h2>
-                {onCsv && !empty && <button onClick={onCsv} className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-semibold text-[#C4532B] hover:bg-orange-50 dark:hover:bg-white/5"><Download size={14} /> CSV</button>}
+                {onCsv && !empty && <button onClick={onCsv} className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-semibold text-brand-strong hover:bg-blue-50 dark:hover:bg-white/5"><Download size={14} /> CSV</button>}
             </div>
             {empty ? <p className="p-6 text-sm text-slate-500">Nothing for this month.</p> : <div className="overflow-x-auto">{children}</div>}
         </section>

@@ -57,7 +57,7 @@ export default function CollectionsPage() {
     return <div className="mx-auto max-w-6xl space-y-6 text-ink dark:text-white">
         <header className="flex flex-wrap items-end justify-between gap-3">
             <div>
-                <h1 className="font-display text-3xl font-bold tracking-tight">Collections</h1>
+                <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Collections</h1>
                 <p className={`mt-1 text-sm ${muted}`}>See who owes you and which balances need attention.</p>
             </div>
             {data && <button type="button" className={button} onClick={() => void load()}>Refresh</button>}
@@ -69,7 +69,7 @@ export default function CollectionsPage() {
         {!data && !error && <p role="status" className={muted}>Loading collections…</p>}
         {data && <>
             <dl className={`grid gap-3 ${data.isPro ? 'md:grid-cols-3' : 'sm:grid-cols-2'}`}>
-                <div className="rounded-2xl bg-ink p-5 text-white">
+                <div className="ink-card p-5">
                     <dt className="flex items-center gap-2 text-sm text-slate-200"><CircleDollarSign className="size-4 text-sun" /> To collect</dt>
                     <dd className="mt-2 break-all font-display text-3xl font-bold">{money(data.outstanding.amountMinor)}</dd>
                     <dd className="mt-1 text-sm text-slate-300">{data.outstanding.count} customers with a balance</dd>
@@ -189,7 +189,7 @@ function FollowUpDialog({ row, onClose, onSaved, onRefresh }: { row: CollectionC
             <div className="flex flex-wrap justify-end gap-2">
                 <button type="button" disabled={busy} onClick={onClose} className={button}>Cancel</button>
                 {stale ? <button type="button" onClick={onRefresh} className={button}>Refresh collections</button> :
-                    <button type="submit" disabled={busy} className={`${button} bg-ink text-white hover:bg-ink/90 dark:bg-white dark:text-ink dark:hover:bg-slate-100`}>{busy ? 'Saving…' : 'Save follow-up'}</button>}
+                    <button type="submit" disabled={busy} className={`${button} fill-brand`}>{busy ? 'Saving…' : 'Save follow-up'}</button>}
             </div>
         </form>
     </dialog>;

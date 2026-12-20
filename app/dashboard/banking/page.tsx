@@ -49,7 +49,7 @@ export default function BankAccountsPage() {
         }
     };
 
-    if (error) return <div className="mx-auto max-w-3xl rounded-[20px] border border-red-200 bg-white p-8 text-center text-red-600 dark:bg-white/5">{error} <button onClick={load} className="font-semibold underline">Try again</button></div>;
+    if (error) return <div className="mx-auto max-w-3xl rounded-[22px] border border-red-200 bg-white p-8 text-center text-red-600 dark:bg-white/5">{error} <button onClick={load} className="font-semibold underline">Try again</button></div>;
     const total = (accounts ?? []).reduce((s, a) => s + Math.round(Number(a.statementBalance || 0) * 100), 0) / 100;
 
     return (
@@ -59,22 +59,21 @@ export default function BankAccountsPage() {
                     <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Bank accounts</h1>
                     <p className="mt-1 text-sm text-slate-500">Keep your business accounts and their balances in one place.</p>
                 </div>
-                <button onClick={() => setOpen(true)} className="inline-flex h-10 items-center gap-1.5 self-start rounded-xl bg-ink px-3.5 text-[13px] font-semibold text-white hover:bg-ink-soft dark:bg-white dark:text-ink sm:self-auto"><Plus className="h-4 w-4" strokeWidth={2.5} /> Add account</button>
+                <button onClick={() => setOpen(true)} className="inline-flex h-10 items-center gap-1.5 self-start rounded-xl fill-brand px-3.5 text-[13px] font-semibold text-white sm:self-auto"><Plus className="h-4 w-4" strokeWidth={2.5} /> Add account</button>
             </header>
 
             {!accounts ? (
                 <div className="flex justify-center p-20"><span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" aria-label="Loading" /></div>
             ) : accounts.length ? (
                 <>
-                    <section className="relative overflow-hidden rounded-[24px] bg-ink p-6 text-white">
-                        <div aria-hidden="true" className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand/30 blur-3xl" />
+                    <section className="ink-card p-6">
                         <p className="relative text-sm text-slate-300">Total in {accounts.length} account{accounts.length === 1 ? '' : 's'}</p>
                         <p className="relative mt-2 font-display text-4xl font-bold tracking-tight tabular-nums">{formatMoney(total, currency)}</p>
                         <p className="relative mt-1 text-sm text-slate-400">As last entered for each account</p>
                     </section>
                     <ul className="grid gap-3 md:grid-cols-2">
                         {accounts.map((a) => (
-                            <li key={a.id} className="liquid-glass flex items-center justify-between gap-4 rounded-[20px] p-5">
+                            <li key={a.id} className="liquid-glass flex items-center justify-between gap-4 rounded-[22px] p-5">
                                 <span className="flex min-w-0 items-center gap-3">
                                     <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand-strong dark:bg-brand/15 dark:text-brand-wash"><Landmark className="h-5 w-5" /></span>
                                     <span className="min-w-0">
@@ -91,11 +90,11 @@ export default function BankAccountsPage() {
                     </ul>
                 </>
             ) : (
-                <div className="rounded-[24px] border border-dashed border-slate-200 px-6 py-16 text-center dark:border-white/10">
+                <div className="rounded-[22px] border border-dashed border-slate-200 px-6 py-16 text-center dark:border-white/10">
                     <Landmark className="mx-auto h-10 w-10 text-slate-300" />
                     <p className="mt-3 font-semibold text-ink dark:text-white">No bank accounts yet</p>
                     <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">Add the accounts your shop uses so you can see your money alongside what customers owe and what you owe suppliers.</p>
-                    <button onClick={() => setOpen(true)} className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-xl bg-ink px-4 text-sm font-semibold text-white dark:bg-white dark:text-ink"><Plus className="h-4 w-4" /> Add account</button>
+                    <button onClick={() => setOpen(true)} className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-2xl fill-brand px-4 text-sm font-semibold"><Plus className="h-4 w-4" /> Add account</button>
                 </div>
             )}
 

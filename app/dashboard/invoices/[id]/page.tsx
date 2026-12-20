@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import toast, { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 import { ArrowLeft, Ban, MessageCircle, Printer } from 'lucide-react';
+import { LoadError, Spinner, softBtn } from '@/components/dashboard/ui';
+import { useDataRefresh } from '@/contexts/data-refresh-context';
 import { api } from '@/lib/client/api';
 import { formatMoney, whatsAppNumber } from '@/lib/client/reminder';
 import { GST_STATES } from '@/lib/gst/gst';
@@ -17,11 +19,13 @@ export default function InvoiceDetailPage() {
     const [cancelling, setCancelling] = useState(false);
     const [reason, setReason] = useState('');
 
-    const load = useCallback(() => api(`/api/invoices/${encodeURIComponent(id)}`).then(setInv).catch((e) => setError(e.message)), [id]);
+    const { triggerRefresh } = useDataRefresh();
+
+    const load = useCallback(() => api(`/api/invoices/${encodeURIComponent(id)}`).then((d) => { setInv(d); setError(null); }).catch((e) => setError(e.message)), [id]);
     useEffect(() => { load(); }, [load]);
 
-    if (error) return <div className="p-8 text-center text-red-600">{error}</div>;
-    if (!inv) return <div className="flex justify-center p-16"><div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-500" aria-label="Loading" /></div>;
+    if (error && !inv) return <LoadError message={error} onRetry={load} />;
+    if (!inv) return <Spinner />;
 
     const m = (n: number) => formatMoney(Number(n || 0), inv.currency);
     const gst = inv.gst;
@@ -46,24 +50,24 @@ export default function InvoiceDetailPage() {
             toast.success('Invoice cancelled — balance and stock restored');
             setCancelling(false);
             load();
+            triggerRefresh();
         } catch (err: any) {
             toast.error(err.message);
         }
     };
 
     return (
-        <div className="mx-auto max-w-4xl space-y-6 pb-16">
-            <Toaster position="bottom-right" />
+        <div className="space-y-4">
             <style>{`@media print { body * { visibility: hidden !important; } #invoice-print, #invoice-print * { visibility: visible !important; } #invoice-print { position: absolute; inset: 0; margin: 0; padding: 24px; border: 0; box-shadow: none; } @page { size: A4; margin: 12mm; } }`}</style>
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                    <Link href="/dashboard/invoices" aria-label="Back to invoices" className="rounded-full p-2 hover:bg-slate-100 dark:hover:bg-white/5"><ArrowLeft className="text-slate-500" /></Link>
-                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white">{inv.invoiceNumber}</h1>
+                    <Link href="/dashboard/invoices" aria-label="Back to invoices" className="-ml-2 grid h-11 w-11 place-items-center rounded-full hover:bg-slate-200/60 lg:hidden dark:hover:bg-white/10"><ArrowLeft className="h-5 w-5" /></Link>
+                    <h1 className="font-display text-2xl font-bold tracking-tight text-ink dark:text-white">{inv.invoiceNumber}</h1>
                     {cancelled && <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700 dark:bg-red-500/10 dark:text-red-400">Cancelled</span>}
                 </div>
-                <div className="flex gap-2">
-                    <button onClick={() => window.print()} className="flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-white/20 dark:text-white"><Printer size={16} /> Print / PDF</button>
-                    {!cancelled && <button onClick={share} className="flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-white/20 dark:text-white"><MessageCircle size={16} /> WhatsApp</button>}
+                <div className="flex flex-wrap gap-2">
+                    <button onClick={() => window.print()} className={softBtn}><Printer size={16} /> Print / PDF</button>
+                    {!cancelled && <button onClick={share} className={softBtn}><MessageCircle size={16} /> WhatsApp</button>}
                     {!cancelled && <button onClick={() => setCancelling(true)} className="flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10"><Ban size={16} /> Cancel</button>}
                 </div>
             </div>
@@ -81,7 +85,7 @@ export default function InvoiceDetailPage() {
                 </form>
             )}
 
-            <article id="invoice-print" className="relative rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-900 shadow-sm">
+            <article id="invoice-print" className="paper-doc relative overflow-x-auto rounded-[22px] bg-white p-5 text-sm text-slate-900 sm:p-8">
                 {cancelled && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-7xl font-black uppercase tracking-widest text-red-500/15 -rotate-12">Cancelled</div>}
                 <header className="flex flex-wrap justify-between gap-6 border-b border-slate-200 pb-4">
                     <div>
@@ -92,7 +96,7 @@ export default function InvoiceDetailPage() {
                         {inv.seller?.stateCode && <p className="text-slate-600">State: {GST_STATES[inv.seller.stateCode]} ({inv.seller.stateCode})</p>}
                     </div>
                     <div className="text-right">
-                        <p className="text-2xl font-bold uppercase tracking-wide text-[#B4471F]">{title}</p>
+                        <p className="text-2xl font-bold uppercase tracking-wide text-[#a03d19]">{title}</p>
                         <p>No. <b>{inv.invoiceNumber}</b></p>
                         <p>Date: {invDate(inv.issueDate)}</p>
                         {inv.dueDate && inv.dueDate !== inv.issueDate ? <p>Due: {invDate(inv.dueDate)}</p> : null}
@@ -114,7 +118,7 @@ export default function InvoiceDetailPage() {
                         </div>
                     )}
                 </section>
-                <table className="mt-4 w-full">
+                <table className="mt-4 w-full [&_td]:pr-3 [&_td:last-child]:pr-0 [&_th]:pr-3 [&_th:last-child]:pr-0">
                     <thead className="border-b border-slate-300 text-left text-xs uppercase text-slate-500">
                         <tr>
                             <th className="py-2">#</th><th className="py-2">Item</th>{gst && <th className="py-2">HSN</th>}<th className="py-2 text-right">Qty</th><th className="py-2 text-right">Rate</th>

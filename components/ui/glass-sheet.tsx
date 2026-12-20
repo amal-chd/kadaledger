@@ -24,7 +24,7 @@ export default function GlassSheet({ open, onClose, title, children, wide }: {
     }, [open]);
     if (!open) return null;
     return (
-        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="presentation">
+        <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-4" role="presentation">
             <div className="absolute inset-0 bg-slate-900/30 backdrop-blur-[2px] animate-backdrop-in dark:bg-black/50" onClick={onClose} aria-hidden="true" />
             <div ref={ref} role="dialog" aria-modal="true" aria-label={title}
                 className={`glass-sheet relative max-h-[92dvh] w-full overflow-y-auto !rounded-b-none p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-sheet-in sm:!rounded-[28px] sm:p-6 ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'}`}>
@@ -39,7 +39,7 @@ export default function GlassSheet({ open, onClose, title, children, wide }: {
     );
 }
 
-export const fieldCls = 'h-11 w-full rounded-xl border border-slate-200 bg-white/80 px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/10 dark:bg-white/5 dark:text-white';
+export const fieldCls = 'h-12 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/10 dark:bg-white/5 dark:text-white';
 export const labelCls = 'mb-1.5 block text-[13px] font-medium text-slate-600 dark:text-slate-300';
-export const primaryBtn = 'inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-ink px-5 text-sm font-semibold text-white transition hover:bg-ink-soft disabled:opacity-50 dark:bg-white dark:text-ink';
-export const secondaryBtn = 'inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5';
+export const primaryBtn = 'fill-brand inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl px-5 text-sm font-semibold transition disabled:opacity-50';
+export const secondaryBtn = 'inline-flex h-12 items-center justify-center rounded-2xl bg-slate-100 px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15';

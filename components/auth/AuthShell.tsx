@@ -8,16 +8,13 @@ import BrandLockup from '@/components/brand/BrandLockup';
  */
 export default function AuthShell({ title, lead, points, children }: { title: React.ReactNode; lead: string; points: string[]; children: React.ReactNode }) {
     return (
-        <div className="flex min-h-[100dvh] bg-white font-sans text-slate-700 [color-scheme:light]">
-            <aside className="relative hidden w-[46%] overflow-hidden bg-ink p-12 text-white lg:flex lg:flex-col">
-                <div aria-hidden="true" className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-brand/30 blur-3xl" />
-                <div aria-hidden="true" className="absolute -bottom-32 -left-24 h-80 w-80 rounded-full bg-sun/15 blur-3xl" />
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.04]" style={{ backgroundImage: 'radial-gradient(white 1px, transparent 1px)', backgroundSize: '24px 24px' }} />
+        <div className="kada-app kada-light flex min-h-[100dvh] font-sans text-slate-700 [color-scheme:light]">
+            <aside className="relative ink-card m-3 hidden w-[44%] p-12 lg:!flex lg:flex-col">
                 <Link href="/" aria-label="Kada Ledger home" className="relative z-10 inline-flex w-fit rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sun">
                     <BrandLockup size={36} variant="dark" />
                 </Link>
                 <div className="relative z-10 my-auto max-w-md">
-                    <h2 className="font-display text-4xl font-bold leading-[1.1] tracking-[-0.03em]">{title}</h2>
+                    <h2 className="font-display text-4xl font-bold leading-[1.1] tracking-[-0.03em] !text-white">{title}</h2>
                     <p className="mt-4 text-lg leading-8 text-slate-300">{lead}</p>
                     <ul className="mt-10 space-y-4">
                         {points.map((p) => (
@@ -43,6 +40,6 @@ export default function AuthShell({ title, lead, points, children }: { title: Re
     );
 }
 
-export const authInput = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-[15px] text-ink outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/10';
+export const authInput = 'w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-[15px] text-ink outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/10';
 export const authLabel = 'mb-1.5 block text-sm font-medium text-slate-700';
-export const authButton = 'group flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-white transition-colors hover:bg-ink-soft disabled:cursor-not-allowed disabled:opacity-60';
+export const authButton = 'group flex h-12 w-full items-center justify-center gap-2 rounded-2xl fill-brand text-[15px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60';

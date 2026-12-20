@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import toast, { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 import { AlertTriangle, Package, Plus, Search, X } from 'lucide-react';
+import { BILLING_TABS, SectionTabs } from '@/components/dashboard/ui';
 import { api, ApiError } from '@/lib/client/api';
 import { formatMoney } from '@/lib/client/reminder';
 import { newIdempotencyKey } from '@/lib/client/khata-entry';
@@ -65,13 +66,13 @@ export default function InventoryPage() {
 
     return (
         <div className="mx-auto max-w-6xl space-y-6 pb-16">
-            <Toaster position="bottom-right" />
+            <div className="max-w-sm"><SectionTabs label="Billing" items={BILLING_TABS} /></div>
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Inventory</h1>
+                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Stock</h1>
                     <p className="mt-1 text-sm text-slate-500">Items you sell, stock on hand and every stock movement. Invoices reduce stock automatically.</p>
                 </div>
-                <button onClick={() => setAdding(true)} className="flex items-center gap-2 rounded-xl bg-[#C4532B] px-5 py-2.5 font-bold text-white hover:bg-[#B4471F]"><Plus size={18} /> Add item</button>
+                <button onClick={() => setAdding(true)} className="flex items-center gap-2 rounded-xl fill-brand px-5 py-2.5 font-bold text-white "><Plus size={18} /> Add item</button>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-3">
@@ -99,13 +100,13 @@ export default function InventoryPage() {
             ) : !items ? (
                 <div className="flex justify-center p-16"><div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-500" aria-label="Loading" /></div>
             ) : shown.length === 0 ? (
-                <div className="rounded-3xl border border-dashed border-slate-300 p-12 text-center dark:border-white/10">
+                <div className="rounded-[22px] border border-dashed border-slate-300 p-12 text-center dark:border-white/10">
                     <Package className="mx-auto mb-3 text-slate-400" size={36} />
                     <p className="font-semibold text-slate-700 dark:text-slate-200">{items.length ? 'No items match' : 'No items yet'}</p>
                     {!items.length && <p className="mt-1 text-sm text-slate-500">Add the products you sell to bill faster and track stock.</p>}
                 </div>
             ) : (
-                <div className="overflow-x-auto rounded-3xl border border-slate-200 dark:border-white/5">
+                <div className="panel overflow-x-auto rounded-[22px] ">
                     <table className="w-full text-sm">
                         <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-white/5">
                             <tr><th className="p-4">Item</th><th className="p-4">HSN</th><th className="p-4">GST</th><th className="p-4 text-right">Sale price</th><th className="p-4 text-right">In stock</th></tr>
@@ -139,7 +140,7 @@ export default function InventoryPage() {
 
 function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
     return (
-        <div className="rounded-2xl border border-slate-200 p-5 dark:border-white/5">
+        <div className="panel rounded-2xl p-5">
             <p className="text-xs font-semibold uppercase text-slate-500">{label}</p>
             <p className={`mt-1 text-2xl font-bold ${warn ? 'text-amber-600' : 'text-slate-900 dark:text-white'}`}>{value}</p>
         </div>
@@ -149,7 +150,7 @@ function Stat({ label, value, warn }: { label: string; value: string; warn?: boo
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
-            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 dark:bg-[#151B26]">
+            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[22px] bg-white p-6 dark:bg-panel">
                 <div className="mb-4 flex items-center justify-between">
                     <h2 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h2>
                     <button onClick={onClose} aria-label="Close" className="rounded-full p-1 hover:bg-slate-100 dark:hover:bg-white/10"><X size={18} /></button>
@@ -228,7 +229,7 @@ function ItemForm({ currency, item, onClose, onSaved }: { currency: string; item
                 {fieldError && !['name', 'hsn', 'salePrice', 'purchasePrice', 'openingStock', 'lowStockAlert'].includes(fieldError.field ?? '') && <p className="text-sm text-red-600">{fieldError.message}</p>}
                 <div className="flex justify-end gap-3 pt-2">
                     <button type="button" onClick={onClose} className="px-4 py-2 text-slate-500">Cancel</button>
-                    <button disabled={busy} className="rounded-xl bg-slate-900 px-5 py-2.5 font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-900">{busy ? 'Saving…' : 'Save'}</button>
+                    <button disabled={busy} className="rounded-xl fill-brand px-5 py-2.5 font-semibold text-white disabled:opacity-50 ">{busy ? 'Saving…' : 'Save'}</button>
                 </div>
             </form>
         </Modal>
@@ -276,7 +277,7 @@ function ItemPanel({ item, currency, onClose, onChanged }: { item: Item; currenc
     const d = detail ?? { ...item, movements: [] };
     return (
         <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
-            <aside className="h-full w-full max-w-md overflow-y-auto bg-white p-6 dark:bg-[#151B26]" onClick={(e) => e.stopPropagation()} aria-label={`${item.name} details`}>
+            <aside className="h-full w-full max-w-md overflow-y-auto bg-white p-6 dark:bg-panel" onClick={(e) => e.stopPropagation()} aria-label={`${item.name} details`}>
                 <div className="mb-6 flex items-start justify-between gap-4">
                     <div>
                         <h2 className="text-xl font-bold text-slate-900 dark:text-white">{d.name}</h2>
@@ -290,7 +291,7 @@ function ItemPanel({ item, currency, onClose, onChanged }: { item: Item; currenc
                         <p className="text-3xl font-bold text-slate-900 dark:text-white">{qty(d.stock)} {d.unit}</p>
                         {d.lowStock && <p className="mt-1 text-sm font-semibold text-amber-700">Low — alert at {qty(d.lowStockAlert ?? 0)}</p>}
                         <div className="mt-4 flex flex-wrap gap-2">
-                            <button onClick={() => setMove({ type: 'PURCHASE', quantity: '', note: '' })} className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white dark:bg-white dark:text-slate-900">Stock in</button>
+                            <button onClick={() => setMove({ type: 'PURCHASE', quantity: '', note: '' })} className="rounded-lg fill-brand px-3 py-2 text-sm font-semibold text-white ">Stock in</button>
                             <button onClick={() => setMove({ type: 'ADJUST_OUT', quantity: '', note: '' })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-white/20 dark:text-white">Adjust</button>
                             <button onClick={() => setEditing(true)} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-500">Edit item</button>
                         </div>
@@ -303,7 +304,7 @@ function ItemPanel({ item, currency, onClose, onChanged }: { item: Item; currenc
                 )}
 
                 {move && (
-                    <form onSubmit={saveMove} className="mt-4 space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-white/10" aria-label="Stock change">
+                    <form onSubmit={saveMove} className="panel mt-4 space-y-3 rounded-2xl p-4" aria-label="Stock change">
                         <select value={move.type} onChange={(e) => setMove({ ...move, type: e.target.value as any })} className={input}>
                             <option value="PURCHASE">Stock received (purchase)</option>
                             <option value="ADJUST_IN">Adjust up (count correction)</option>
@@ -313,7 +314,7 @@ function ItemPanel({ item, currency, onClose, onChanged }: { item: Item; currenc
                         <input placeholder={move.type === 'PURCHASE' ? 'Note (optional), e.g. supplier' : 'Reason (required)'} required={move.type !== 'PURCHASE'} maxLength={200} value={move.note} onChange={(e) => setMove({ ...move, note: e.target.value })} className={input} />
                         <div className="flex justify-end gap-2">
                             <button type="button" onClick={() => setMove(null)} className="px-3 py-2 text-slate-500">Cancel</button>
-                            <button disabled={busy} className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-900">{busy ? 'Saving…' : 'Save'}</button>
+                            <button disabled={busy} className="rounded-lg fill-brand px-4 py-2 font-semibold text-white disabled:opacity-50 ">{busy ? 'Saving…' : 'Save'}</button>
                         </div>
                     </form>
                 )}

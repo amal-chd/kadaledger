@@ -99,10 +99,10 @@ export default function PlanBilling() {
 
     return (
         <section id="billing" className="scroll-mt-24 space-y-4">
-            <div className="flex items-center gap-2"><CreditCard size={20} className="text-violet-500" />
+            <div className="flex items-center gap-2"><CreditCard size={20} className="text-blue-500" />
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200">Plan and billing</h2>
             </div>
-            <div className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 dark:border-white/10 dark:bg-white/5 sm:p-8">
+            <div className="space-y-5 rounded-[22px] border border-slate-200 bg-white p-6 dark:border-white/10 dark:bg-white/5 sm:p-8">
                 {showCheckout && <Script src="https://checkout.razorpay.com/v1/checkout.js" onReady={() => setCheckoutReady(true)}
                     onError={() => setError('Razorpay checkout could not load. You can refresh to try again.')} />}
                 {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}

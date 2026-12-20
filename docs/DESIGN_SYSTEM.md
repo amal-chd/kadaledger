@@ -12,7 +12,11 @@ One design language for every product site (Kada Ledger, Sellix, and future prod
 | `components/Footer.tsx` | Ink footer with rounded top | Yes — replace the link groups |
 | `components/brand/BrandLockup.tsx` | Mark + lowercase Outfit wordmark | Per product |
 | `components/auth/AuthShell.tsx` | Split sign-in / sign-up layout | Yes |
-| `app/dashboard/layout.tsx` | App shell: white sidebar, identity card, grouped nav | Pattern |
+| `app/dashboard/layout.tsx` | App frame: bottom tabs under 768px, icon rail to 1279px, labelled side bar from 1280px | Pattern |
+| `components/dashboard/app-nav.tsx` | Side bar, phone tabs, New menu, More sheet | Pattern |
+| `components/dashboard/list-detail.tsx` | List beside the open record from 1024px, one at a time below | Pattern |
+| `components/dashboard/ui.tsx` | Dashboard buttons, rows, filters, loading, empty and error states | Pattern |
+| `app/ledger-theme.css` | Warm paper colours for `.kada-app` only, light and dark; the marketing site is untouched | Pattern |
 
 ## Tokens
 

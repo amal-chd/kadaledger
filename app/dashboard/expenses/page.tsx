@@ -70,7 +70,7 @@ export default function ExpensesPage() {
     return <div className="mx-auto max-w-6xl space-y-6 text-ink dark:text-white">
         <header className="flex flex-wrap items-end justify-between gap-3">
             <div>
-                <h1 className="font-display text-3xl font-bold tracking-tight">Expenses</h1>
+                <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Expenses</h1>
                 <p className={`mt-1 text-sm ${muted}`}>Rent, salaries, bills and other money the shop spends.</p>
             </div>
             <button type="button" className={primaryBtn} onClick={() => setAdding(true)}><Plus className="size-4" /> Add expense</button>
@@ -96,7 +96,7 @@ export default function ExpensesPage() {
 
         {data && <>
             <div className="grid gap-3 md:grid-cols-[1fr_2fr]">
-                <div className="rounded-2xl bg-ink p-5 text-white">
+                <div className="ink-card p-5">
                     <p className="flex items-center gap-2 text-sm text-slate-200"><Wallet className="size-4 text-sun" /> Spent</p>
                     <p className="mt-2 break-all font-display text-3xl font-bold">{money(data.summary.totalMinor)}</p>
                     <p className="mt-1 text-sm text-slate-300">{data.summary.count} {data.summary.count === 1 ? 'expense' : 'expenses'} · {dateLabel(data.from)} – {dateLabel(data.to)}</p>

@@ -37,7 +37,7 @@ export default function ChangePasswordCard() {
                 <KeyRound size={20} className="text-slate-500" />
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200">Security</h2>
             </div>
-            <form onSubmit={submit} className="rounded-2xl border border-slate-200 dark:border-slate-800 p-6 grid gap-4 md:grid-cols-3" aria-label="Change password">
+            <form onSubmit={submit} className="panel rounded-2xl dark:border-slate-800 p-6 grid gap-4 md:grid-cols-3" aria-label="Change password">
                 <label className="space-y-1.5 text-sm font-semibold text-slate-700 dark:text-slate-300">
                     Current password
                     <input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} className={input} />
@@ -52,7 +52,7 @@ export default function ChangePasswordCard() {
                 </label>
                 {error && <p role="alert" className="md:col-span-3 text-sm text-red-600">{error}</p>}
                 <div className="md:col-span-3 flex justify-end">
-                    <button type="submit" disabled={busy} className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-blue-600 text-white font-semibold disabled:opacity-50">
+                    <button type="submit" disabled={busy} className="px-5 py-2.5 rounded-xl fill-brand font-semibold disabled:opacity-50">
                         {busy ? 'Changing…' : 'Change password'}
                     </button>
                 </div>

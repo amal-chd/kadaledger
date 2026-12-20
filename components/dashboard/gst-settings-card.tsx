@@ -38,10 +38,10 @@ export default function GstSettingsCard() {
             setBusy(false);
         }
     };
-    const input = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 dark:border-white/10 dark:bg-[#0B0F19] dark:text-white';
+    const input = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 dark:border-white/10 dark:bg-panel dark:text-white';
 
     return (
-        <form onSubmit={save} className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 md:p-8 dark:border-white/5 dark:bg-[#151B26]" aria-label="GST and invoice settings">
+        <form onSubmit={save} className="space-y-4 rounded-[22px] border border-slate-200 bg-white p-6 md:p-8 dark:border-white/5 dark:bg-panel" aria-label="GST and invoice settings">
             <div>
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">GST &amp; invoices</h2>
                 <p className="mt-1 text-sm text-slate-500">With a GSTIN, invoices become GST tax invoices with CGST/SGST or IGST and appear in your GSTR-1 summary.</p>
@@ -76,7 +76,7 @@ export default function GstSettingsCard() {
             </div>
             {error && !['gstin', 'invoicePrefix'].includes(error.field ?? '') && <p className="text-sm text-red-600">{error.message}</p>}
             <div className="flex justify-end">
-                <button disabled={busy || !loaded || !!liveError} className="rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-900">{busy ? 'Saving…' : 'Save GST details'}</button>
+                <button disabled={busy || !loaded || !!liveError} className="rounded-xl fill-brand px-6 py-3 font-semibold text-white disabled:opacity-50 ">{busy ? 'Saving…' : 'Save GST details'}</button>
             </div>
         </form>
     );

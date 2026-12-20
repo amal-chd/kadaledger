@@ -115,7 +115,7 @@ export default function CustomerQuickViewModal() {
                         <div className="flex justify-center py-16"><Loader2 className="h-7 w-7 animate-spin text-slate-400" /></div>
                     ) : (
                         <div className="space-y-5">
-                            <div className="rounded-[22px] bg-ink p-5 text-white">
+                            <div className="ink-card p-5">
                                 <p className="text-sm text-slate-300">{bal > 0 ? 'Owes you' : bal < 0 ? 'Paid you in advance' : 'All settled'}</p>
                                 <p className="mt-1 font-display text-4xl font-bold tracking-tight tabular-nums">{money(Math.abs(customer.balance))}</p>
                                 {bal > 0 && customer.dueDate && <p className={`mt-1 text-sm ${customer.dueDate < new Date().toLocaleDateString('en-CA') ? 'text-red-300' : 'text-slate-400'}`}>Due {formatDay(customer.dueDate)}</p>}

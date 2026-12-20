@@ -39,7 +39,7 @@ export default function GlobalSearch() {
         setLoading(true);
         try {
             const token = localStorage.getItem('token');
-            const res = await fetch(`/api/customers/search?q=${query}`, {
+            const res = await fetch(`/api/customers/search?q=${encodeURIComponent(query)}`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (res.ok) {
@@ -61,22 +61,22 @@ export default function GlobalSearch() {
     };
 
     return (
-        <div ref={wrapperRef} className="relative w-full max-w-md hidden md:block">
+        <div ref={wrapperRef} className="relative w-full">
             <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
                 <input
                     type="text"
-                    placeholder="Search customers by name or phone..."
+                    placeholder="Find a customer" aria-label="Find a customer by name or phone"
                     value={query}
                     onChange={(e) => {
                         setQuery(e.target.value);
                         if (e.target.value) setIsOpen(true);
                     }}
                     onFocus={() => query && setIsOpen(true)}
-                    className="w-full bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all placeholder:text-slate-400"
+                    className="h-11 w-full rounded-full border border-transparent bg-panel pl-10 pr-10 text-sm text-ink outline-none transition placeholder:text-slate-500 focus:border-brand focus:ring-2 focus:ring-brand/20 dark:text-white"
                 />
                 {query && (
-                    <button
+                    <button type="button" aria-label="Clear search"
                         onClick={() => { setQuery(''); setIsOpen(false); }}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors"
                     >
@@ -87,7 +87,7 @@ export default function GlobalSearch() {
 
             {/* Dropdown Results */}
             {isOpen && (query.length > 0) && (
-                <div className="absolute top-full left-0 w-full mt-2 bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-white/10 rounded-xl shadow-xl overflow-hidden z-50">
+                <div className="absolute top-full left-0 w-full mt-2 bg-white dark:bg-panel border border-slate-200 dark:border-white/10 rounded-[22px] shadow-xl overflow-hidden z-50">
                     {loading ? (
                         <div className="p-4 text-center text-slate-500 dark:text-slate-400 text-sm">Loading...</div>
                     ) : results.length > 0 ? (
@@ -101,7 +101,7 @@ export default function GlobalSearch() {
                                 >
                                     <div className="flex items-center gap-3">
                                         <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-primary flex items-center justify-center font-bold text-xs">
-                                            {customer.name.charAt(0).toUpperCase()}
+                                            {(customer.name || '?').charAt(0).toUpperCase()}
                                         </div>
                                         <div>
                                             <p className="text-sm font-medium text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-primary transition-colors">

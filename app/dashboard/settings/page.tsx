@@ -95,7 +95,7 @@ export default function SettingsPage() {
                     <SettingsIcon size={24} />
                 </div>
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Settings</h1>
+                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Settings</h1>
                     <p className="text-slate-500 dark:text-slate-400">Manage your account and preferences</p>
                 </div>
             </div>
@@ -108,7 +108,7 @@ export default function SettingsPage() {
                         <Store size={20} className="text-blue-500" />
                         <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200">Business Profile</h2>
                     </div>
-                    <div className="p-8 rounded-3xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm relative overflow-hidden">
+                    <div className="p-8 rounded-[22px] bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm relative overflow-hidden">
                         {/* Decorative bg */}
                         <div className="absolute top-0 right-0 w-64 h-64 bg-slate-50 dark:bg-white/[0.02] rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none"></div>
 
@@ -161,17 +161,17 @@ export default function SettingsPage() {
                 {/* Preferences Section */}
                 <section className="space-y-4">
                     <div className="flex items-center gap-2 mb-2">
-                        <Globe size={20} className="text-purple-500" />
+                        <Globe size={20} className="text-blue-500" />
                         <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200">Preferences</h2>
                     </div>
-                    <div className="p-8 rounded-3xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm">
+                    <div className="p-8 rounded-[22px] bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm">
                         <div className="max-w-md space-y-2">
                             <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">App Language</label>
                             <div className="relative">
                                 <select
                                     value={profile.language}
                                     onChange={(e) => setProfile({ ...profile, language: e.target.value })}
-                                    className="w-full pl-10 pr-10 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-white/10 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none appearance-none cursor-pointer hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
+                                    className="w-full pl-10 pr-10 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-white/10 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none appearance-none cursor-pointer hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
                                 >
                                     <option>English</option>
                                     <option>Hindi</option>
@@ -191,11 +191,11 @@ export default function SettingsPage() {
                 </Link>
 
                 {/* Fixed Save Button */}
-                <div className="fixed bottom-6 right-6 z-30">
+                <div className="fixed bottom-[calc(96px+env(safe-area-inset-bottom))] right-4 z-20 md:bottom-6 md:right-6">
                     <button
                         type="submit"
                         disabled={saving}
-                        className="flex items-center gap-2 bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 text-white font-bold py-3 px-6 rounded-full shadow-xl shadow-blue-600/20 transition-all disabled:opacity-50 disabled:scale-95 active:scale-95"
+                        className="flex items-center gap-2 fill-brand font-bold py-3 px-6 rounded-full shadow-xl shadow-blue-600/20 transition-all disabled:opacity-50 disabled:scale-95 active:scale-95"
                     >
                         {saving ? (
                             <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
