@@ -25,7 +25,13 @@ export async function POST(req: Request) {
         let body: any;
         try { body = await req.json(); } catch { return NextResponse.json({ error: 'Invalid request' }, { status: 400 }); }
 
-        const { provider, subject } = await verifySocialToken(body);
+        const { provider, subject, adminEmail } = await verifySocialToken(body);
+        if (adminEmail) {
+            return NextResponse.json({
+                access_token: jwt.sign({ sub: 'admin', role: 'ADMIN', email: adminEmail }, getJwtSecret(), { expiresIn: '7d' }),
+                role: 'ADMIN',
+            });
+        }
         const idRef = identityRef(db, provider, subject);
         const known = (await idRef.get()).get('vendorId');
         const existing = known ? await db.collection('vendors').doc(known).get() : null;

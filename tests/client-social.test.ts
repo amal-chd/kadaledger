@@ -10,8 +10,8 @@ beforeEach(() => {
 const params = (url: string) => Object.fromEntries(new URL(url).searchParams);
 const at = { clientId: 'id', origin: 'https://ledger.thekada.in', state: 's', nonceHash: 'h' };
 
-test('asks each provider for a token and nothing personal', () => {
-    expect(params(providerUrl('google', at))).toMatchObject({ response_type: 'id_token', scope: 'openid', nonce: 'h', state: 's', redirect_uri: 'https://ledger.thekada.in/auth/callback' });
+test('requests email only from Google for the admin check', () => {
+    expect(params(providerUrl('google', at))).toMatchObject({ response_type: 'id_token', scope: 'openid email', nonce: 'h', state: 's', redirect_uri: 'https://ledger.thekada.in/auth/callback' });
     // Apple refuses a fragment answer when any scope is requested.
     const apple = params(providerUrl('apple', at));
     expect(apple).toMatchObject({ response_type: 'code id_token', response_mode: 'fragment' });

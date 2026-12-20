@@ -3,6 +3,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { socialOffered, startSocial } from '@/lib/client/social';
+import { SocialLogo } from '@/components/auth/SocialButtons';
+
 const API_URL = '/api';
 
 export default function AdminLogin() {
@@ -44,6 +47,13 @@ export default function AdminLogin() {
                 <h1 className="text-3xl font-bold text-white mb-2 text-center">Admin Login</h1>
                 <p className="text-slate-400 text-center mb-8">Authorised Personnel Only</p>
 
+                {socialOffered.includes('google') && (
+                    <button type="button" disabled={loading}
+                        onClick={() => startSocial('google', { from: 'login', search: '' }).catch(() => alert('Could not start Google sign-in.'))}
+                        className="mb-6 flex w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 font-semibold text-slate-900">
+                        <SocialLogo provider="google" />Continue with Google
+                    </button>
+                )}
                 <form onSubmit={handleLogin} className="space-y-6">
                     <div>
                         <label className="block text-sm font-medium text-slate-300 mb-2">Email</label>

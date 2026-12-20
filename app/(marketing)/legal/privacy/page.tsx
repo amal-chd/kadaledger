@@ -32,7 +32,7 @@ export default function PrivacyPage() {
             </section>
             <section>
                 <h2>Signing in with Google or Apple</h2>
-                <p>You can open your ledger with a Google or Apple account instead of a password. We ask only for proof that the account is yours. We store the permanent account identifier Google or Apple gives us, and we don&apos;t ask for your name, email address, contacts or password from them. Signing in this way doesn&apos;t share your ledger records with them. You can disconnect either one in Settings while another way to sign in remains.</p>
+                <p>You can open your ledger with a Google or Apple account instead of a password. We store the permanent account identifier Google or Apple gives us. On the website, we also check your Google email address to identify the administrator. We don&apos;t save that address in your ledger or request your contacts or password from Google or Apple. Signing in this way doesn&apos;t share your ledger records with them. You can disconnect either one in Settings while another way to sign in remains.</p>
             </section>
             <section>
                 <h2>Subscription payments</h2>

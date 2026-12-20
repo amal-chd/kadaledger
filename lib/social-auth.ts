@@ -73,7 +73,7 @@ export function parseProvider(value: unknown): SocialProvider {
 }
 
 /** Verifies the token in a request body and returns who it belongs to. */
-export async function verifySocialToken(body: any): Promise<{ provider: SocialProvider; subject: string }> {
+export async function verifySocialToken(body: any): Promise<{ provider: SocialProvider; subject: string; adminEmail?: string }> {
     const provider = parseProvider(body?.provider);
     const { name, audience, issuer } = PROVIDERS[provider];
     const idToken = body?.idToken;
@@ -104,6 +104,16 @@ export async function verifySocialToken(body: any): Promise<{ provider: SocialPr
     const nonce = typeof body?.nonce === 'string' ? body.nonce : '';
     if (provider === 'apple' || googleWeb || nonce) {
         if (!nonce || claims.nonce !== createHash('sha256').update(nonce).digest('hex')) throw failed;
+    }
+    // Only a nonce-bound web login can open the admin panel. Vendor identities
+    // continue to use the permanent provider subject, never a submitted email.
+    const admin = process.env.ADMIN_GOOGLE_EMAIL?.trim().toLowerCase();
+    if (provider === 'google' && nonce && admin?.endsWith('@gmail.com') &&
+        claims.aud === process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() &&
+        (!claims.azp || claims.azp === claims.aud) && typeof claims.exp === 'number' &&
+        claims.email_verified === true && typeof claims.email === 'string' &&
+        claims.email.toLowerCase() === admin) {
+        return { provider, subject: claims.sub, adminEmail: admin };
     }
     return { provider, subject: claims.sub };
 }

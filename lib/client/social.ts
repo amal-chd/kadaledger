@@ -28,7 +28,7 @@ export const socialOffered = (['apple', 'google'] as const).filter((p) => CLIENT
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 
-/** The provider's sign-in page. No name or email is asked for: the ledger doesn't need them. */
+/** The provider's sign-in page. Google supplies the email for the admin check. */
 export function providerUrl(provider: SocialProvider, { clientId, origin, state, nonceHash }: { clientId: string; origin: string; state: string; nonceHash: string }) {
     const url = new URL(provider === 'google' ? 'https://accounts.google.com/o/oauth2/v2/auth' : 'https://appleid.apple.com/auth/authorize');
     url.search = new URLSearchParams({
@@ -37,7 +37,7 @@ export function providerUrl(provider: SocialProvider, { clientId, origin, state,
         response_mode: 'fragment',
         state,
         nonce: nonceHash,
-        ...(provider === 'google' ? { response_type: 'id_token', scope: 'openid', prompt: 'select_account' } : { response_type: 'code id_token' }),
+        ...(provider === 'google' ? { response_type: 'id_token', scope: 'openid email', prompt: 'select_account' } : { response_type: 'code id_token' }),
     }).toString();
     return url.toString();
 }

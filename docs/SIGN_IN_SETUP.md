@@ -8,7 +8,7 @@ The ids are public. No client secret or private key is needed, so don't add one.
 
 In [Google Cloud → Google Auth Platform](https://console.cloud.google.com/auth/clients), in one project:
 
-1. Fill in the consent screen (app name, support email, `thekada.in` as an authorised domain, the privacy and terms links) and publish it. Only the `openid` scope is used.
+1. Fill in the consent screen (app name, support email, `thekada.in` as an authorised domain, the privacy and terms links) and publish it. The website uses `openid email`. Set the server-only `ADMIN_GOOGLE_EMAIL` to the authorized Gmail address to enable Google admin login.
 2. Create a **Web application** client. Add this authorised redirect URI: `https://ledger.thekada.in/auth/callback`. For local work also add `http://localhost:3100/auth/callback`.
 3. Create an **iOS** client with bundle id `in.thekada.kadaLedger`.
 4. Create an **Android** client with package `com.thekadaledger.app` and the SHA-1 of Play's app signing key (Play Console → App integrity). Make another for the upload key to test builds installed outside Play.
