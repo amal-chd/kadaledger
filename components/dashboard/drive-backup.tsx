@@ -1,7 +1,9 @@
 'use client';
 
+import { useConfirm } from '@/contexts/confirm-context';
 import { useEffect, useRef, useState } from 'react';
-import { Cloud, Download, Upload, Loader2, CheckCircle2, Unplug, FileJson, FileSpreadsheet, ShieldCheck, DatabaseBackup } from 'lucide-react';
+import { Cloud, Download, Upload, Loader2, CheckCircle2, Unplug, FileJson, FileSpreadsheet, ShieldCheck } from 'lucide-react';
+import { SectionHeader } from '@/components/dashboard/ui';
 import toast from 'react-hot-toast';
 
 const CLIENT_ID = '530019096016-vd82gqsnk5qog03okt9o9go0bsup1pse.apps.googleusercontent.com';
@@ -83,6 +85,7 @@ const nothingToDo = (s: RestoreSummary) =>
     s.customersAdded === 0 && s.entriesAdded === 0 && Object.values(s.otherAdded).every((n) => !n);
 
 export default function DriveBackup() {
+    const confirm = useConfirm();
     const [gisLoaded, setGisLoaded] = useState(false);
     const [accessToken, setAccessToken] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
@@ -167,9 +170,7 @@ export default function DriveBackup() {
             toast.success('Everything in this backup is already in your account. Nothing to restore.');
             return;
         }
-        const ok = window.confirm(
-            `Restore from ${source}?\n\n${describe(summary)}\n\nNothing already in your account will be changed or deleted.`
-        );
+        const ok = await confirm({ title: `Restore from ${source}?`, body: `${describe(summary)}\n\nNothing already in your account will be changed or deleted.`, action: 'Restore' });
         if (!ok) return;
         const res = await fetch('/api/vendor/import-data', { method: 'POST', headers, body: payload });
         if (!res.ok) throw await serverError(res, 'Restore failed');
@@ -236,23 +237,20 @@ export default function DriveBackup() {
         );
 
     const Spinner = ({ on }: { on: string }) => (busy === on ? <Loader2 size={20} className="animate-spin" /> : null);
-    const btn = 'py-4 px-5 rounded-xl font-bold transition-all flex flex-col items-center gap-2 disabled:opacity-50 text-sm';
-    const ghost = `${btn} bg-white border border-slate-200 dark:bg-white/5 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/10 text-slate-900 dark:text-white`;
+    const btn = 'flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-2xl px-4 py-3 text-sm font-semibold transition disabled:opacity-50';
+    const ghost = `${btn} bg-slate-100 text-ink hover:bg-slate-200 dark:bg-white/10 dark:text-white dark:hover:bg-white/15`;
 
     return (
-        <section className="space-y-4">
-            <div className="flex items-center gap-2 mb-2">
-                <DatabaseBackup size={20} className="text-emerald-500" />
-                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200">Backup &amp; Export</h2>
-            </div>
-            <div className="p-6 md:p-8 rounded-[22px] bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 shadow-sm space-y-6">
+        <section>
+            <SectionHeader title="Backup and export" />
+            <div className="panel space-y-6 p-5">
                 <div>
                     <h3 className="font-semibold text-slate-900 dark:text-white">Download your data</h3>
                     <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
                         The full backup has every record in your account — customers, entries, suppliers, invoices, items, stock and accounts — and can be restored later. The CSV files open in Excel or Google Sheets.
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
-                        <button onClick={() => download('json')} disabled={!!busy} className={`${btn} bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20`}>
+                        <button onClick={() => download('json')} disabled={!!busy} className={`${btn} fill-brand`}>
                             {busy === 'json' ? <Loader2 size={20} className="animate-spin" /> : <FileJson size={20} />}
                             Full backup (.json)
                         </button>
@@ -282,7 +280,7 @@ export default function DriveBackup() {
                 <div className="border-t border-slate-100 dark:border-white/5 pt-6">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-primary/20 flex items-center justify-center text-blue-600 dark:text-primary">
+                            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-slate-500/10 text-slate-600">
                                 <Cloud size={20} />
                             </div>
                             <div>
@@ -302,7 +300,7 @@ export default function DriveBackup() {
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                            <button onClick={backupToDrive} disabled={!!busy} className={`${btn} bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-green-600/20`}>
+                            <button onClick={backupToDrive} disabled={!!busy} className={`${btn} fill-brand`}>
                                 {busy === 'drive-backup' ? <Spinner on="drive-backup" /> : <Upload size={20} />}
                                 Back up to Drive
                             </button>

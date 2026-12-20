@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Download, Landmark } from 'lucide-react';
+import { EmptyState, LoadError, Spinner, brandBtn, pageTitle } from '@/components/dashboard/ui';
+import { fieldCls } from '@/components/ui/glass-sheet';
 import { api, ApiError, fetchBlobUrl } from '@/lib/client/api';
 import { formatMoney } from '@/lib/client/reminder';
 import { GST_STATES } from '@/lib/gst/gst';
@@ -30,31 +32,25 @@ export default function GstPage() {
     };
 
     return (
-        <div className="mx-auto max-w-6xl space-y-6 pb-16">
+        <div className="mx-auto max-w-[1240px] space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">GST returns</h1>
+                    <h1 className={pageTitle}>GST returns</h1>
                     <p className="mt-1 max-w-2xl text-sm text-slate-500">GSTR-1 working summary built from the tax invoices you issued. Review it, then file on the GST portal or send the CSVs to your accountant.</p>
                 </div>
                 <label className="text-sm">
                     <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Month</span>
-                    <input type="month" value={month} max={thisMonth()} onChange={(e) => e.target.value && setMonth(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-white/10 dark:bg-white/5 dark:text-white" />
+                    <input type="month" value={month} max={thisMonth()} onChange={(e) => e.target.value && setMonth(e.target.value)} className={fieldCls} />
                 </label>
             </div>
 
             {error ? (
                 error.field === 'gstin' ? (
-                    <div className="rounded-[22px] border border-dashed border-slate-300 p-10 text-center dark:border-white/10">
-                        <Landmark className="mx-auto mb-3 text-slate-400" size={36} />
-                        <p className="font-semibold text-slate-700 dark:text-slate-200">Add your GSTIN to prepare GST returns</p>
-                        <Link href="/dashboard/settings" className="mt-3 inline-block font-semibold text-brand-strong underline">Go to Settings</Link>
-                    </div>
-                ) : <div className="rounded-2xl border border-red-200 p-6 text-center text-red-600">{error.message} <button className="underline" onClick={load}>Try again</button></div>
-            ) : !data ? (
-                <div className="flex justify-center p-16"><div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-500" aria-label="Loading" /></div>
-            ) : (
+                    <div className="panel"><EmptyState icon={Landmark} title="Add your GSTIN to prepare GST returns" body="It is in Settings, under GST details."><Link href="/dashboard/settings" className={brandBtn}>Open Settings</Link></EmptyState></div>
+                ) : <LoadError message={error.message} onRetry={load} />
+            ) : !data ? <Spinner /> : (
                 <>
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
                         <Stat label="Invoices issued" value={`${data.counts.issued}`} sub={data.counts.cancelled ? `${data.counts.cancelled} cancelled` : undefined} />
                         <Stat label="Taxable value" value={r(data.totals.taxable)} />
                         <Stat label="IGST" value={r(data.totals.igst)} />
@@ -90,16 +86,16 @@ export default function GstPage() {
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
     return (
-        <div className="panel rounded-2xl p-4">
-            <p className="text-xs font-semibold uppercase text-slate-500">{label}</p>
-            <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">{value}</p>
+        <div className="panel p-4">
+            <p className="text-[13px] text-slate-500">{label}</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-ink dark:text-white">{value}</p>
             {sub && <p className="text-xs text-slate-500">{sub}</p>}
         </div>
     );
 }
 function Section({ title, onCsv, empty, children }: { title: string; onCsv?: () => void; empty: boolean; children: React.ReactNode }) {
     return (
-        <section className="panel overflow-hidden rounded-[22px] ">
+        <section className="panel overflow-hidden">
             <div className="flex items-center justify-between border-b border-slate-100 p-4 dark:border-white/5">
                 <h2 className="font-bold text-slate-900 dark:text-white">{title}</h2>
                 {onCsv && !empty && <button onClick={onCsv} className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-semibold text-brand-strong hover:bg-blue-50 dark:hover:bg-white/5"><Download size={14} /> CSV</button>}

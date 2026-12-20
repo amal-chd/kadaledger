@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import Script from 'next/script';
 import Link from 'next/link';
-import { CreditCard, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { SectionHeader } from '@/components/dashboard/ui';
 import { PRO_BENEFIT, PRO_COLLECTIONS_BENEFIT, inr } from '@/lib/payments/plan-copy';
 
 type Plan = { id: string; name: string; interval: string; price: number };
@@ -98,11 +99,9 @@ export default function PlanBilling() {
     const selected = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('plan');
 
     return (
-        <section id="billing" className="scroll-mt-24 space-y-4">
-            <div className="flex items-center gap-2"><CreditCard size={20} className="text-blue-500" />
-                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200">Plan and billing</h2>
-            </div>
-            <div className="space-y-5 rounded-[22px] border border-slate-200 bg-white p-6 dark:border-white/10 dark:bg-white/5 sm:p-8">
+        <section id="billing" className="scroll-mt-20">
+            <SectionHeader title="Plan and billing" />
+            <div className="panel space-y-5 p-5">
                 {showCheckout && <Script src="https://checkout.razorpay.com/v1/checkout.js" onReady={() => setCheckoutReady(true)}
                     onError={() => setError('Razorpay checkout could not load. You can refresh to try again.')} />}
                 {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
@@ -113,7 +112,7 @@ export default function PlanBilling() {
                         <h3 className="text-xl font-bold">{access.planType === 'FREE' ? 'Free plan' : access.planType === 'LIFETIME' ? 'Lifetime access' : 'Kada Ledger Pro'}</h3>
                         {access.endDate && <p className="mt-1 text-sm text-slate-500 dark:text-slate-300">Access through {readableDate(access.endDate)} · {provider(access.source)}</p>}
                     </div>
-                    <button type="button" className="text-sm font-semibold text-blue-700 dark:text-blue-300"
+                    <button type="button" className="text-sm font-semibold text-brand-strong"
                         onClick={() => { setError(''); refresh().catch((failure: Error) => setError(failure.message)); }}>
                         Refresh billing
                     </button>
@@ -136,7 +135,7 @@ export default function PlanBilling() {
                     <p className="mb-4 text-sm text-slate-500 dark:text-slate-300">Pay in INR through Razorpay. Each payment adds access for the selected period and expires automatically.</p>
                     <div className="grid gap-3 sm:grid-cols-2">
                         {plans.map(plan => <button key={plan.id} type="button" disabled={pending || !checkoutReady} onClick={() => pay(plan)}
-                            className={`rounded-xl border px-4 py-3 text-left font-semibold disabled:opacity-60 ${selected === plan.id ? 'border-blue-500' : 'border-slate-300 dark:border-white/20'}`}>
+                            className={`rounded-2xl border px-4 py-3 text-left font-semibold disabled:opacity-60 ${selected === plan.id ? 'border-brand bg-brand-soft' : 'border-slate-300 dark:border-white/20'}`}>
                             {plan.name}<span className="block text-sm font-normal">{inr.format(plan.price)} for one {plan.interval}</span>
                         </button>)}
                     </div>
@@ -149,7 +148,7 @@ export default function PlanBilling() {
                             <span>{new Intl.NumberFormat('en-IN', { style: 'currency', currency: row.currency }).format(Number(row.amountMinor) / 100)} · {row.status === 'REFUNDED' ? 'Refunded' : Number(row.amountRefundedMinor) > 0 ? 'Partially refunded' : 'Paid'}</span>
                         </li>)}
                     </ul>}
-                    <Link href="/contact" className="mt-3 inline-block text-sm font-semibold text-blue-700 dark:text-blue-300">Billing support</Link>
+                    <Link href="/contact" className="mt-3 inline-block text-sm font-semibold text-brand-strong">Billing support</Link>
                 </div>}
             </div>
         </section>

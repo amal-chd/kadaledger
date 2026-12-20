@@ -127,9 +127,19 @@
     border-radius: 22px;
     background: var(--color-panel);
   }
+  /* Rows inside a panel, parted by a hairline that clears the icon. */
+  .rows { overflow: hidden; }
+  .rows > li + li { border-top: 1px solid var(--color-border); }
+  .avatar { background: color-mix(in srgb, var(--hue) 14%, transparent); color: var(--hue); }
+  :root.dark .kada-app:not(.kada-light) .avatar { background: color-mix(in srgb, color-mix(in srgb, var(--hue) 55%, white) 16%, transparent); color: color-mix(in srgb, var(--hue) 55%, white); }
   /* Solid fills keep white text readable in both themes. */
   .fill-brand { background: #b84a22; color: #fff; }
   .fill-brand:hover { background: #a03d19; }
+  .fill-ink { background: #231813; color: #fff; }
+  .fill-ink:hover { background: #3a2a22; }
+  :root.dark .kada-app:not(.kada-light) .fill-ink { background: #f3e8e2; color: #231813; }
+  .fill-purchase { background: #9a5200; color: #fff; }
+  .fill-purchase:hover { background: #7f4400; }
   .fill-credit { background: #bf2b2b; color: #fff; }
   .fill-credit:hover { background: #a82424; }
   .fill-payment { background: #14744a; color: #fff; }

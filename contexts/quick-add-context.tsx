@@ -1,9 +1,10 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AddCustomerModal from '@/components/dashboard/add-customer-modal';
 import EntrySheet, { type EntryCustomer, type EntryType } from '@/components/dashboard/entry-sheet';
+import { takeFirst } from '@/lib/client/setup';
 import { useDataRefresh } from '@/contexts/data-refresh-context';
 
 type QuickAdd = {
@@ -23,6 +24,8 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
 
     const addEntry = useCallback((type: EntryType, customer?: EntryCustomer) => setEntry({ type, customer }), []);
     const addCustomer = useCallback(() => setCustomerOpen(true), []);
+    // Chosen on the last setup screen.
+    useEffect(() => { if (takeFirst('customer')) setCustomerOpen(true); }, []);
     const value = useMemo(() => ({ addEntry, addCustomer }), [addEntry, addCustomer]);
 
     return (

@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { FileText, Image as ImageIcon, Paperclip, X } from 'lucide-react';
+import { useConfirm } from '@/contexts/confirm-context';
 import { api, fetchBlobUrl } from '@/lib/client/api';
 
 export type Attachment = { id: string; name: string; contentType: string; size: number };
@@ -15,6 +16,7 @@ export type Attachment = { id: string; name: string; contentType: string; size: 
 export default function EntryAttachments({ kind, partyId, entryId, attachments, onChange }: {
     kind: 'customer' | 'supplier'; partyId: string; entryId: string; attachments?: Attachment[]; onChange: () => void;
 }) {
+    const confirm = useConfirm();
     const input = useRef<HTMLInputElement>(null);
     const [busy, setBusy] = useState(false);
     const list = attachments ?? [];
@@ -49,7 +51,7 @@ export default function EntryAttachments({ kind, partyId, entryId, attachments, 
         }
     };
     const remove = async (a: Attachment) => {
-        if (!window.confirm(`Remove "${a.name}" from this entry?`)) return;
+        if (!await confirm({ title: 'Remove this bill?', body: `${a.name} will be removed from the entry.`, action: 'Remove', danger: true })) return;
         try {
             await api(`/api/attachments/${a.id}`, { method: 'DELETE' });
             onChange();
@@ -59,7 +61,7 @@ export default function EntryAttachments({ kind, partyId, entryId, attachments, 
     };
 
     return (
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        <div className="-mb-2 -ml-2 flex flex-wrap items-center gap-1.5">
             {list.map((a) => (
                 <span key={a.id} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pl-2 pr-1 text-xs text-slate-600 dark:bg-white/10 dark:text-slate-300">
                     <button onClick={() => open(a)} className="inline-flex items-center gap-1 hover:underline" title={`Open ${a.name}`}>

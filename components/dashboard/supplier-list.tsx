@@ -4,11 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileText, Plus, Search, Truck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import GlassSheet, { fieldCls, labelCls, primaryBtn, secondaryBtn } from '@/components/ui/glass-sheet';
-import { Avatar, EmptyState, KHATA_TABS, LoadError, RecordRow, SectionTabs, Spinner, brandBtn, searchField, softBtn } from '@/components/dashboard/ui';
+import { Avatar, DueChip, EmptyState, KHATA_TABS, LoadError, RecordRow, SectionTabs, Spinner, brandBtn, inkBtn, pageTitle, searchField, softBtn } from '@/components/dashboard/ui';
 import { useSelectedId, useSuggestRecord } from '@/components/dashboard/list-detail';
 import { useDataRefresh } from '@/contexts/data-refresh-context';
+import { takeFirst } from '@/lib/client/setup';
 import { api } from '@/lib/client/api';
-import { formatDay } from '@/lib/client/dates';
 import { formatMoney } from '@/lib/client/reminder';
 
 type Supplier = { id: string; name: string; phoneNumber?: string | null; email?: string | null; taxId?: string | null; currentPayable?: number; dueDate?: string | null };
@@ -43,6 +43,8 @@ export default function SupplierList() {
         }
     }, []);
     useEffect(() => { load(); }, [load, refreshTrigger]);
+
+    useEffect(() => { if (takeFirst('supplier')) setAddOpen(true); }, []);
 
     const money = (n: number) => formatMoney(n, currency);
     const owed = useMemo(() => (suppliers ?? []).reduce((s, x) => s + Math.max(0, cents(x.currentPayable)), 0) / 100, [suppliers]);
@@ -91,11 +93,11 @@ export default function SupplierList() {
         }
     };
 
-    const t = todayIso();
     useSuggestRecord(ROOT, visible);
 
     return (
         <section aria-label="Suppliers" data-empty-list={suppliers?.length === 0 ? true : undefined} className="flex h-full flex-col gap-3">
+            <h1 className={pageTitle}>Khata</h1>
             <SectionTabs label="Khata" items={KHATA_TABS} />
             <div className="flex gap-2">
                 <label className="relative min-w-0 flex-1">
@@ -103,7 +105,7 @@ export default function SupplierList() {
                     <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
                     <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, phone or GSTIN" className={searchField} />
                 </label>
-                <button type="button" onClick={() => setAddOpen(true)} aria-label="Add supplier" className={`${brandBtn} w-11 !px-0`}><Plus className="h-5 w-5" strokeWidth={2.4} /></button>
+                <button type="button" onClick={() => setAddOpen(true)} aria-label="Add supplier" className={`${inkBtn} w-11 !px-0`}><Plus className="h-5 w-5" strokeWidth={2.4} /></button>
             </div>
             {error ? <LoadError message={error} onRetry={load} /> : !suppliers ? <Spinner /> : (
                 <>
@@ -116,13 +118,11 @@ export default function SupplierList() {
                             <ul className="min-h-0 flex-1 overflow-y-auto">
                                 {visible.map((s) => {
                                     const bal = cents(s.currentPayable);
-                                    const overdue = bal > 0 && !!s.dueDate && s.dueDate < t;
                                     return (
                                         <RecordRow key={s.id} href={`${ROOT}/${encodeURIComponent(s.id)}`} selected={selected === s.id} leading={<Avatar name={s.name} />}
                                             title={s.name} sub={s.phoneNumber || s.taxId || 'No phone number'} value={money(Math.abs(bal) / 100)}
-                                            valueTone={bal > 0 ? 'text-ink dark:text-white' : bal < 0 ? 'text-emerald-600' : 'text-slate-500'}
-                                            note={overdue ? `Overdue since ${formatDay(s.dueDate)}` : bal > 0 && s.dueDate ? `Due ${formatDay(s.dueDate)}` : bal > 0 ? 'You owe' : bal < 0 ? 'Paid in advance' : 'Settled'}
-                                            noteTone={overdue ? 'font-semibold text-red-600' : 'text-slate-500'} />
+                                            valueTone={bal > 0 ? 'text-amber-600' : bal < 0 ? 'text-emerald-600' : 'text-slate-500'}
+                                            note={bal > 0 ? 'You owe' : bal < 0 ? 'Paid in advance' : 'Settled'} chips={bal > 0 && <DueChip date={s.dueDate} />} />
                                     );
                                 })}
                             </ul>

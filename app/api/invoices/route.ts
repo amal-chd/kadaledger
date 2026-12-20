@@ -29,8 +29,10 @@ export async function GET(req: Request) {
             .limit(100)
             .get();
 
-        const invoices = snap.docs.map(doc => doc.data());
-        return NextResponse.json(serializeFirestoreData(invoices));
+        const invoices: any[] = serializeFirestoreData(snap.docs.map(doc => doc.data()));
+        // Newest first within a day too; invoice dates carry no time.
+        invoices.sort((a, b) => String(b.issueDate).localeCompare(String(a.issueDate)) || String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
+        return NextResponse.json(invoices);
     } catch (error) {
         console.error('Fetch invoices error:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Landmark, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import GlassSheet, { fieldCls, labelCls, primaryBtn, secondaryBtn } from '@/components/ui/glass-sheet';
+import { BRAND_TILE, EmptyState, Hero, IconTile, LoadError, Row, Spinner, brandBtn, inkBtn, pageTitle } from '@/components/dashboard/ui';
 import { api } from '@/lib/client/api';
 import { formatDay } from '@/lib/client/dates';
 import { formatMoney } from '@/lib/client/reminder';
@@ -49,53 +50,32 @@ export default function BankAccountsPage() {
         }
     };
 
-    if (error) return <div className="mx-auto max-w-3xl rounded-[22px] border border-red-200 bg-white p-8 text-center text-red-600 dark:bg-white/5">{error} <button onClick={load} className="font-semibold underline">Try again</button></div>;
     const total = (accounts ?? []).reduce((s, a) => s + Math.round(Number(a.statementBalance || 0) * 100), 0) / 100;
 
     return (
-        <div className="mx-auto max-w-5xl space-y-5">
-            <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Bank accounts</h1>
-                    <p className="mt-1 text-sm text-slate-500">Keep your business accounts and their balances in one place.</p>
-                </div>
-                <button onClick={() => setOpen(true)} className="inline-flex h-10 items-center gap-1.5 self-start rounded-xl fill-brand px-3.5 text-[13px] font-semibold text-white sm:self-auto"><Plus className="h-4 w-4" strokeWidth={2.5} /> Add account</button>
+        <div className="mx-auto max-w-[760px] space-y-4">
+            <header className="flex items-center justify-between gap-3">
+                <h1 className={pageTitle}>Bank accounts</h1>
+                {!!accounts?.length && <button type="button" onClick={() => setOpen(true)} className={inkBtn}><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /> Account</button>}
             </header>
 
-            {!accounts ? (
-                <div className="flex justify-center p-20"><span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" aria-label="Loading" /></div>
-            ) : accounts.length ? (
+            {error ? <LoadError message={error} onRetry={load} /> : !accounts ? <Spinner /> : accounts.length ? (
                 <>
-                    <section className="ink-card p-6">
-                        <p className="relative text-sm text-slate-300">Total in {accounts.length} account{accounts.length === 1 ? '' : 's'}</p>
-                        <p className="relative mt-2 font-display text-4xl font-bold tracking-tight tabular-nums">{formatMoney(total, currency)}</p>
-                        <p className="relative mt-1 text-sm text-slate-400">As last entered for each account</p>
-                    </section>
-                    <ul className="grid gap-3 md:grid-cols-2">
+                    <Hero label={`Total in ${accounts.length} account${accounts.length === 1 ? '' : 's'}`} value={formatMoney(total, currency)}><p className="text-sm text-white/75">As last entered for each account</p></Hero>
+                    <ul className="panel rows">
                         {accounts.map((a) => (
-                            <li key={a.id} className="liquid-glass flex items-center justify-between gap-4 rounded-[22px] p-5">
-                                <span className="flex min-w-0 items-center gap-3">
-                                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand-strong dark:bg-brand/15 dark:text-brand-wash"><Landmark className="h-5 w-5" /></span>
-                                    <span className="min-w-0">
-                                        <span className="block truncate font-semibold text-ink dark:text-white">{a.accountName}</span>
-                                        <span className="block truncate text-xs text-slate-500">{a.bankName}{a.accountNumberLast4 ? ` · •••• ${a.accountNumberLast4}` : ''}</span>
-                                    </span>
-                                </span>
-                                <span className="shrink-0 text-right">
-                                    <span className="block font-display text-lg font-bold tabular-nums text-ink dark:text-white">{formatMoney(Number(a.statementBalance || 0), a.currency || currency)}</span>
+                            <Row key={a.id} leading={<IconTile icon={Landmark} tone={BRAND_TILE} />} title={a.accountName} sub={`${a.bankName}${a.accountNumberLast4 ? ` · •••• ${a.accountNumberLast4}` : ''}`}
+                                trailing={<span className="shrink-0 text-right">
+                                    <span className="block text-[15px] font-bold tabular-nums text-ink dark:text-white">{formatMoney(Number(a.statementBalance || 0), a.currency || currency)}</span>
                                     {(a.balanceAsOf || a.createdAt) && <span className="block text-xs text-slate-500">as of {formatDay(a.balanceAsOf || a.createdAt)}</span>}
-                                </span>
-                            </li>
+                                </span>} />
                         ))}
                     </ul>
                 </>
             ) : (
-                <div className="rounded-[22px] border border-dashed border-slate-200 px-6 py-16 text-center dark:border-white/10">
-                    <Landmark className="mx-auto h-10 w-10 text-slate-300" />
-                    <p className="mt-3 font-semibold text-ink dark:text-white">No bank accounts yet</p>
-                    <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">Add the accounts your shop uses so you can see your money alongside what customers owe and what you owe suppliers.</p>
-                    <button onClick={() => setOpen(true)} className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-2xl fill-brand px-4 text-sm font-semibold"><Plus className="h-4 w-4" /> Add account</button>
-                </div>
+                <div className="panel"><EmptyState icon={Landmark} title="No bank accounts yet" body="Add the accounts your shop uses to see your money alongside what customers owe and what you owe suppliers.">
+                    <button type="button" onClick={() => setOpen(true)} className={brandBtn}><Plus className="h-4 w-4" aria-hidden="true" /> Add account</button>
+                </EmptyState></div>
             )}
 
             <GlassSheet open={open} onClose={() => setOpen(false)} title="Add bank account">

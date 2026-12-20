@@ -4,7 +4,7 @@ import { formatDay } from '@/lib/client/dates';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { FileText, Plus, Search } from 'lucide-react';
-import { BILLING_TABS, EmptyState, LoadError, Pills, RecordRow, SectionTabs, Spinner, brandBtn, searchField } from '@/components/dashboard/ui';
+import { Avatar, BILLING_TABS, EmptyState, LoadError, Pills, RecordRow, SectionTabs, Spinner, brandBtn, inkBtn, pageTitle, searchField } from '@/components/dashboard/ui';
 import { useSelectedId, useSuggestRecord } from '@/components/dashboard/list-detail';
 import { useDataRefresh } from '@/contexts/data-refresh-context';
 import { api } from '@/lib/client/api';
@@ -40,6 +40,7 @@ export default function InvoiceList() {
 
     return (
         <section aria-label="Invoices" data-empty-list={invoices?.length === 0 ? true : undefined} className="flex h-full flex-col gap-3">
+            <h1 className={pageTitle}>Billing</h1>
             <SectionTabs label="Billing" items={BILLING_TABS} />
             <div className="flex gap-2">
                 <label className="relative min-w-0 flex-1">
@@ -47,7 +48,7 @@ export default function InvoiceList() {
                     <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
                     <input type="search" placeholder="Number, customer or GSTIN" value={q} onChange={(e) => setQ(e.target.value)} className={searchField} />
                 </label>
-                <Link href="/dashboard/invoices/new" aria-label="New invoice" className={`${brandBtn} w-11 !px-0`}><Plus className="h-5 w-5" strokeWidth={2.4} /></Link>
+                <Link href="/dashboard/invoices/new" aria-label="New invoice" className={`${inkBtn} w-11 !px-0`}><Plus className="h-5 w-5" strokeWidth={2.4} /></Link>
             </div>
             <Pills label="Show" value={status} onChange={setStatus} options={[{ id: 'ALL', label: 'All' }, { id: 'ACTIVE', label: 'Issued' }, { id: 'CANCELLED', label: 'Cancelled' }]} />
             {error ? <LoadError message={error} onRetry={load} /> : !invoices ? <Spinner /> : (
@@ -56,7 +57,7 @@ export default function InvoiceList() {
                         <ul className="min-h-0 flex-1 overflow-y-auto">
                             {shown.map((i) => {
                                 const cancelled = i.status === 'CANCELLED';
-                                return <RecordRow key={i.id} href={`${ROOT}/${encodeURIComponent(i.id)}`} selected={selected === i.id} title={i.buyer?.name ?? i.customerName ?? 'Customer'}
+                                return <RecordRow key={i.id} leading={<Avatar name={i.buyer?.name ?? i.customerName} />} href={`${ROOT}/${encodeURIComponent(i.id)}`} selected={selected === i.id} title={i.buyer?.name ?? i.customerName ?? 'Customer'}
                                     sub={`${i.invoiceNumber} · ${formatDay(i.issueDate)}`} value={formatMoney(i.totalAmount, i.currency)} struck={cancelled} note={cancelled ? 'Cancelled' : `Tax ${formatMoney(i.taxAmount, i.currency)}`} />;
                             })}
                         </ul>

@@ -1,10 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Plus, Receipt, Trash2, Wallet } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Receipt, Trash2, Wallet } from 'lucide-react';
 import { Money } from '@/lib/accounting/money';
+import { useConfirm } from '@/contexts/confirm-context';
 import { api, ApiError } from '@/lib/client/api';
 import { formatMoney } from '@/lib/client/reminder';
+import { EmptyState, Hero, HeroPill, IconTile, LoadError, Row, SectionHeader, Spinner, brandBtn, inkBtn, pageTitle } from '@/components/dashboard/ui';
 import GlassSheet, { fieldCls, labelCls, primaryBtn, secondaryBtn } from '@/components/ui/glass-sheet';
 
 interface Expense { id: string; category: string; amountMinor: string; date: string; paymentMode: string; note: string | null }
@@ -15,29 +17,28 @@ interface ExpenseList {
     summary: { totalMinor: string; count: number; byCategory: { category: string; label: string; totalMinor: string; count: number }[] };
 }
 
-const panel = 'rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.04]';
-const muted = 'text-slate-600 dark:text-slate-300';
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dateLabel = (date: string) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(date));
+const stepCls = 'grid h-11 w-11 place-items-center rounded-full bg-panel text-ink hover:bg-slate-100 disabled:opacity-40 dark:text-white dark:hover:bg-white/10';
 const MODES = [['CASH', 'Cash'], ['UPI', 'UPI'], ['BANK', 'Bank'], ['CARD', 'Card']] as const;
 
-type Period = 'this' | 'last' | 'custom';
-function rangeFor(p: Period, custom: { from: string; to: string }) {
-    const now = new Date();
-    if (p === 'this') return { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: ymd(now) };
-    if (p === 'last') return { from: ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: ymd(new Date(now.getFullYear(), now.getMonth(), 0)) };
-    return custom;
-}
+const monthRange = (m: Date) => {
+    const now = new Date(), end = new Date(m.getFullYear(), m.getMonth() + 1, 0);
+    return { from: ymd(m), to: ymd(end > now ? now : end) };
+};
+const thisMonth = () => new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
 export default function ExpensesPage() {
-    const [period, setPeriod] = useState<Period>('this');
-    const [custom, setCustom] = useState(() => rangeFor('this', { from: '', to: '' }));
+    const confirm = useConfirm();
+    const [month, setMonth] = useState(thisMonth);
     const [data, setData] = useState<ExpenseList>();
     const [error, setError] = useState('');
     const [adding, setAdding] = useState(false);
     const request = useRef<AbortController>(null);
-    const range = useMemo(() => rangeFor(period, custom), [period, custom]);
+    const range = useMemo(() => monthRange(month), [month]);
+    const isThisMonth = month.getTime() === thisMonth().getTime();
+    const step = (by: number) => { setData(undefined); setMonth(new Date(month.getFullYear(), month.getMonth() + by, 1)); };
 
     const load = useCallback(async () => {
         request.current?.abort();
@@ -58,7 +59,7 @@ export default function ExpensesPage() {
     const total = data ? Number(data.summary.totalMinor) : 0;
 
     async function remove(e: Expense) {
-        if (!confirm(`Delete this ${label(e.category).toLowerCase()} expense of ${money(e.amountMinor)}?`)) return;
+        if (!await confirm({ title: 'Delete expense?', body: `${label(e.category)}, ${money(e.amountMinor)}`, action: 'Delete', danger: true })) return;
         try {
             await api(`/api/expenses/${encodeURIComponent(e.id)}`, { method: 'DELETE' });
             await load();
@@ -67,76 +68,35 @@ export default function ExpensesPage() {
         }
     }
 
-    return <div className="mx-auto max-w-6xl space-y-6 text-ink dark:text-white">
-        <header className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-                <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Expenses</h1>
-                <p className={`mt-1 text-sm ${muted}`}>Rent, salaries, bills and other money the shop spends.</p>
-            </div>
-            <button type="button" className={primaryBtn} onClick={() => setAdding(true)}><Plus className="size-4" /> Add expense</button>
+    return <div className="mx-auto max-w-[720px] space-y-4 text-ink dark:text-white">
+        <header className="flex items-center justify-between gap-3">
+            <h1 className={pageTitle}>Expenses</h1>
+            <button type="button" className={inkBtn} onClick={() => setAdding(true)}><Plus className="h-4 w-4" aria-hidden="true" /> Add expense</button>
         </header>
-
-        <div className="flex flex-wrap items-end gap-2" role="group" aria-label="Period">
-            {(['this', 'last', 'custom'] as Period[]).map((p) => (
-                <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)}
-                    className={`h-10 rounded-xl px-4 text-sm font-semibold transition ${period === p ? 'bg-ink text-white dark:bg-white dark:text-ink' : 'border border-slate-200 hover:bg-slate-100 dark:border-white/15 dark:hover:bg-white/10'}`}>
-                    {p === 'this' ? 'This month' : p === 'last' ? 'Last month' : 'Custom'}
-                </button>
-            ))}
-            {period === 'custom' && <>
-                <label className="text-sm">From <input type="date" className={`${fieldCls} ml-1 w-auto`} value={custom.from} max={custom.to} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} /></label>
-                <label className="text-sm">To <input type="date" className={`${fieldCls} ml-1 w-auto`} value={custom.to} min={custom.from} max={ymd(new Date())} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} /></label>
-            </>}
+        <div className="flex items-center justify-between" role="group" aria-label="Month">
+            <button type="button" onClick={() => step(-1)} aria-label="Previous month" className={stepCls}><ChevronLeft className="h-5 w-5" /></button>
+            <p className="font-semibold" aria-live="polite">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p>
+            <button type="button" onClick={() => step(1)} disabled={isThisMonth} aria-label="Next month" className={stepCls}><ChevronRight className="h-5 w-5" /></button>
         </div>
-
-        {error && <div role="alert" className={`${panel} flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-red-700 dark:text-red-300`}>
-            {error} <button className={secondaryBtn} onClick={() => void load()}>Try again</button>
-        </div>}
-        {!data && !error && <p role="status" className={muted}>Loading expenses…</p>}
-
+        {error && <LoadError message={error} onRetry={() => void load()} />}
+        {!data && !error && <Spinner />}
         {data && <>
-            <div className="grid gap-3 md:grid-cols-[1fr_2fr]">
-                <div className="ink-card p-5">
-                    <p className="flex items-center gap-2 text-sm text-slate-200"><Wallet className="size-4 text-sun" /> Spent</p>
-                    <p className="mt-2 break-all font-display text-3xl font-bold">{money(data.summary.totalMinor)}</p>
-                    <p className="mt-1 text-sm text-slate-300">{data.summary.count} {data.summary.count === 1 ? 'expense' : 'expenses'} · {dateLabel(data.from)} – {dateLabel(data.to)}</p>
-                </div>
-                <div className={`${panel} p-5`}>
-                    <p className={`text-sm font-semibold ${muted}`}>By category</p>
-                    {data.summary.byCategory.length === 0
-                        ? <p className={`mt-3 text-sm ${muted}`}>Nothing recorded in this period.</p>
-                        : <ul className="mt-3 space-y-2.5">
-                            {data.summary.byCategory.map((c) => {
-                                const pct = total > 0 ? Math.max(2, Math.round((Number(c.totalMinor) / total) * 100)) : 0;
-                                return <li key={c.category}>
-                                    <div className="flex justify-between gap-3 text-sm"><span>{c.label}</span><span className="font-semibold tabular-nums">{money(c.totalMinor)}</span></div>
-                                    <div className="mt-1 h-2 rounded-full bg-slate-100 dark:bg-white/10" aria-hidden="true">
-                                        <div className="h-2 rounded-full bg-brand" style={{ width: `${pct}%` }} />
-                                    </div>
-                                </li>;
-                            })}
-                        </ul>}
-                </div>
-            </div>
-
-            <section className={panel} aria-label="Expenses">
-                {data.expenses.length === 0
-                    ? <div className="flex flex-col items-center gap-3 p-10 text-center">
-                        <Receipt className="size-8 text-slate-400" />
-                        <p className={muted}>No expenses in this period.</p>
-                        <button type="button" className={secondaryBtn} onClick={() => setAdding(true)}>Add your first expense</button>
-                    </div>
-                    : <ul className="divide-y divide-slate-100 dark:divide-white/10">
-                        {data.expenses.map((e) => <li key={e.id} className="flex items-center gap-3 px-4 py-3">
-                            <div className="min-w-0 flex-1">
-                                <p className="truncate font-semibold">{label(e.category)}</p>
-                                <p className={`truncate text-xs ${muted}`}>{dateLabel(e.date)} · {MODES.find((m) => m[0] === e.paymentMode)?.[1] ?? e.paymentMode}{e.note ? ` · ${e.note}` : ''}</p>
-                            </div>
-                            <span className="font-semibold tabular-nums">{money(e.amountMinor)}</span>
-                            <button type="button" onClick={() => void remove(e)} aria-label={`Delete ${label(e.category)} expense`} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10"><Trash2 className="size-4" /></button>
-                        </li>)}
-                    </ul>}
-            </section>
+            <Hero label="Spent" value={money(data.summary.totalMinor)} pill={<HeroPill>{data.summary.count} {data.summary.count === 1 ? 'expense' : 'expenses'}</HeroPill>} />
+            {data.expenses.length === 0 ? <div className="panel"><EmptyState icon={Receipt} title="No expenses this month" body="Rent, salaries, bills and other money the shop spends."><button type="button" className={brandBtn} onClick={() => setAdding(true)}>Add an expense</button></EmptyState></div> : <>
+                <section>
+                    <SectionHeader title="By category" />
+                    <ul className="panel space-y-4 p-5">{data.summary.byCategory.map((c) => <li key={c.category}>
+                        <div className="flex justify-between gap-3 text-sm"><span>{c.label}</span><span className="font-bold tabular-nums">{money(c.totalMinor)}</span></div>
+                        <div className="mt-2 h-1.5 rounded-full bg-slate-500/10" aria-hidden="true"><div className="h-full rounded-full bg-brand" style={{ width: `${total > 0 ? Math.max(2, Math.round((Number(c.totalMinor) / total) * 100)) : 0}%` }} /></div>
+                    </li>)}</ul>
+                </section>
+                <section>
+                    <SectionHeader title="All expenses" count={data.expenses.length} />
+                    <ul className="panel rows">{data.expenses.map((e) => <Row key={e.id} leading={<IconTile icon={Wallet} />} title={label(e.category)}
+                        sub={`${dateLabel(e.date)} · ${MODES.find((m) => m[0] === e.paymentMode)?.[1] ?? e.paymentMode}${e.note ? ` · ${e.note}` : ''}`}
+                        trailing={<><span className="shrink-0 text-[15px] font-bold tabular-nums">{money(e.amountMinor)}</span><button type="button" onClick={() => void remove(e)} aria-label={`Delete ${label(e.category)} expense`} className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-red-600/10 hover:text-red-600"><Trash2 className="h-4 w-4" /></button></>} />)}</ul>
+                </section>
+            </>}
         </>}
 
         <AddExpense open={adding} onClose={() => setAdding(false)} categories={data?.categories ?? []} currency={data?.currency ?? 'INR'} onSaved={() => { setAdding(false); void load(); }} />

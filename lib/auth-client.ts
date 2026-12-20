@@ -1,5 +1,12 @@
 const API_URL = '/api/auth';
 
+/** Session key that carries a phone number from sign-up to sign-in, so it never sits in a URL. */
+export const REGISTER_PHONE = 'kada:register-phone';
+
+export class AuthRequestError extends Error {
+    constructor(message: string, readonly status: number) { super(message); }
+}
+
 /** Turns any auth response into data or a readable Error (never "Unexpected token <"). */
 async function handle(res: Response, fallback: string) {
     let data: any = null;
@@ -14,7 +21,7 @@ async function handle(res: Response, fallback: string) {
         // In development the server explains what is misconfigured.
         throw new Error(data?.detail ? `Service unavailable: ${data.detail}` : (data?.error || 'Service temporarily unavailable. Please try again shortly.'));
     }
-    throw new Error(data?.error || (res.status >= 500 ? 'Something went wrong on our side. Please try again.' : fallback));
+    throw new AuthRequestError(data?.error || (res.status >= 500 ? 'Something went wrong on our side. Please try again.' : fallback), res.status);
 }
 
 async function post(path: string, body: unknown, token?: string) {

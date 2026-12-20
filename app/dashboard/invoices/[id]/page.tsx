@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Ban, MessageCircle, Printer } from 'lucide-react';
-import { LoadError, Spinner, softBtn } from '@/components/dashboard/ui';
+import { fieldCls, primaryBtn, secondaryBtn } from '@/components/ui/glass-sheet';
+import { Chip, LoadError, Spinner, softBtn } from '@/components/dashboard/ui';
 import { useDataRefresh } from '@/contexts/data-refresh-context';
 import { api } from '@/lib/client/api';
 import { formatMoney, whatsAppNumber } from '@/lib/client/reminder';
@@ -47,7 +48,7 @@ export default function InvoiceDetailPage() {
         e.preventDefault();
         try {
             await api(`/api/invoices/${encodeURIComponent(id)}/cancel`, { method: 'POST', json: { reason } });
-            toast.success('Invoice cancelled — balance and stock restored');
+            toast.success('Invoice cancelled. Balance and stock restored.');
             setCancelling(false);
             load();
             triggerRefresh();
@@ -63,24 +64,23 @@ export default function InvoiceDetailPage() {
                 <div className="flex items-center gap-3">
                     <Link href="/dashboard/invoices" aria-label="Back to invoices" className="-ml-2 grid h-11 w-11 place-items-center rounded-full hover:bg-slate-200/60 lg:hidden dark:hover:bg-white/10"><ArrowLeft className="h-5 w-5" /></Link>
                     <h1 className="font-display text-2xl font-bold tracking-tight text-ink dark:text-white">{inv.invoiceNumber}</h1>
-                    {cancelled && <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700 dark:bg-red-500/10 dark:text-red-400">Cancelled</span>}
+                    {cancelled && <Chip tone="alert">Cancelled</Chip>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <button onClick={() => window.print()} className={softBtn}><Printer size={16} /> Print / PDF</button>
                     {!cancelled && <button onClick={share} className={softBtn}><MessageCircle size={16} /> WhatsApp</button>}
-                    {!cancelled && <button onClick={() => setCancelling(true)} className="flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10"><Ban size={16} /> Cancel</button>}
+                    {!cancelled && <button onClick={() => setCancelling(true)} className={`${softBtn} !text-red-600`}><Ban size={16} /> Cancel</button>}
                 </div>
             </div>
-            {cancelled && <p className="text-sm text-slate-500">Cancelled {inv.cancelledAt ? new Date(inv.cancelledAt).toLocaleString() : ''} — {inv.cancelReason}. The number stays used; the customer&apos;s balance and stock were restored.</p>}
+            {cancelled && <p className="text-sm text-slate-500">Cancelled {inv.cancelledAt ? new Date(inv.cancelledAt).toLocaleString() : ''}: {inv.cancelReason}. The number stays used; the customer&apos;s balance and stock were restored.</p>}
 
             {cancelling && (
-                <form onSubmit={cancel} className="space-y-3 rounded-2xl border border-red-200 p-5 dark:border-red-500/20" aria-label="Cancel invoice">
+                <form onSubmit={cancel} className="panel space-y-3 p-5" aria-label="Cancel invoice">
                     <p className="text-sm text-slate-700 dark:text-slate-300">Cancelling removes this invoice&apos;s amount from the customer&apos;s balance and returns stock. It can&apos;t be undone. Under GST, cancel only before you file GSTR-1 for {inv.issueDate.slice(0, 7)}; after filing, a credit note is required.</p>
-                    <input autoFocus required maxLength={200} placeholder="Reason (e.g. goods returned, wrong customer)" value={reason} onChange={(e) => setReason(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-white/5 dark:text-white" />
+                    <input autoFocus required maxLength={200} placeholder="Reason (e.g. goods returned, wrong customer)" value={reason} onChange={(e) => setReason(e.target.value)} className={fieldCls} />
                     <div className="flex justify-end gap-2">
-                        <button type="button" onClick={() => setCancelling(false)} className="px-3 py-2 text-slate-500">Keep invoice</button>
-                        <button className="rounded-xl bg-red-600 px-4 py-2 font-semibold text-white">Cancel invoice</button>
+                        <button type="button" onClick={() => setCancelling(false)} className={secondaryBtn}>Keep invoice</button>
+                        <button className={`${primaryBtn} !bg-[#bf2b2b]`}>Cancel invoice</button>
                     </div>
                 </form>
             )}
@@ -95,7 +95,7 @@ export default function InvoiceDetailPage() {
                         {inv.seller?.gstin && <p className="font-semibold">GSTIN: {inv.seller.gstin}</p>}
                         {inv.seller?.stateCode && <p className="text-slate-600">State: {GST_STATES[inv.seller.stateCode]} ({inv.seller.stateCode})</p>}
                     </div>
-                    <div className="text-right">
+                    <div className="ml-auto text-right">
                         <p className="text-2xl font-bold uppercase tracking-wide text-[#a03d19]">{title}</p>
                         <p>No. <b>{inv.invoiceNumber}</b></p>
                         <p>Date: {invDate(inv.issueDate)}</p>

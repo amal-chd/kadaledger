@@ -1,14 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Phone, ReceiptText, ShoppingBag, Wallet } from 'lucide-react';
+import { Clock3, FileText, Phone, ReceiptText, ShoppingBag, Wallet } from 'lucide-react';
 import GlassSheet, { fieldCls, labelCls } from '@/components/ui/glass-sheet';
-import { EmptyState, LoadError, Spinner, brandBtn } from '@/components/dashboard/ui';
+import { DayGroups, EmptyState, HERO_CREDIT, Hero, HeroPill, LoadError, RoundAction, SectionHeader, Spinner, brandBtn, dueStatus } from '@/components/dashboard/ui';
+import { RecordActions, RecordBar, RecordEntry, recordActionCls } from '@/components/dashboard/party-record';
+import { markRemoved } from '@/components/dashboard/list-detail';
+import { useConfirm } from '@/contexts/confirm-context';
+import { api } from '@/lib/client/api';
+import { downloadStatement } from '@/lib/client/statement-pdf';
 import { useDataRefresh } from '@/contexts/data-refresh-context';
-import { formatDay } from '@/lib/client/dates';
 import { formatMoney } from '@/lib/client/reminder';
 import EntryAttachments, { type Attachment } from '@/components/dashboard/entry-attachments';
 import { newIdempotencyKey } from '@/lib/client/khata-entry';
@@ -26,9 +29,11 @@ export default function SupplierDetailPage() {
     const [currency, setCurrency] = useState('INR');
     const [form, setForm] = useState<{ type: 'PURCHASE' | 'PAYMENT'; amount: string; note: string } | null>(null);
     const [busy, setBusy] = useState(false);
-    const [dueDraft, setDueDraft] = useState('');
+    const [edit, setEdit] = useState<{ name: string; phoneNumber: string; dueDate: string } | null>(null);
+    const router = useRouter();
     const key = useRef<string | null>(null);
     const { refreshTrigger, triggerRefresh } = useDataRefresh();
+    const confirm = useConfirm();
 
     const load = useCallback(async () => {
         try {
@@ -36,7 +41,6 @@ export default function SupplierDetailPage() {
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Could not load supplier');
             setS(data);
-            setDueDraft(data.dueDate || '');
             setError(null);
         } catch (e: any) {
             setError(e.message);
@@ -80,53 +84,65 @@ export default function SupplierDetailPage() {
     };
 
     const undo = async (en: Entry) => {
-        if (!window.confirm(`Undo this entry of ${formatMoney(en.amount, currency)}?\n\nAn opposite entry will be added; both stay in the history.`)) return;
+        if (!await confirm({ title: 'Undo this entry?', body: `An opposite entry of ${formatMoney(en.amount, currency)} will be added and the balance corrected. Both stay in the history.`, action: 'Undo entry' })) return;
         const res = await fetch(`/api/suppliers/${encodeURIComponent(id)}/entries/${encodeURIComponent(en.id)}/reverse`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth() }, body: '{}' });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return toast.error(data.error || 'Could not undo');
-        toast.success('Entry undone — a reversal was added');
+        toast.success('Entry undone. A reversal was added.');
         triggerRefresh();
     };
 
-    const saveDue = async (value: string | null) => {
-        const res = await fetch(`/api/suppliers/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...auth() }, body: JSON.stringify({ dueDate: value }) });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) return toast.error(data.error || 'Could not save the due date');
-        toast.success(value ? 'Due date saved' : 'Due date cleared');
-        triggerRefresh();
+    const saveEdit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!edit || busy) return;
+        setBusy(true);
+        try {
+            await api(`/api/suppliers/${encodeURIComponent(id)}`, { method: 'PATCH', json: { ...edit, dueDate: edit.dueDate || null } });
+            toast.success('Supplier saved');
+            setEdit(null);
+            triggerRefresh();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Could not save the supplier');
+        } finally {
+            setBusy(false);
+        }
+    };
+    const remove = async () => {
+        if (!s) return;
+        if (Number(s.currentPayable || 0) !== 0) return toast.error(`${s.name} still has a balance. Settle it first, then delete.`);
+        if (!await confirm({ title: `Delete ${s.name}?`, body: 'Their entry history goes too. This cannot be undone.', action: 'Delete', danger: true })) return;
+        try {
+            await api(`/api/suppliers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            markRemoved(id);
+            toast.success('Supplier deleted');
+            triggerRefresh();
+            router.replace('/dashboard/suppliers');
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Could not delete the supplier');
+        }
     };
 
     if (error && !s) return <LoadError message={error} onRetry={load} />;
     if (!s) return <Spinner />;
 
     const owe = Math.round(Number(s.currentPayable || 0) * 100);
+    const due = owe > 0 ? dueStatus(s.dueDate) : null;
     const money = (n: number) => formatMoney(n, currency);
+    const titleOf = (en: Entry) => en.description || (en.type === 'PAYMENT' ? 'Payment made' : 'Purchase on credit');
+    const statement = () => downloadStatement({
+        title: 'Supplier statement', name: s.name, phone: s.phoneNumber, balance: owe / 100, currency, status: owe > 0 ? 'you owe' : owe < 0 ? 'advance paid' : 'settled',
+        lines: s.entries.map((en) => ({ date: en.date, amount: en.amount, type: en.type === 'PAYMENT' ? 'Payment' : 'Purchase', description: `${titleOf(en)}${en.reversedBy ? ' (undone)' : ''}` })),
+    }).then(() => toast.success('Statement downloaded'), () => toast.error('Could not prepare the statement'));
+
     return (
-        <article className="space-y-4">
-            <header className="flex items-center gap-2">
-                <Link href="/dashboard/suppliers" aria-label="Back to suppliers" className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-slate-200/60 lg:hidden dark:hover:bg-white/10"><ArrowLeft className="h-5 w-5" /></Link>
-                <div className="min-w-0 flex-1">
-                    <h1 className="truncate font-display text-2xl font-bold tracking-tight text-ink dark:text-white">{s.name}</h1>
-                    <p className="truncate text-sm text-slate-500">{s.phoneNumber || 'No phone number'}</p>
-                </div>
-                {s.phoneNumber && <a href={`tel:${s.phoneNumber}`} aria-label="Call supplier" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-white/10"><Phone className="h-[18px] w-[18px]" /></a>}
-            </header>
-
-            <section className="ink-card p-5 sm:p-6" aria-label="Balance">
-                <p className="text-sm text-white/75">{owe > 0 ? 'You owe' : owe < 0 ? 'Advance paid' : 'All settled'}</p>
-                <p className="mt-1 font-display text-4xl font-bold tracking-tight tabular-nums sm:text-[44px]">{money(Math.abs(owe) / 100)}</p>
-                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl bg-white/10 px-3 py-1 text-sm">
-                    <label htmlFor="due" className="text-white/75">Pay by</label>
-                    <input id="due" type="date" value={dueDraft} onChange={(e) => setDueDraft(e.target.value)} className="h-9 rounded-lg bg-transparent px-1 !text-sm font-semibold text-white outline-none [color-scheme:dark] focus:ring-2 focus:ring-white/60" />
-                    {dueDraft !== (s.dueDate || '') && <button type="button" onClick={() => saveDue(dueDraft || null)} className="!min-h-9 rounded-xl bg-white px-3 font-semibold text-[#231813]">Save</button>}
-                    {s.dueDate && dueDraft === s.dueDate && <button type="button" onClick={() => saveDue(null)} className="!min-h-9 rounded-xl px-2 text-white/80 underline">Clear</button>}
-                </div>
-            </section>
-
-            <div className="grid grid-cols-2 gap-3">
-                <button type="button" onClick={() => setForm({ type: 'PURCHASE', amount: '', note: '' })} className="fill-credit flex h-14 items-center justify-center gap-2 rounded-[22px] text-[15px] font-semibold transition"><ShoppingBag className="h-5 w-5" aria-hidden="true" /> You bought</button>
-                <button type="button" onClick={() => setForm({ type: 'PAYMENT', amount: '', note: '' })} className="fill-payment flex h-14 items-center justify-center gap-2 rounded-[22px] text-[15px] font-semibold transition"><Wallet className="h-5 w-5" aria-hidden="true" /> You paid</button>
-            </div>
+        <article className="flex flex-col gap-4 lg:min-h-[calc(100dvh-40px)]">
+            <RecordBar kind="supplier" back="/dashboard/suppliers" onEdit={() => setEdit({ name: s.name, phoneNumber: s.phoneNumber || '', dueDate: s.dueDate || '' })} onDelete={remove} />
+            <Hero party={{ name: s.name, phone: s.phoneNumber }} label={owe > 0 ? 'You owe' : owe < 0 ? 'Advance paid' : 'All settled'} value={money(Math.abs(owe) / 100)}
+                pill={due && <HeroPill tone={due.overdue ? HERO_CREDIT : 'text-[#ffcf87]'}><Clock3 className="h-3.5 w-3.5" aria-hidden="true" />{due.label}</HeroPill>}
+                actions={<>
+                    {s.phoneNumber && <RoundAction onInk icon={Phone} label="Call" href={`tel:${s.phoneNumber}`} />}
+                    <RoundAction onInk icon={FileText} label="Statement" onClick={statement} />
+                </>} />
 
             <GlassSheet open={!!form} onClose={() => setForm(null)} title={form?.type === 'PAYMENT' ? 'Payment made' : 'Purchase on credit'}>
                 {form && <form onSubmit={save} className="space-y-4">
@@ -135,31 +151,35 @@ export default function SupplierDetailPage() {
                     <button disabled={busy} className={`${brandBtn} w-full`}>{busy ? 'Saving…' : 'Save'}</button>
                 </form>}
             </GlassSheet>
+            <GlassSheet open={!!edit} onClose={() => setEdit(null)} title="Edit supplier">
+                {edit && <form onSubmit={saveEdit} className="space-y-4">
+                    <div><label className={labelCls} htmlFor="sd-name">Supplier name</label><input id="sd-name" required maxLength={120} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} className={fieldCls} /></div>
+                    <div><label className={labelCls} htmlFor="sd-phone">Phone (optional)</label><input id="sd-phone" type="tel" value={edit.phoneNumber} onChange={(e) => setEdit({ ...edit, phoneNumber: e.target.value })} className={fieldCls} /></div>
+                    <div><label className={labelCls} htmlFor="sd-due">Pay by (optional)</label><input id="sd-due" type="date" value={edit.dueDate} onChange={(e) => setEdit({ ...edit, dueDate: e.target.value })} className={fieldCls} /></div>
+                    <button disabled={busy} className={`${brandBtn} w-full`}>{busy ? 'Saving…' : 'Save changes'}</button>
+                </form>}
+            </GlassSheet>
 
-            <section className="panel p-1.5" aria-label="Entries">
-                <h2 className="px-3 pb-1 pt-3 font-display text-base font-bold text-ink dark:text-white">Entries</h2>
-                {s.entries.length === 0 ? <EmptyState icon={ReceiptText} title="No entries yet" body="Record a purchase or a payment." /> : (
-                    <ul>
-                        {s.entries.map((en) => {
+            <section aria-label="Entries">
+                <SectionHeader title="Recent entries" count={s.entries.length} />
+                {s.entries.length ? (
+                    <DayGroups entries={s.entries}>
+                        {(en) => {
                             const payment = en.type === 'PAYMENT';
                             return (
-                                <li key={en.id} className="flex items-start gap-3 rounded-[18px] px-3 py-3">
-                                    <span aria-hidden="true" className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full ${payment ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15' : 'bg-red-50 text-red-600 dark:bg-red-500/15'}`}>{payment ? <Wallet className="h-5 w-5" /> : <ShoppingBag className="h-5 w-5" />}</span>
-                                    <div className="min-w-0 flex-1">
-                                        <p className={`break-words text-[15px] font-semibold text-ink dark:text-white ${en.reversedBy ? 'line-through opacity-60' : ''}`}>{en.description || (payment ? 'Payment made' : 'Purchase on credit')}</p>
-                                        <p className="text-[13px] text-slate-500">{formatDay(en.date)}{en.reversedBy ? ' · Undone' : en.reversalOf ? ' · Reversal' : ''}</p>
-                                        <EntryAttachments kind="supplier" partyId={id} entryId={en.id} attachments={en.attachments} onChange={load} />
-                                    </div>
-                                    <div className="shrink-0 text-right">
-                                        <p className={`text-[15px] font-bold tabular-nums ${en.reversedBy ? 'text-slate-400 line-through' : payment ? 'text-emerald-600' : 'text-red-600'}`}>{payment ? '−' : '+'}{money(Number(en.amount))}</p>
-                                        {!en.reversedBy && !en.reversalOf && <button type="button" onClick={() => undo(en)} className="!min-h-8 rounded-lg px-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10">Undo</button>}
-                                    </div>
-                                </li>
+                                <RecordEntry key={en.id} entry={en} payment={payment} icon={payment ? Wallet : ShoppingBag} title={titleOf(en)} amount={money(Number(en.amount))} onUndo={() => undo(en)}>
+                                    <EntryAttachments kind="supplier" partyId={id} entryId={en.id} attachments={en.attachments} onChange={load} />
+                                </RecordEntry>
                             );
-                        })}
-                    </ul>
-                )}
+                        }}
+                    </DayGroups>
+                ) : <div className="panel"><EmptyState icon={ReceiptText} title="No entries yet" body="Record a purchase or a payment with the buttons below." /></div>}
             </section>
+
+            <RecordActions>
+                <button type="button" onClick={() => setForm({ type: 'PURCHASE', amount: '', note: '' })} className={`fill-purchase ${recordActionCls}`}><ShoppingBag className="h-5 w-5" aria-hidden="true" /> Purchase</button>
+                <button type="button" onClick={() => setForm({ type: 'PAYMENT', amount: '', note: '' })} className={`fill-payment ${recordActionCls}`}><Wallet className="h-5 w-5" aria-hidden="true" /> Payment</button>
+            </RecordActions>
         </article>
     );
 }

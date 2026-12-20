@@ -11,18 +11,22 @@ interface AddCustomerModalProps {
     onClose: () => void;
     /** Called with the saved customer before the sheet closes. */
     onSuccess: (saved?: { id?: string }) => void;
-    customer?: { id: string; name?: string | null; phoneNumber?: string | null };
+    customer?: { id: string; name?: string | null; phoneNumber?: string | null; creditLimit?: number | null; dueDate?: string | null };
 }
 
 export default function AddCustomerModal({ isOpen, onClose, onSuccess, customer }: AddCustomerModalProps) {
     const [name, setName] = useState('');
     const [phone, setPhone] = useState('');
+    const [limit, setLimit] = useState('');
+    const [due, setDue] = useState('');
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
         if (isOpen) {
             setName(customer?.name || '');
             setPhone(customer?.phoneNumber || '');
+            setLimit(customer?.creditLimit ? String(customer.creditLimit) : '');
+            setDue(customer?.dueDate || '');
         }
     }, [isOpen, customer]);
 
@@ -33,7 +37,7 @@ export default function AddCustomerModal({ isOpen, onClose, onSuccess, customer 
         try {
             const saved = await api<{ id?: string }>(customer ? `/api/customers/${encodeURIComponent(customer.id)}` : '/api/customers', {
                 method: customer ? 'PATCH' : 'POST',
-                json: { name, phoneNumber: phone },
+                json: { name, phoneNumber: phone, creditLimit: limit.trim() || null, ...(customer ? { dueDate: due || null } : {}) },
             });
             toast.success(customer ? 'Customer saved' : 'Customer added');
             onSuccess(saved);
@@ -57,6 +61,15 @@ export default function AddCustomerModal({ isOpen, onClose, onSuccess, customer 
                     <input id="c-phone" type="tel" inputMode="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98460 12345" className={fieldCls} />
                     <p className="mt-1.5 text-xs text-slate-500">Needed for calls and WhatsApp reminders.</p>
                 </div>
+                <div>
+                    <label className={labelCls} htmlFor="c-limit">Credit limit (optional)</label>
+                    <input id="c-limit" inputMode="decimal" autoComplete="off" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} placeholder="5000" className={fieldCls} />
+                    <p className="mt-1.5 text-xs text-slate-500">You will see a warning once they owe more than this.</p>
+                </div>
+                {customer && <div>
+                    <label className={labelCls} htmlFor="c-due">Payment due date (optional)</label>
+                    <input id="c-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} className={fieldCls} />
+                </div>}
                 <button disabled={loading} className={`${brandBtn} w-full`}>{loading ? 'Saving…' : customer ? 'Save changes' : 'Add customer'}</button>
             </form>
         </GlassSheet>

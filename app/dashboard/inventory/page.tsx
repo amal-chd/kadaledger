@@ -1,9 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import toast from 'react-hot-toast';
-import { AlertTriangle, Package, Plus, Search, X } from 'lucide-react';
-import { BILLING_TABS, SectionTabs } from '@/components/dashboard/ui';
+import { ArrowLeft, Package, PackagePlus, Pencil, Plus, Search, SlidersHorizontal, Wrench } from 'lucide-react';
+import { BILLING_TABS, EmptyState, Hero, HeroPill, IconTile, LoadError, Pills, RecordRow, RoundAction, SectionHeader, SectionTabs, Spinner, brandBtn, dayLabel, entryTime, inkBtn, pageTitle, searchField } from '@/components/dashboard/ui';
+import { SplitPanes, useWide } from '@/components/dashboard/list-detail';
+import GlassSheet, { fieldCls as input, labelCls } from '@/components/ui/glass-sheet';
 import { api, ApiError } from '@/lib/client/api';
 import { formatMoney } from '@/lib/client/reminder';
 import { newIdempotencyKey } from '@/lib/client/khata-entry';
@@ -20,18 +24,23 @@ type Movement = { id: string; type: string; quantity: number; balance: number; n
 const MOVE_LABEL: Record<string, string> = {
     OPENING: 'Opening stock', PURCHASE: 'Stock received', SALE: 'Sold', SALE_RETURN: 'Returned (invoice cancelled)', ADJUST_IN: 'Adjusted up', ADJUST_OUT: 'Adjusted down',
 };
-const input = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-white';
 const qty = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 3 });
 
 /** Inventory: items and services, stock on hand, low-stock, stock in/out with a full movement history. */
 export default function InventoryPage() {
+    return <Suspense fallback={<Spinner />}><Items /></Suspense>;
+}
+
+function Items() {
+    const router = useRouter();
+    const wide = useWide();
+    const asked = useSearchParams().get('item');
     const [items, setItems] = useState<Item[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [currency, setCurrency] = useState('INR');
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState<'all' | 'low' | 'services'>('all');
     const [adding, setAdding] = useState(false);
-    const [selected, setSelected] = useState<Item | null>(null);
 
     const load = useCallback(async () => {
         try {
@@ -63,115 +72,51 @@ export default function InventoryPage() {
         return Number(minorToDecimalString(minor, currencyDecimals(currency)));
     }, [items, currency]);
     const lowCount = (items ?? []).filter((i) => i.lowStock).length;
+    const open = items?.find((i) => i.id === asked) ?? (wide ? shown[0] : undefined);
 
-    return (
-        <div className="mx-auto max-w-6xl space-y-6 pb-16">
-            <div className="max-w-sm"><SectionTabs label="Billing" items={BILLING_TABS} /></div>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                    <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">Stock</h1>
-                    <p className="mt-1 text-sm text-slate-500">Items you sell, stock on hand and every stock movement. Invoices reduce stock automatically.</p>
-                </div>
-                <button onClick={() => setAdding(true)} className="flex items-center gap-2 rounded-xl fill-brand px-5 py-2.5 font-bold text-white "><Plus size={18} /> Add item</button>
+    const list = (
+        <section aria-label="Items" data-empty-list={items && !open ? true : undefined} className="flex h-full flex-col gap-3">
+            <h1 className={pageTitle}>Billing</h1>
+            <SectionTabs label="Billing" items={BILLING_TABS} />
+            <div className="flex gap-2">
+                <label className="relative min-w-0 flex-1">
+                    <span className="sr-only">Search items</span>
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+                    <input type="search" placeholder="Name, SKU or HSN" value={query} onChange={(e) => setQuery(e.target.value)} className={searchField} />
+                </label>
+                <button type="button" onClick={() => setAdding(true)} aria-label="Add item" title="Add item" className={`${inkBtn} w-11 !px-0`}><Plus className="h-5 w-5" /></button>
             </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-                <Stat label="Items" value={String(items?.length ?? '—')} />
-                <Stat label="Stock value (at purchase price)" value={items ? formatMoney(stockValue, currency) : '—'} />
-                <button onClick={() => setFilter(filter === 'low' ? 'all' : 'low')} className="text-left">
-                    <Stat label="Low stock" value={String(items ? lowCount : '—')} warn={lowCount > 0} />
-                </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-                <div className="relative min-w-[220px] flex-1">
-                    <Search size={16} className="absolute left-3 top-3 text-slate-400" />
-                    <input aria-label="Search items" placeholder="Search name, SKU or HSN" value={query} onChange={(e) => setQuery(e.target.value)} className={`${input} pl-9`} />
+            <Pills label="Filter items" value={filter} onChange={setFilter} options={[{ id: 'all', label: 'All' }, { id: 'low', label: 'Low stock', count: lowCount || undefined }, { id: 'services', label: 'Services' }]} />
+            {error ? <LoadError message={error} onRetry={load} /> : !items ? <Spinner /> : shown.length ? (
+                <div className="panel flex min-h-0 flex-1 flex-col overflow-hidden p-1.5">
+                    <ul className="min-h-0 flex-1 overflow-y-auto">{shown.map((i) => (
+                        <RecordRow key={i.id} href={`/dashboard/inventory?item=${encodeURIComponent(i.id)}`} selected={open?.id === i.id} leading={<IconTile icon={i.trackStock ? Package : Wrench} />}
+                            title={i.name} sub={[i.sku, i.hsn && `HSN ${i.hsn}`, `GST ${i.gstRate}%`].filter(Boolean).join(' · ')} value={i.salePrice == null ? '—' : formatMoney(i.salePrice, currency)}
+                            note={!i.trackStock ? 'Service' : `${qty(i.stock)} ${i.unit}${i.lowStock ? ' · Low' : ''}`} noteTone={i.lowStock ? 'font-semibold text-amber-600' : undefined} />
+                    ))}</ul>
+                    <p className="px-3 py-2 text-[13px] text-slate-500"><span className="font-semibold text-ink dark:text-white">Stock worth {formatMoney(stockValue, currency)}</span> at purchase price</p>
                 </div>
-                {(['all', 'low', 'services'] as const).map((f) => (
-                    <button key={f} onClick={() => setFilter(f)} className={`rounded-full px-4 py-2 text-sm font-semibold ${filter === f ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-slate-100 text-slate-600 dark:bg-white/5 dark:text-slate-300'}`}>
-                        {f === 'all' ? 'All' : f === 'low' ? 'Low stock' : 'Services'}
-                    </button>
-                ))}
-            </div>
-
-            {error ? (
-                <div className="rounded-2xl border border-red-200 p-6 text-center text-red-600">{error} <button className="underline" onClick={load}>Try again</button></div>
-            ) : !items ? (
-                <div className="flex justify-center p-16"><div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-500" aria-label="Loading" /></div>
-            ) : shown.length === 0 ? (
-                <div className="rounded-[22px] border border-dashed border-slate-300 p-12 text-center dark:border-white/10">
-                    <Package className="mx-auto mb-3 text-slate-400" size={36} />
-                    <p className="font-semibold text-slate-700 dark:text-slate-200">{items.length ? 'No items match' : 'No items yet'}</p>
-                    {!items.length && <p className="mt-1 text-sm text-slate-500">Add the products you sell to bill faster and track stock.</p>}
-                </div>
-            ) : (
-                <div className="panel overflow-x-auto rounded-[22px] ">
-                    <table className="w-full text-sm">
-                        <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-white/5">
-                            <tr><th className="p-4">Item</th><th className="p-4">HSN</th><th className="p-4">GST</th><th className="p-4 text-right">Sale price</th><th className="p-4 text-right">In stock</th></tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                            {shown.map((i) => (
-                                <tr key={i.id} onClick={() => setSelected(i)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5">
-                                    <td className="p-4"><p className="font-semibold text-slate-900 dark:text-white">{i.name}</p>{i.sku && <p className="text-xs text-slate-500">{i.sku}</p>}</td>
-                                    <td className="p-4 text-slate-600 dark:text-slate-300">{i.hsn || '—'}</td>
-                                    <td className="p-4 text-slate-600 dark:text-slate-300">{i.gstRate}%</td>
-                                    <td className="p-4 text-right text-slate-900 dark:text-white">{i.salePrice == null ? '—' : formatMoney(i.salePrice, currency)}</td>
-                                    <td className="p-4 text-right">
-                                        {!i.trackStock ? <span className="text-slate-400">Service</span> : (
-                                            <span className={`font-semibold ${i.lowStock ? 'text-amber-600' : 'text-slate-900 dark:text-white'}`}>
-                                                {i.lowStock && <AlertTriangle size={14} className="mr-1 inline" />}{qty(i.stock)} {i.unit}
-                                            </span>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
-
-            {adding && <ItemForm currency={currency} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
-            {selected && <ItemPanel item={selected} currency={currency} onClose={() => setSelected(null)} onChanged={load} />}
-        </div>
+            ) : <div className="panel"><EmptyState icon={Package} title={items.length ? 'No items match' : 'No items yet'} body={items.length ? 'Try a different search or filter.' : 'Add the products you sell to bill faster and track stock.'}>
+                {!items.length && <button type="button" onClick={() => setAdding(true)} className={brandBtn}>Add an item</button>}</EmptyState></div>}
+        </section>
     );
-}
-
-function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
-    return (
-        <div className="panel rounded-2xl p-5">
-            <p className="text-xs font-semibold uppercase text-slate-500">{label}</p>
-            <p className={`mt-1 text-2xl font-bold ${warn ? 'text-amber-600' : 'text-slate-900 dark:text-white'}`}>{value}</p>
-        </div>
-    );
-}
-
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
-            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[22px] bg-white p-6 dark:bg-panel">
-                <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h2>
-                    <button onClick={onClose} aria-label="Close" className="rounded-full p-1 hover:bg-slate-100 dark:hover:bg-white/10"><X size={18} /></button>
-                </div>
-                {children}
-            </div>
-        </div>
-    );
+    return <>
+        <SplitPanes listOpen={!asked} list={list}>{open ? <ItemDetail key={open.id} item={open} currency={currency} onChanged={load} /> : asked && items && <div className="panel"><EmptyState icon={Package} title="This item is not here any more" /></div>}</SplitPanes>
+        {adding && <ItemForm currency={currency} onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); load(); if (id) router.push(`/dashboard/inventory?item=${encodeURIComponent(id)}`); }} />}
+    </>;
 }
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
     return (
         <label className="block text-sm">
-            <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">{label}</span>
+            <span className={labelCls}>{label}</span>
             {children}
             {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
         </label>
     );
 }
 
-function ItemForm({ currency, item, onClose, onSaved }: { currency: string; item?: Item; onClose: () => void; onSaved: () => void }) {
+function ItemForm({ currency, item, onClose, onSaved }: { currency: string; item?: Item; onClose: () => void; onSaved: (id?: string) => void }) {
     const [f, setF] = useState({
         name: item?.name ?? '', sku: item?.sku ?? '', hsn: item?.hsn ?? '', unit: item?.unit ?? 'NOS', gstRate: String(item?.gstRate ?? 18),
         salePrice: item?.salePrice == null ? '' : String(item.salePrice), purchasePrice: item?.purchasePrice == null ? '' : String(item.purchasePrice),
@@ -192,11 +137,12 @@ function ItemForm({ currency, item, onClose, onSaved }: { currency: string; item
             lowStockAlert: f.service ? null : f.lowStockAlert, trackStock: !f.service,
             ...(item ? {} : { openingStock: f.service ? '' : f.openingStock }),
         };
+        let saved: { id?: string } | undefined;
         try {
             if (item) await api(`/api/items/${encodeURIComponent(item.id)}`, { method: 'PATCH', json: body });
-            else await api('/api/items', { method: 'POST', json: body, idempotencyKey: key.current });
+            else saved = await api<{ id?: string }>('/api/items', { method: 'POST', json: body, idempotencyKey: key.current });
             toast.success(item ? 'Item updated' : 'Item added');
-            onSaved();
+            onSaved(saved?.id);
         } catch (err) {
             const ae = err as ApiError;
             if (ae.status && ae.status < 500) key.current = newIdempotencyKey();
@@ -208,9 +154,9 @@ function ItemForm({ currency, item, onClose, onSaved }: { currency: string; item
     const err = (field: string) => fieldError?.field === field ? <span className="mt-1 block text-xs text-red-600">{fieldError.message}</span> : null;
 
     return (
-        <Modal title={item ? 'Edit item' : 'Add item'} onClose={onClose}>
+        <GlassSheet open onClose={onClose} title={item ? 'Edit item' : 'Add an item'}>
             <form onSubmit={save} className="space-y-4">
-                <Field label="Name"><input required autoFocus maxLength={120} value={f.name} onChange={set('name')} className={input} />{err('name')}</Field>
+                <Field label="Name"><input required maxLength={120} value={f.name} onChange={set('name')} className={input} />{err('name')}</Field>
                 <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"><input type="checkbox" checked={f.service} onChange={set('service')} /> This is a service (no stock)</label>
                 <div className="grid grid-cols-2 gap-3">
                     <Field label="HSN / SAC" hint="4, 6 or 8 digits"><input inputMode="numeric" value={f.hsn} onChange={set('hsn')} className={input} />{err('hsn')}</Field>
@@ -227,16 +173,13 @@ function ItemForm({ currency, item, onClose, onSaved }: { currency: string; item
                     {!f.service && <Field label="Low-stock alert at"><input inputMode="decimal" value={f.lowStockAlert} onChange={set('lowStockAlert')} className={input} />{err('lowStockAlert')}</Field>}
                 </div>
                 {fieldError && !['name', 'hsn', 'salePrice', 'purchasePrice', 'openingStock', 'lowStockAlert'].includes(fieldError.field ?? '') && <p className="text-sm text-red-600">{fieldError.message}</p>}
-                <div className="flex justify-end gap-3 pt-2">
-                    <button type="button" onClick={onClose} className="px-4 py-2 text-slate-500">Cancel</button>
-                    <button disabled={busy} className="rounded-xl fill-brand px-5 py-2.5 font-semibold text-white disabled:opacity-50 ">{busy ? 'Saving…' : 'Save'}</button>
-                </div>
+                <button disabled={busy} className={`${brandBtn} w-full`}>{busy ? 'Saving…' : item ? 'Save changes' : 'Add item'}</button>
             </form>
-        </Modal>
+        </GlassSheet>
     );
 }
 
-function ItemPanel({ item, currency, onClose, onChanged }: { item: Item; currency: string; onClose: () => void; onChanged: () => void }) {
+function ItemDetail({ item, currency, onChanged }: { item: Item; currency: string; onChanged: () => void }) {
     const [detail, setDetail] = useState<(Item & { movements: Movement[] }) | null>(null);
     const [editing, setEditing] = useState(false);
     const [move, setMove] = useState<{ type: 'PURCHASE' | 'ADJUST_IN' | 'ADJUST_OUT'; quantity: string; note: string } | null>(null);
@@ -275,69 +218,48 @@ function ItemPanel({ item, currency, onClose, onChanged }: { item: Item; currenc
     };
 
     const d = detail ?? { ...item, movements: [] };
+    const price = (n: number | null) => (n == null ? 'Not set' : formatMoney(n, currency));
     return (
-        <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
-            <aside className="h-full w-full max-w-md overflow-y-auto bg-white p-6 dark:bg-panel" onClick={(e) => e.stopPropagation()} aria-label={`${item.name} details`}>
-                <div className="mb-6 flex items-start justify-between gap-4">
-                    <div>
-                        <h2 className="text-xl font-bold text-slate-900 dark:text-white">{d.name}</h2>
-                        <p className="text-sm text-slate-500">{[d.hsn && `HSN ${d.hsn}`, `GST ${d.gstRate}%`, d.salePrice != null && formatMoney(d.salePrice, currency)].filter(Boolean).join(' · ')}</p>
-                    </div>
-                    <button onClick={onClose} aria-label="Close" className="rounded-full p-1 hover:bg-slate-100 dark:hover:bg-white/10"><X size={18} /></button>
-                </div>
-                {d.trackStock ? (
-                    <div className={`rounded-2xl p-5 ${d.lowStock ? 'bg-amber-50 dark:bg-amber-500/10' : 'bg-slate-50 dark:bg-white/5'}`}>
-                        <p className="text-sm text-slate-500">In stock</p>
-                        <p className="text-3xl font-bold text-slate-900 dark:text-white">{qty(d.stock)} {d.unit}</p>
-                        {d.lowStock && <p className="mt-1 text-sm font-semibold text-amber-700">Low — alert at {qty(d.lowStockAlert ?? 0)}</p>}
-                        <div className="mt-4 flex flex-wrap gap-2">
-                            <button onClick={() => setMove({ type: 'PURCHASE', quantity: '', note: '' })} className="rounded-lg fill-brand px-3 py-2 text-sm font-semibold text-white ">Stock in</button>
-                            <button onClick={() => setMove({ type: 'ADJUST_OUT', quantity: '', note: '' })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-white/20 dark:text-white">Adjust</button>
-                            <button onClick={() => setEditing(true)} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-500">Edit item</button>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="rounded-2xl bg-slate-50 p-5 dark:bg-white/5">
-                        <p className="text-sm text-slate-500">Service — no stock is tracked.</p>
-                        <button onClick={() => setEditing(true)} className="mt-3 rounded-lg px-3 py-2 text-sm font-semibold text-slate-500">Edit item</button>
-                    </div>
-                )}
+        <article className="space-y-4">
+            <header className="flex min-h-11 items-center gap-1">
+                <Link href="/dashboard/inventory" aria-label="Back to items" className={`${round} -ml-2 lg:hidden`}><ArrowLeft className="h-5 w-5" /></Link>
+                <p className="flex-1 font-display text-lg font-bold text-ink dark:text-white">Item</p>
+                <button type="button" onClick={() => setEditing(true)} aria-label="Edit item" title="Edit item" className={round}><Pencil className="h-[18px] w-[18px]" /></button>
+            </header>
+            <Hero label={d.name} value={d.trackStock ? `${qty(d.stock)} ${d.unit}` : 'Service'}
+                pill={d.trackStock ? d.lowStock && <HeroPill tone="text-[#ffcf87]">Low: alert at {qty(d.lowStockAlert ?? 0)}</HeroPill> : <HeroPill>No stock is tracked</HeroPill>}
+                figures={[{ label: 'Sale price', value: price(d.salePrice) }, { label: 'Purchase price', value: price(d.purchasePrice) }]}
+                actions={d.trackStock && <>
+                    <RoundAction onInk icon={PackagePlus} label="Stock in" onClick={() => setMove({ type: 'PURCHASE', quantity: '', note: '' })} />
+                    <RoundAction onInk icon={SlidersHorizontal} label="Adjust" onClick={() => setMove({ type: 'ADJUST_OUT', quantity: '', note: '' })} />
+                </>} />
+            <p className="px-1 text-sm text-slate-500">{[d.sku && `SKU ${d.sku}`, d.hsn && `HSN ${d.hsn}`, `GST ${d.gstRate}%`].filter(Boolean).join(' · ')}</p>
 
-                {move && (
-                    <form onSubmit={saveMove} className="panel mt-4 space-y-3 rounded-2xl p-4" aria-label="Stock change">
-                        <select value={move.type} onChange={(e) => setMove({ ...move, type: e.target.value as any })} className={input}>
-                            <option value="PURCHASE">Stock received (purchase)</option>
-                            <option value="ADJUST_IN">Adjust up (count correction)</option>
-                            <option value="ADJUST_OUT">Adjust down (damaged, expired, lost)</option>
-                        </select>
-                        <input autoFocus required inputMode="decimal" placeholder={`Quantity (${d.unit})`} value={move.quantity} onChange={(e) => setMove({ ...move, quantity: e.target.value.replace(/[^\d.]/g, '') })} className={input} />
-                        <input placeholder={move.type === 'PURCHASE' ? 'Note (optional), e.g. supplier' : 'Reason (required)'} required={move.type !== 'PURCHASE'} maxLength={200} value={move.note} onChange={(e) => setMove({ ...move, note: e.target.value })} className={input} />
-                        <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setMove(null)} className="px-3 py-2 text-slate-500">Cancel</button>
-                            <button disabled={busy} className="rounded-lg fill-brand px-4 py-2 font-semibold text-white disabled:opacity-50 ">{busy ? 'Saving…' : 'Save'}</button>
-                        </div>
-                    </form>
-                )}
+            <GlassSheet open={!!move} onClose={() => setMove(null)} title={move?.type === 'PURCHASE' ? 'Stock in' : 'Adjust stock'}>
+                {move && <form onSubmit={saveMove} className="space-y-4">
+                    {move.type !== 'PURCHASE' && <Field label="What changed"><select value={move.type} onChange={(e) => setMove({ ...move, type: e.target.value as any })} className={input}>
+                        <option value="ADJUST_OUT">Take out (damaged, expired, lost)</option>
+                        <option value="ADJUST_IN">Add (count correction)</option>
+                    </select></Field>}
+                    <Field label={`Quantity (${d.unit})`}><input required inputMode="decimal" autoComplete="off" value={move.quantity} onChange={(e) => setMove({ ...move, quantity: e.target.value.replace(/[^\d.]/g, '') })} className={input} /></Field>
+                    <Field label={move.type === 'PURCHASE' ? 'Note (optional)' : 'Reason'}><input required={move.type !== 'PURCHASE'} maxLength={200} value={move.note} onChange={(e) => setMove({ ...move, note: e.target.value })} className={input} /></Field>
+                    <button disabled={busy} className={`${brandBtn} w-full`}>{busy ? 'Saving…' : 'Save'}</button>
+                </form>}
+            </GlassSheet>
 
-                <h3 className="mb-2 mt-8 font-bold text-slate-900 dark:text-white">Stock history</h3>
-                {!detail ? <p className="text-sm text-slate-500">Loading…</p> : d.movements.length === 0 ? <p className="text-sm text-slate-500">No movements yet.</p> : (
-                    <ul className="divide-y divide-slate-100 dark:divide-white/5">
-                        {d.movements.map((m) => (
-                            <li key={m.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                                <div>
-                                    <p className="font-medium text-slate-900 dark:text-white">{MOVE_LABEL[m.type] ?? m.type}</p>
-                                    <p className="text-xs text-slate-500">{new Date(m.createdAt).toLocaleString()}{m.note ? ` · ${m.note}` : ''}</p>
-                                </div>
-                                <div className="text-right">
-                                    <p className={`font-semibold ${m.quantity < 0 ? 'text-red-600' : 'text-emerald-600'}`}>{m.quantity > 0 ? '+' : ''}{qty(m.quantity)}</p>
-                                    <p className="text-xs text-slate-500">→ {qty(m.balance)}</p>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
+            {d.trackStock && <section>
+                <SectionHeader title="Stock history" />
+                {!detail ? <Spinner /> : !d.movements.length ? <div className="panel p-5 text-sm text-slate-500">No stock has moved yet.</div> : (
+                    <ul className="panel rows">{d.movements.map((m) => (
+                        <li key={m.id} className="flex min-h-[60px] items-center justify-between gap-3 px-4 py-2.5">
+                            <div className="min-w-0"><p className="text-[15px] font-semibold text-ink dark:text-white">{MOVE_LABEL[m.type] ?? m.type}</p><p className="break-words text-[13px] text-slate-500">{dayLabel(m.createdAt)}, {entryTime(m.createdAt)}{m.note ? ` · ${m.note}` : ''}</p></div>
+                            <div className="shrink-0 text-right tabular-nums"><p className={`text-[15px] font-bold ${m.quantity < 0 ? 'text-red-600' : 'text-emerald-600'}`}>{m.quantity > 0 ? '+' : ''}{qty(m.quantity)}</p><p className="text-xs text-slate-500">{qty(m.balance)} left</p></div>
+                        </li>
+                    ))}</ul>
                 )}
-            </aside>
-            {editing && <div onClick={(e) => e.stopPropagation()}><ItemForm currency={currency} item={d} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); onChanged(); }} /></div>}
-        </div>
+            </section>}
+            {editing && <ItemForm currency={currency} item={d} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); onChanged(); }} />}
+        </article>
     );
 }
+const round = 'grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-200/60 dark:hover:bg-white/10';

@@ -4,7 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, UserPlus } from 'lucide-react';
+import AddCustomerModal from '@/components/dashboard/add-customer-modal';
+import { SectionHeader, brandBtn, pageTitle, softBtn } from '@/components/dashboard/ui';
+import { fieldCls, labelCls } from '@/components/ui/glass-sheet';
+import { useDataRefresh } from '@/contexts/data-refresh-context';
 import { api, ApiError } from '@/lib/client/api';
 import { formatMoney } from '@/lib/client/reminder';
 import { newIdempotencyKey } from '@/lib/client/khata-entry';
@@ -16,7 +20,6 @@ type Item = { id: string; name: string; hsn?: string | null; unit: string; gstRa
 type Customer = { id: string; name?: string | null; phoneNumber?: string | null; gstin?: string | null; stateCode?: string | null };
 type Line = { key: string; itemId: string; description: string; hsn: string; quantity: string; unitPrice: string; discount: string; gstRate: string };
 
-const input = 'w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-white';
 const today = () => new Date().toLocaleDateString('en-CA');
 const emptyLine = (): Line => ({ key: Math.random().toString(36).slice(2), itemId: '', description: '', hsn: '', quantity: '1', unitPrice: '', discount: '', gstRate: '18' });
 
@@ -47,6 +50,8 @@ export default function NewInvoicePage() {
     const [lines, setLines] = useState<Line[]>([emptyLine()]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<{ message: string; field?: string } | null>(null);
+    const [adding, setAdding] = useState(false);
+    const { triggerRefresh } = useDataRefresh();
     const key = useRef<string | null>(null);
 
     useEffect(() => {
@@ -126,6 +131,7 @@ export default function NewInvoicePage() {
                 },
             });
             toast.success(`Invoice ${inv.invoiceNumber} issued`);
+            triggerRefresh();
             router.push(`/dashboard/invoices/${inv.id}`);
         } catch (err) {
             const ae = err as ApiError;
@@ -136,117 +142,116 @@ export default function NewInvoicePage() {
         }
     };
 
+    /** A customer added from here is picked for this invoice. */
+    const customerAdded = async (saved?: { id?: string }) => {
+        triggerRefresh('customer');
+        const list = await api<Customer[]>('/api/customers').catch(() => customers);
+        setCustomers(list);
+        if (saved?.id) { setCustomerId(saved.id); setBuyerGstin(''); setPlaceOfSupply(''); }
+    };
+
     return (
-        <form onSubmit={submit} className="mx-auto max-w-6xl space-y-6 pb-16">
-            <div className="flex items-center gap-3">
-                <Link href="/dashboard/invoices" aria-label="Back to invoices" className="rounded-full p-2 hover:bg-slate-100 dark:hover:bg-white/5"><ArrowLeft className="text-slate-500" /></Link>
-                <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink dark:text-white">New {gstMode ? 'tax invoice' : 'invoice'}</h1>
+        <>
+        <form onSubmit={submit} className="mx-auto max-w-[1240px] space-y-4">
+            <div className="flex items-center gap-2">
+                <Link href="/dashboard/invoices" aria-label="Back to invoices" className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink hover:bg-slate-200/60 dark:text-white dark:hover:bg-white/10"><ArrowLeft className="h-5 w-5" /></Link>
+                <h1 className={pageTitle}>New {gstMode ? 'tax invoice' : 'invoice'}</h1>
             </div>
             {profile && !gstMode && currency === 'INR' && (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
-                    To issue GST tax invoices (CGST/SGST/IGST, HSN, GSTR-1), add your GSTIN in <Link href="/dashboard/settings" className="font-semibold underline">Settings</Link>. Without one, this is a plain invoice.
-                </div>
+                <p className="rounded-[18px] bg-amber-500/10 px-4 py-3 text-sm text-[#9a5200] dark:text-[#ffcf87]">
+                    To issue GST tax invoices, add your GSTIN in <Link href="/dashboard/settings" className="font-semibold underline">Settings</Link>. Until then this is a plain invoice.
+                </p>
             )}
 
-            <div className="panel grid gap-4 rounded-[22px] p-6 md:grid-cols-3">
-                <label className="text-sm md:col-span-1">
-                    <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Customer</span>
-                    <select required value={customerId} onChange={(e) => pickCustomer(e.target.value)} className={input}>
-                        <option value="">Choose…</option>
-                        {customers.map((c) => <option key={c.id} value={c.id}>{c.name || c.phoneNumber}</option>)}
-                    </select>
-                </label>
-                <label className="text-sm">
-                    <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Invoice date</span>
-                    <input type="date" required value={issueDate} onChange={(e) => { setIssueDate(e.target.value); if (dueDate < e.target.value) setDueDate(e.target.value); }} className={input} />
-                </label>
-                <label className="text-sm">
-                    <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Due date</span>
-                    <input type="date" required min={issueDate} value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={input} />
-                </label>
-                {gstMode && (
-                    <>
-                        <label className="text-sm">
-                            <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Customer GSTIN (B2B, optional)</span>
-                            <input value={buyerGstin} maxLength={15} onChange={(e) => { setBuyerGstin(e.target.value.toUpperCase()); setPlaceOfSupply(''); }} placeholder="e.g. 29AAACB1234C1Z5" className={`${input} uppercase`} />
-                            {(gstinError || error?.field === 'buyerGstin') && <span className="mt-1 block text-xs text-red-600">{gstinError ?? error?.message}</span>}
-                        </label>
-                        <label className="text-sm">
-                            <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Place of supply</span>
-                            <select value={pos} onChange={(e) => setPlaceOfSupply(e.target.value)} className={input}>
-                                {Object.entries(GST_STATES).sort(([a], [b]) => a.localeCompare(b)).map(([code, name]) => <option key={code} value={code}>{code} — {name}</option>)}
-                            </select>
-                            <span className="mt-1 block text-xs text-slate-500">{pos === sellerState ? 'Same state → CGST + SGST' : 'Other state → IGST'}</span>
-                        </label>
-                        <div className="flex flex-col justify-end gap-2 text-sm text-slate-700 dark:text-slate-300">
-                            <label className="flex items-center gap-2"><input type="checkbox" checked={taxInclusive} onChange={(e) => setTaxInclusive(e.target.checked)} /> Prices include GST</label>
-                            <label className="flex items-center gap-2"><input type="checkbox" checked={roundOff} onChange={(e) => setRoundOff(e.target.checked)} /> Round off to the rupee</label>
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px]">
+                <div className="min-w-0 space-y-4">
+                    <section className="panel grid gap-4 p-5 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                            <label htmlFor="i-customer" className={labelCls}>Customer</label>
+                            <div className="flex gap-2">
+                                <select id="i-customer" required value={customerId} onChange={(e) => pickCustomer(e.target.value)} className={`${fieldCls} min-w-0 flex-1`}>
+                                    <option value="">{customers.length ? 'Choose a customer' : 'No customers yet'}</option>
+                                    {customers.map((c) => <option key={c.id} value={c.id}>{c.name || c.phoneNumber}</option>)}
+                                </select>
+                                <button type="button" onClick={() => setAdding(true)} className={`${softBtn} !h-12 !bg-slate-100 dark:!bg-white/10`}><UserPlus className="h-4 w-4" aria-hidden="true" /> New</button>
+                            </div>
                         </div>
-                    </>
-                )}
-            </div>
+                        <label><span className={labelCls}>Invoice date</span>
+                            <input type="date" required value={issueDate} onChange={(e) => { setIssueDate(e.target.value); if (dueDate < e.target.value) setDueDate(e.target.value); }} className={fieldCls} /></label>
+                        <label><span className={labelCls}>Due date</span>
+                            <input type="date" required min={issueDate} value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={fieldCls} /></label>
+                        {gstMode && <>
+                            <label><span className={labelCls}>Customer GSTIN (B2B, optional)</span>
+                                <input value={buyerGstin} maxLength={15} autoCapitalize="characters" onChange={(e) => { setBuyerGstin(e.target.value.toUpperCase()); setPlaceOfSupply(''); }} placeholder="29AAACB1234C1Z5" className={fieldCls} />
+                                {(gstinError || error?.field === 'buyerGstin') && <span className="mt-1.5 block text-xs text-red-600">{gstinError ?? error?.message}</span>}</label>
+                            <label><span className={labelCls}>Place of supply</span>
+                                <select value={pos} onChange={(e) => setPlaceOfSupply(e.target.value)} className={fieldCls}>
+                                    {Object.entries(GST_STATES).sort(([a], [b]) => a.localeCompare(b)).map(([code, name]) => <option key={code} value={code}>{name} ({code})</option>)}
+                                </select>
+                                <span className="mt-1.5 block text-xs text-slate-500">{pos === sellerState ? 'Same state: CGST and SGST' : 'Another state: IGST'}</span></label>
+                        </>}
+                    </section>
 
-            <div className="panel overflow-x-auto rounded-[22px] ">
-                <table className="w-full min-w-[860px] text-sm">
-                    <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-white/5">
-                        <tr><th className="p-3 w-56">Item</th><th className="p-3">Description</th>{gstMode && <th className="p-3 w-24">HSN</th>}<th className="p-3 w-20">Qty</th><th className="p-3 w-28">Price</th><th className="p-3 w-24">Discount</th><th className="p-3 w-24">{gstMode ? 'GST' : 'Tax %'}</th><th className="w-10" /></tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                        {lines.map((l) => (
-                            <tr key={l.key}>
-                                <td className="p-2">
-                                    <select aria-label="Item" value={l.itemId} onChange={(e) => pickItem(l.key, e.target.value)} className={input}>
-                                        <option value="">Free text line</option>
-                                        {items.map((i) => <option key={i.id} value={i.id}>{i.name}{i.trackStock ? ` (${i.stock} ${i.unit})` : ''}</option>)}
-                                    </select>
-                                </td>
-                                <td className="p-2"><input aria-label="Description" value={l.description} maxLength={300} onChange={(e) => setLine(l.key, { description: e.target.value })} className={input} /></td>
-                                {gstMode && <td className="p-2"><input aria-label="HSN" inputMode="numeric" value={l.hsn} onChange={(e) => setLine(l.key, { hsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} className={input} /></td>}
-                                <td className="p-2"><input aria-label="Quantity" inputMode="decimal" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value.replace(/[^\d.]/g, '') })} className={input} /></td>
-                                <td className="p-2"><input aria-label="Price" inputMode="decimal" value={l.unitPrice} onChange={(e) => setLine(l.key, { unitPrice: e.target.value.replace(/[^\d.]/g, '') })} className={input} /></td>
-                                <td className="p-2"><input aria-label="Discount" inputMode="decimal" value={l.discount} onChange={(e) => setLine(l.key, { discount: e.target.value.replace(/[^\d.]/g, '') })} className={input} /></td>
-                                <td className="p-2">
-                                    {gstMode ? (
-                                        <select aria-label="GST rate" value={l.gstRate} onChange={(e) => setLine(l.key, { gstRate: e.target.value })} className={input}>{GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}</select>
-                                    ) : (
-                                        <input aria-label="Tax rate" inputMode="decimal" value={l.gstRate} onChange={(e) => setLine(l.key, { gstRate: e.target.value.replace(/[^\d.]/g, '') })} className={input} />
-                                    )}
-                                </td>
-                                <td className="p-2"><button type="button" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines(lines.filter((x) => x.key !== l.key))} className="rounded p-1.5 text-slate-400 hover:text-red-600 disabled:opacity-30"><Trash2 size={16} /></button></td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-                <button type="button" onClick={() => setLines([...lines, emptyLine()])} className="m-3 flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold text-brand-strong hover:bg-blue-50 dark:hover:bg-white/5"><Plus size={16} /> Add line</button>
-            </div>
+                    <section>
+                        <SectionHeader title="Items" count={lines.length} />
+                        <ul className="space-y-3">
+                            {lines.map((l, i) => (
+                                <li key={l.key} className="panel grid grid-cols-6 gap-3 p-5 sm:grid-cols-12" aria-label={`Line ${i + 1}`}>
+                                    <label className="col-span-6 sm:col-span-5"><span className={labelCls}>Item</span>
+                                        <select value={l.itemId} onChange={(e) => pickItem(l.key, e.target.value)} className={fieldCls}>
+                                            <option value="">Free text line</option>
+                                            {items.map((it) => <option key={it.id} value={it.id}>{it.name}{it.trackStock ? ` (${it.stock} ${it.unit})` : ''}</option>)}
+                                        </select></label>
+                                    <label className="col-span-5 sm:col-span-6"><span className={labelCls}>Description</span>
+                                        <input value={l.description} maxLength={300} onChange={(e) => setLine(l.key, { description: e.target.value })} className={fieldCls} /></label>
+                                    <button type="button" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines(lines.filter((x) => x.key !== l.key))} className="col-span-1 grid h-12 w-11 place-items-center self-end justify-self-end rounded-full text-slate-500 hover:bg-red-600/10 hover:text-red-600 disabled:invisible"><Trash2 className="h-[18px] w-[18px]" /></button>
+                                    <label className="col-span-2"><span className={labelCls}>Qty</span>
+                                        <input inputMode="decimal" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value.replace(/[^\d.]/g, '') })} className={`${fieldCls} tabular-nums`} /></label>
+                                    <label className="col-span-4 sm:col-span-3"><span className={labelCls}>Price</span>
+                                        <input inputMode="decimal" placeholder="0.00" value={l.unitPrice} onChange={(e) => setLine(l.key, { unitPrice: e.target.value.replace(/[^\d.]/g, '') })} className={`${fieldCls} tabular-nums`} /></label>
+                                    <label className={`col-span-3 ${gstMode ? 'sm:col-span-2' : 'sm:col-span-3'}`}><span className={labelCls}>Discount</span>
+                                        <input inputMode="decimal" placeholder="0.00" value={l.discount} onChange={(e) => setLine(l.key, { discount: e.target.value.replace(/[^\d.]/g, '') })} className={`${fieldCls} tabular-nums`} /></label>
+                                    <label className="col-span-3 sm:col-span-2"><span className={labelCls}>{gstMode ? 'GST' : 'Tax %'}</span>
+                                        {gstMode ? <select value={l.gstRate} onChange={(e) => setLine(l.key, { gstRate: e.target.value })} className={fieldCls}>{GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}</select>
+                                            : <input inputMode="decimal" value={l.gstRate} onChange={(e) => setLine(l.key, { gstRate: e.target.value.replace(/[^\d.]/g, '') })} className={`${fieldCls} tabular-nums`} />}</label>
+                                    {gstMode && <label className="col-span-6 sm:col-span-3"><span className={labelCls}>HSN</span>
+                                        <input inputMode="numeric" value={l.hsn} onChange={(e) => setLine(l.key, { hsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} className={`${fieldCls} tabular-nums`} /></label>}
+                                </li>
+                            ))}
+                        </ul>
+                        <button type="button" onClick={() => setLines([...lines, emptyLine()])} className={`${softBtn} mt-3`}><Plus className="h-4 w-4" aria-hidden="true" /> Add line</button>
+                    </section>
 
-            <div className="grid gap-6 md:grid-cols-2">
-                <label className="text-sm">
-                    <span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Notes / terms (printed on the invoice)</span>
-                    <textarea rows={4} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} className={input} />
-                </label>
-                <div className="panel space-y-2 p-6 text-sm" aria-live="polite">
-                    {!preview ? <p className="text-slate-500">Enter valid quantities and prices to see totals.</p> : (
-                        <>
-                            <Row label="Taxable value" value={show(preview.taxable)} />
-                            {gstMode ? (preview.interState ? <Row label="IGST" value={show(preview.igst)} /> : <><Row label="CGST" value={show(preview.cgst)} /><Row label="SGST" value={show(preview.sgst)} /></>) : <Row label="Tax" value={show(preview.tax)} />}
-                            {preview.roundOff !== 0n && <Row label="Round off" value={`${preview.roundOff > 0n ? '+' : '−'}${show(preview.roundOff < 0n ? -preview.roundOff : preview.roundOff)}`} />}
-                            <div className="flex justify-between border-t border-slate-200 pt-3 text-lg font-bold text-slate-900 dark:border-white/10 dark:text-white"><span>Total</span><span>{show(preview.total)}</span></div>
-                        </>
-                    )}
-                    {stockWarnings.map((w) => <p key={w} className="text-amber-700">{w}</p>)}
+                    <label className="panel block p-5"><span className={labelCls}>Notes or terms, printed on the invoice (optional)</span>
+                        <textarea rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} className={`${fieldCls} !h-auto py-3`} /></label>
                 </div>
-            </div>
 
-            {error && error.field !== 'buyerGstin' && <p role="alert" className="text-sm text-red-600">{error.message}</p>}
-            <div className="flex justify-end gap-3">
-                <Link href="/dashboard/invoices" className="px-4 py-2.5 text-slate-500">Cancel</Link>
-                <button disabled={busy || !profile} className="rounded-xl fill-brand px-6 py-2.5 font-bold text-white disabled:opacity-50">{busy ? 'Issuing…' : 'Issue invoice'}</button>
+                <aside className="space-y-3 lg:sticky lg:top-5">
+                    <div className="panel space-y-2 p-5 text-sm" aria-live="polite">
+                        {!preview ? <p className="text-slate-500">Enter quantities and prices to see the total.</p> : (
+                            <>
+                                <Row label="Taxable value" value={show(preview.taxable)} />
+                                {gstMode ? (preview.interState ? <Row label="IGST" value={show(preview.igst)} /> : <><Row label="CGST" value={show(preview.cgst)} /><Row label="SGST" value={show(preview.sgst)} /></>) : <Row label="Tax" value={show(preview.tax)} />}
+                                {preview.roundOff !== 0n && <Row label="Round off" value={`${preview.roundOff > 0n ? '+' : '−'}${show(preview.roundOff < 0n ? -preview.roundOff : preview.roundOff)}`} />}
+                                <div className="flex items-baseline justify-between gap-3 border-t border-border pt-3 text-ink dark:text-white"><span className="font-semibold">Total</span><span className="font-display text-2xl font-bold tabular-nums">{show(preview.total)}</span></div>
+                            </>
+                        )}
+                        {stockWarnings.map((w) => <p key={w} className="font-medium text-[#9a5200] dark:text-[#ffcf87]">{w}</p>)}
+                    </div>
+                    {gstMode && <div className="panel rows text-sm font-medium text-ink dark:text-white">
+                        <label className="flex min-h-12 items-center justify-between gap-3 px-5">Prices include GST<input type="checkbox" className="h-5 w-5 accent-[#b84a22]" checked={taxInclusive} onChange={(e) => setTaxInclusive(e.target.checked)} /></label>
+                        <label className="flex min-h-12 items-center justify-between gap-3 px-5">Round off to the rupee<input type="checkbox" className="h-5 w-5 accent-[#b84a22]" checked={roundOff} onChange={(e) => setRoundOff(e.target.checked)} /></label>
+                    </div>}
+                    {error && error.field !== 'buyerGstin' && <p role="alert" className="rounded-[18px] bg-red-600/10 px-4 py-3 text-sm font-medium text-red-600">{error.message}</p>}
+                    <button disabled={busy || !profile} className={`${brandBtn} !h-[52px] w-full !text-base`}>{busy ? 'Issuing…' : 'Issue invoice'}</button>
+                </aside>
             </div>
         </form>
+        <AddCustomerModal isOpen={adding} onClose={() => setAdding(false)} onSuccess={customerAdded} />
+        </>
     );
 }
 
 function Row({ label, value }: { label: string; value: string }) {
-    return <div className="flex justify-between text-slate-600 dark:text-slate-300"><span>{label}</span><span>{value}</span></div>;
+    return <div className="flex justify-between gap-3 text-slate-600 dark:text-slate-300"><span>{label}</span><span className="tabular-nums">{value}</span></div>;
 }
