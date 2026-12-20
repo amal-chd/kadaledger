@@ -11,6 +11,7 @@ export async function POST(req: Request) {
     try {
         const limited = await enforceRateLimits(firebaseAdmin.firestore(), [
             { rule: RATE_RULES.adminLoginPerIp, identity: clientIp(req) },
+            { rule: RATE_RULES.adminLoginTotal, identity: 'all' },
         ]);
         if (limited) return limited;
 

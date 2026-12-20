@@ -1,0 +1,18 @@
+# Builds the website image. Run it through scripts/deploy-cloud-run.sh.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --build-arg=NEXT_PUBLIC_GOOGLE_CLIENT_ID=${_GOOGLE_CLIENT_ID}
+      - --build-arg=NEXT_PUBLIC_APPLE_SERVICES_ID=${_APPLE_SERVICES_ID}
+      - --build-arg=NEXT_PUBLIC_RAZORPAY_KEY_ID=${_RAZORPAY_KEY_ID}
+      - --tag=${_IMAGE}
+      - .
+images: ['${_IMAGE}']
+substitutions:
+  _GOOGLE_CLIENT_ID: ''
+  _APPLE_SERVICES_ID: ''
+  _RAZORPAY_KEY_ID: ''
+timeout: 1200s
+options:
+  logging: CLOUD_LOGGING_ONLY

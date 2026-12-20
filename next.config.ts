@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   // Separate build dir for the local emulator stack (scripts/dev/local-stack.sh),
   // so it can run next to a normal `next dev`. Unset everywhere else.
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  // A self-contained server for the Cloud Run image (Dockerfile). Unset everywhere else.
+  output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
   outputFileTracingIncludes: {
     '/api/payments/store-sync': ['./lib/payments/certificates/AppleRootCA-G3.cer'],
     '/api/payments/store-webhook/apple': ['./lib/payments/certificates/AppleRootCA-G3.cer'],
@@ -28,6 +30,8 @@ const nextConfig: NextConfig = {
         // Set here rather than in a proxy, which would run extra code on every API call.
         source: '/api/:path*',
         headers: [
+          // Account data: no CDN may keep it. Firebase Hosting would otherwise hold a 404 for 10 minutes.
+          { key: 'Cache-Control', value: 'private, no-store' },
           { key: 'Access-Control-Allow-Origin', value: '*' },
           { key: 'Access-Control-Allow-Methods', value: 'GET, POST, PUT, DELETE, OPTIONS, PATCH' },
           { key: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization, X-Requested-With, X-Timezone, X-Timezone-Offset' },

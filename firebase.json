@@ -1,4 +1,20 @@
 {
+  "hosting": {
+    "public": "hosting",
+    "ignore": [
+      "README.md"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "run": {
+          "serviceId": "kadaledger",
+          "region": "asia-south1",
+          "pinTag": true
+        }
+      }
+    ]
+  },
   "firestore": {
     "rules": "firestore.rules"
   },

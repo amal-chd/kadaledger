@@ -1,0 +1,19 @@
+# What gcloud must not upload. Kept the same as .dockerignore.
+.env
+.env.*
+!.env.example
+.git
+.claude
+.vercel
+node_modules
+.next
+.next-local
+mobile
+docs
+tests
+release
+AppMockUp Screenshots
+*.png.tmp
+*.log
+/mobile_*.png
+tsconfig.tsbuildinfo

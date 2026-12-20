@@ -27,6 +27,8 @@ export const RATE_RULES = {
     loginPerIp: { name: 'login_ip', limit: 20, windowSec: 15 * 60 },
     loginPerPhone: { name: 'login_phone', limit: 8, windowSec: 15 * 60 },
     adminLoginPerIp: { name: 'admin_login_ip', limit: 5, windowSec: 15 * 60 },
+    // Across every address, in case one is faked or rotated.
+    adminLoginTotal: { name: 'admin_login_total', limit: 50, windowSec: 15 * 60 },
     registerPerIp: { name: 'register_ip', limit: 10, windowSec: 60 * 60 },
     publicCustomerPerIp: { name: 'public_customer_ip', limit: 120, windowSec: 10 * 60 },
     reminderPerVendor: { name: 'reminder_vendor', limit: 100, windowSec: 60 * 60 },
@@ -61,15 +63,18 @@ export async function checkRateLimit(db: Firestore, rule: RateRule, identity: st
 }
 
 /**
- * Client IP as seen by the platform. On Vercel, `x-real-ip` and the first
- * `x-forwarded-for` entry are set by the edge and cannot be spoofed by the
- * client; elsewhere, put the app behind a proxy that does the same.
+ * Client IP as seen by the platform.
+ *
+ * On Vercel, `x-real-ip` and the first `x-forwarded-for` entry are set by the
+ * edge and cannot be spoofed. On Cloud Run a caller can send both, and each
+ * proxy only appends the address it saw, so count from the right instead:
+ * TRUSTED_PROXY_HOPS is 1 for Cloud Run alone, 2 with Firebase Hosting in front.
  */
 export function clientIp(req: Request): string {
-    const real = req.headers.get('x-real-ip')?.trim();
-    if (real) return real;
-    const fwd = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-    return fwd || 'unknown';
+    const forwarded = (req.headers.get('x-forwarded-for') || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const hops = Number(process.env.TRUSTED_PROXY_HOPS) || (process.env.K_SERVICE ? 1 : 0);
+    if (hops > 0) return forwarded[Math.max(0, forwarded.length - hops)] || 'unknown';
+    return req.headers.get('x-real-ip')?.trim() || forwarded[0] || 'unknown';
 }
 
 /** Checks every rule; returns a 429 Response if any is exceeded, else null. */
