@@ -1,9 +1,10 @@
+import { billingAccess } from '@/lib/payments/access';
 import { NextResponse } from 'next/server';
 import { getJwtSecret } from '@/lib/jwt-secret';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 import jwt from 'jsonwebtoken';
-import { normalizePlanType, getPlanDurationDays } from '@/lib/admin-plans';
+import { adminGrant, ADMIN_PLAN_TYPES } from '@/lib/admin-plans';
 import { normalizePhone } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
@@ -41,7 +42,7 @@ export async function GET(
         }
 
         const vendor = vendorDoc.data();
-        const normalizedPlanType = normalizePlanType(vendor?.subscription?.planType || vendor?.plan || 'FREE');
+        const normalizedPlanType = billingAccess(vendor!).planType;
         const normalizedStatus = String(vendor?.subscription?.status || vendor?.planStatus || 'ACTIVE').toUpperCase() === 'SUSPENDED'
             ? 'SUSPENDED'
             : 'ACTIVE';
@@ -66,10 +67,10 @@ export async function GET(
 
         // Calculate stats
         const allCustomersSnapshot = await db.collection('vendors').doc(vendorId).collection('customers').get();
-        const allTransactionsSnapshot = await db.collection('vendors').doc(vendorId).collection('transactions').get();
+        const allTransactionsSnapshot = await vendorDoc.ref.collection('transactions').count().get();
 
         const customerCount = allCustomersSnapshot.size;
-        const transactionCount = allTransactionsSnapshot.size;
+        const transactionCount = allTransactionsSnapshot.data().count;
 
         // Calculate financial stats
         let totalPending = 0;
@@ -79,14 +80,14 @@ export async function GET(
         });
 
         // Never send password hashes to the client, admin console included.
-        const { password: _password, signInProviders: _providers, ...safeVendor } = vendor || {};
+        const { password: _password, storeAccountToken: _account, signInProviders: _providers, ...safeVendor } = vendor || {};
         return NextResponse.json(serializeFirestoreData({
             ...safeVendor,
-            id: vendor?.id || vendorId,
+            id: vendorId,
             plan: normalizedPlanType,
             subscription: {
                 ...(vendor?.subscription || {}),
-                planType: normalizedPlanType,
+                planType: normalizedPlanType, endDate: billingAccess(vendor!).endDate,
                 status: normalizedStatus,
             },
             customers,
@@ -151,27 +152,15 @@ export async function PATCH(
 
         // Update subscription fields (assuming subscription is embedded in vendor doc)
         if (planType || status) {
-            const vendor = vendorDoc.data();
-            const subscription = vendor?.subscription || {};
-            const normalizedPlanType = planType ? normalizePlanType(planType) : undefined;
-            const normalizedStatus = status ? String(status).toUpperCase() : undefined;
-            const validStatus = normalizedStatus === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
-
-            updateData.subscription = {
-                ...subscription,
-                ...(normalizedPlanType && { planType: normalizedPlanType }),
-                ...(normalizedStatus && { status: validStatus })
-            };
-
-            if (normalizedPlanType) {
-                const now = new Date();
-                const days = getPlanDurationDays(normalizedPlanType);
-                updateData.plan = normalizedPlanType;
-                updateData.trialStartDate = now;
-                updateData.subscriptionEndDate = days === null
-                    ? new Date('2099-12-31T23:59:59.999Z')
-                    : new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
-                updateData.planStatus = 'ACTIVE';
+            if (planType) {
+                if (!ADMIN_PLAN_TYPES.includes(planType)) return NextResponse.json({ error: 'Unknown plan' }, { status: 400 });
+                Object.assign(updateData, adminGrant(planType, new Date()));
+            }
+            if (status) {
+                if (!['ACTIVE', 'SUSPENDED'].includes(status)) return NextResponse.json({ error: 'Unknown status' }, { status: 400 });
+                updateData.planStatus = status;
+                if (planType) updateData.subscription.status = status;
+                else updateData['subscription.status'] = status;
             }
         }
 

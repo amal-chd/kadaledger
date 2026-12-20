@@ -1,6 +1,6 @@
 import { GoogleAuth, OAuth2Client } from 'google-auth-library';
 import { bearerToken } from '@/lib/auth';
-import { PLAY_PACKAGE, PLAY_PRODUCTS, InvalidStorePurchase, type StorePurchase } from './store-payments';
+import { PLAY_PACKAGE, PLAY_LIFETIME, PLAY_PRODUCTS, InvalidStorePurchase, type StorePurchase } from './store-payments';
 
 type PlaySubscription = {
     subscriptionState?: string;
@@ -65,10 +65,34 @@ export function validPlayToken(token: unknown): token is string {
     return typeof token === 'string' && /^[A-Za-z0-9._~+=/-]{12,4096}$/.test(token);
 }
 
-export async function verifyPlayPurchase(token: string) {
+type PlayProduct = {
+    productId?: string; purchaseState?: number; purchaseType?: number; acknowledgementState?: number;
+    consumptionState?: number; obfuscatedExternalAccountId?: string;
+};
+
+export function playLifetime(data: PlayProduct, token: string, checkedAt: number, allowSandbox: boolean) {
+    if (data.purchaseType === 0 && !allowSandbox) throw new InvalidStorePurchase('Test purchases are disabled');
+    if (data.productId && data.productId !== PLAY_LIFETIME) throw new InvalidStorePurchase('Unknown Play product');
+    if (data.purchaseState === 2) return null;
+    if (data.purchaseState !== 0 && data.purchaseState !== 1) throw new InvalidStorePurchase('Unknown purchase state');
+    const active = data.purchaseState === 0 && data.consumptionState === 0;
+    const purchase: StorePurchase = {
+        id: token, source: 'PLAY_STORE', accountToken: data.obfuscatedExternalAccountId ?? null,
+        planType: 'LIFETIME', checkedAt, status: active ? 'ACTIVE' : 'EXPIRED', endDate: null, autoRenews: false,
+    };
+    return { purchase, productId: PLAY_LIFETIME, shouldAcknowledge: active && data.acknowledgementState === 0 };
+}
+
+export async function verifyPlayPurchase(token: string, productId?: string) {
     const checkedAt = Date.now();
     let data;
     try {
+        if (productId === PLAY_LIFETIME) {
+            const result = await publisherAuth().request<PlayProduct>({
+                url: `${rootUrl}/products/${PLAY_LIFETIME}/tokens/${encodeURIComponent(token)}`, timeout: 8500,
+            });
+            return playLifetime(result.data, token, checkedAt, process.env.ALLOW_STORE_SANDBOX === 'true');
+        }
         ({ data } = await publisherAuth().request<PlaySubscription>({
             url: `${rootUrl}/subscriptionsv2/tokens/${encodeURIComponent(token)}`,
             timeout: 8500,
@@ -84,7 +108,7 @@ export async function verifyPlayPurchase(token: string) {
 export async function acknowledgePlayPurchase(token: string, productId: string) {
     try {
         await publisherAuth().request({
-            url: `${rootUrl}/subscriptions/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(token)}:acknowledge`,
+            url: `${rootUrl}/${productId === PLAY_LIFETIME ? 'products' : 'subscriptions'}/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(token)}:acknowledge`,
             method: 'POST',
             data: {},
             timeout: 8500,
@@ -93,7 +117,7 @@ export async function acknowledgePlayPurchase(token: string, productId: string) 
         const status = (error as { response?: { status?: number } }).response?.status;
         // Client sync and Pub/Sub can try to acknowledge the same purchase.
         if (status !== 400 && status !== 409) throw error;
-        const state = await verifyPlayPurchase(token);
+        const state = await verifyPlayPurchase(token, productId);
         if (!state || state.shouldAcknowledge) throw error;
     }
 }

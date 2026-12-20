@@ -109,7 +109,7 @@ export default function PlanBilling() {
                 {!billing && !error && <Loader2 aria-label="Loading billing" className="animate-spin" />}
                 {access && <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                        <h3 className="text-xl font-bold">{access.planType === 'FREE' ? 'Free plan' : access.planType === 'LIFETIME' ? 'Lifetime access' : 'Kada Ledger Pro'}</h3>
+                        <h3 className="text-xl font-bold">{access.planType === 'TRIAL' ? '7-day Pro trial · no automatic charge' : access.planType === 'FREE' ? 'Free plan' : access.planType === 'LIFETIME' ? 'Lifetime access' : 'Kada Ledger Pro'}</h3>
                         {access.endDate && <p className="mt-1 text-sm text-slate-500 dark:text-slate-300">Access through {readableDate(access.endDate)} · {provider(access.source)}</p>}
                     </div>
                     <button type="button" className="text-sm font-semibold text-brand-strong"

@@ -14,7 +14,7 @@ function normalizeTarget(input: string): CampaignTarget {
 }
 
 function isPaidVendor(vendor: any) {
-    return billingAccess(vendor).planType !== 'FREE';
+    return !['FREE', 'TRIAL'].includes(billingAccess(vendor).planType);
 }
 
 function isFreeVendor(vendor: any) {

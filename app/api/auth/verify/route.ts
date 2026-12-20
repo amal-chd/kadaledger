@@ -1,3 +1,4 @@
+import { newTrial } from '@/lib/payments/access';
 import { NextResponse } from 'next/server';
 import { getJwtSecret } from '@/lib/jwt-secret';
 import { firebaseAdmin } from '@/lib/firebase-admin';
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
             // Create new vendor
             const vendorRef = db.collection('vendors').doc();
             const now = new Date();
-            const lifetimeEnd = new Date('2100-01-01');
+
 
             vendor = {
                 id: vendorRef.id,
@@ -50,12 +51,9 @@ export async function POST(req: Request) {
                 businessName: null,
                 createdAt: now,
                 updatedAt: now,
-                subscription: {
-                    planType: 'LIFETIME',
-                    status: 'ACTIVE',
-                    startDate: now,
-                    endDate: lifetimeEnd
-                },
+                plan: 'FREE',
+                planStatus: 'ACTIVE',
+                ...newTrial(now),
                 totalCustomers: 0
             };
 

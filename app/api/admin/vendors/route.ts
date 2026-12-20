@@ -1,3 +1,4 @@
+import { billingAccess } from '@/lib/payments/access';
 import { NextResponse } from 'next/server';
 import { getJwtSecret } from '@/lib/jwt-secret';
 import { firebaseAdmin } from '@/lib/firebase-admin';
@@ -71,8 +72,8 @@ export async function GET(req: Request) {
 
         const searchLower = search.toLowerCase();
         const vendors = vendorsSnapshot.docs.map<VendorRow>((doc) => {
-            const { password: _password, signInProviders: _providers, ...vendor } = doc.data();
-            const planType = normalizePlanType(vendor.subscription?.planType || vendor.plan);
+            const { password: _password, storeAccountToken: _account, signInProviders: _providers, ...vendor } = doc.data();
+            const { planType: effective, endDate } = billingAccess(vendor);
             const normalizedStatus = String(vendor.subscription?.status || vendor.planStatus || 'ACTIVE').toUpperCase();
             const createdAt = vendor.createdAt?.toDate ? vendor.createdAt.toDate() : new Date(vendor.createdAt ?? NaN);
             return {
@@ -83,7 +84,8 @@ export async function GET(req: Request) {
                     createdAt,
                     subscription: {
                         ...vendor.subscription,
-                        planType,
+                        planType: normalizedStatus === 'SUSPENDED' ? normalizePlanType(vendor.subscription?.planType || vendor.plan) : effective,
+                        endDate,
                         status: normalizedStatus === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
                     },
                 },

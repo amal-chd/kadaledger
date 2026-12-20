@@ -4,7 +4,7 @@ import { databaseUnavailableBody, firebaseAdmin, isDatabaseConfigured, isUsingFi
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 import jwt from 'jsonwebtoken';
 import { getClientTimeContext, getLocalDateKey, getUtcRangeForLocalDates } from '@/lib/time-context';
-import { normalizePlanType } from '@/lib/admin-plans';
+import { billingAccess, billingDate } from '@/lib/payments/access';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,75 +38,39 @@ export async function GET(req: Request) {
         const vendorsSnapshot = await db.collection('vendors').get();
         const totalVendors = vendorsSnapshot.size;
 
-        // Count all customers across all vendors
-        let totalCustomers = 0;
-        let totalPending = 0;
-
-        for (const vendorDoc of vendorsSnapshot.docs) {
-            const customersSnapshot = await db.collection('vendors').doc(vendorDoc.id).collection('customers').get();
-            totalCustomers += customersSnapshot.size;
-
-            // Calculate total pending from customer balances
-            customersSnapshot.docs.forEach(customerDoc => {
-                const customer = customerDoc.data();
-                totalPending += Number(customer.balance || 0);
-            });
+        const now = new Date();
+        const todayKey = getLocalDateKey(now, timeContext);
+        const { start, end } = getUtcRangeForLocalDates(todayKey, todayKey, timeContext);
+        let totalCustomers = 0, totalPending = 0, todaysCount = 0, todaysVolume = 0;
+        let activeTrials = 0, activePaid = 0, activeFree = 0, newVendors = 0, converted = 0;
+        const vendors = vendorsSnapshot.docs;
+        for (let offset = 0; offset < vendors.length; offset += 12) {
+            await Promise.all(vendors.slice(offset, offset + 12).map(async doc => {
+                const [customers, transactions, legacy] = await Promise.all([
+                    doc.ref.collection('customers').select('balance').get(),
+                    doc.ref.collection('transactions').where('date', '>=', start).where('date', '<=', end).select('amount').get(),
+                    doc.ref.collection('transactions').where('date', '>=', start.toISOString()).where('date', '<=', end.toISOString()).select('amount').get(),
+                ]);
+                totalCustomers += customers.size;
+                for (const row of customers.docs) totalPending += Number(row.get('balance')) || 0;
+                todaysCount += transactions.size + legacy.size;
+                for (const row of [...transactions.docs, ...legacy.docs]) todaysVolume += Number(row.get('amount')) || 0;
+            }));
         }
-
-        // Count plan types from all vendors
-        let activeTrials = 0;
-        let activePaid = 0;
-        vendorsSnapshot.docs.forEach(doc => {
+        const recentVendors = vendors.map(doc => {
             const v = doc.data();
-            const planType = normalizePlanType(v?.subscription?.planType || v?.plan || 'FREE');
-            if (planType === 'FREE') {
-                activeTrials++;
-            } else {
+            const createdAt = billingDate(v.createdAt);
+            const planType = billingAccess(v, now).planType;
+            if (createdAt && createdAt <= now && +now - +createdAt < 7 * 86400000) newVendors++;
+            if (planType === 'TRIAL') activeTrials++;
+            else if (planType === 'FREE') activeFree++;
+            else {
                 activePaid++;
+                if (v.trialStartDate && v.trialEndDate) converted++;
             }
-        });
-
-        // Recent Vendors (last 5)
-        const recentVendorsSnapshot = await db.collection('vendors')
-            .orderBy('createdAt', 'desc')
-            .limit(5)
-            .get();
-
-        const recentVendors = recentVendorsSnapshot.docs.map(doc => {
-            const data = doc.data();
-            return {
-                id: data.id || doc.id,
-                businessName: data.businessName,
-                phoneNumber: data.phoneNumber,
-                createdAt: data.createdAt,
-                subscription: {
-                    planType: normalizePlanType(data.subscription?.planType || data.plan),
-                    status: data.subscription?.status || data.planStatus || null,
-                },
-            };
-        });
-
-        // Transactions stats for today in device local timezone
-        const todayKey = getLocalDateKey(new Date(), timeContext);
-        const { start: startOfDay, end: endOfDay } = getUtcRangeForLocalDates(todayKey, todayKey, timeContext);
-
-        let todaysVolume = 0;
-        let todaysCount = 0;
-
-        for (const vendorDoc of vendorsSnapshot.docs) {
-            const transactionsSnapshot = await db.collection('vendors')
-                .doc(vendorDoc.id)
-                .collection('transactions')
-                .where('date', '>=', startOfDay)
-                .where('date', '<=', endOfDay)
-                .get();
-
-            todaysCount += transactionsSnapshot.size;
-            transactionsSnapshot.docs.forEach(txDoc => {
-                const tx = txDoc.data();
-                todaysVolume += Number(tx.amount || 0);
-            });
-        }
+            return { id: doc.id, businessName: v.businessName, phoneNumber: v.phoneNumber, createdAt,
+                subscription: { planType, status: v.subscription?.status || v.planStatus || null } };
+        }).sort((a,b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0)).slice(0, 5);
 
         const campaignsSnapshot = await db.collection('campaigns')
             .orderBy('createdAt', 'desc')
@@ -125,7 +89,7 @@ export async function GET(req: Request) {
                 totalPending,
                 todaysVolume,
                 todaysCount,
-                activeTrials,
+                activeTrials, activeFree, newVendors, converted,
                 activePaid
             },
             push: {

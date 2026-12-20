@@ -21,7 +21,7 @@ interface DashboardStats {
         totalPending: number;
         todaysVolume: number;
         todaysCount: number;
-        activeTrials: number;
+        activeTrials: number; activeFree: number; newVendors: number; converted: number;
         activePaid: number;
     };
     push: {
@@ -97,6 +97,7 @@ export default function AdminDashboard() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <StatCard
                     title="Total Vendors"
+                    subtitle={`${stats.overview.newVendors} joined in the past 7 days`}
                     value={stats.overview.totalVendors}
                     icon={Users}
                     color="blue"
@@ -134,13 +135,15 @@ export default function AdminDashboard() {
                     color="purple"
                 />
                 <StatCard
-                    title="Free or Trial Vendors"
+                    title="Active Pro trials"
+                    subtitle={`${stats.overview.activeFree} on Free`}
                     value={stats.overview.activeTrials}
                     icon={Users}
                     color="blue"
                 />
                 <StatCard
                     title="Paid-plan Vendors"
+                    subtitle={`${stats.overview.converted} started on trial`}
                     value={stats.overview.activePaid}
                     icon={CreditCard}
                     color="emerald"

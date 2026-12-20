@@ -192,7 +192,7 @@ export default function AdminLayout({
                         )}
                         <div className="hidden sm:block text-right">
                             <p className="text-sm font-medium text-white">Super Admin</p>
-                            <p className="text-xs text-slate-400">admin@kadaledger.com</p>
+                            <p className="text-xs text-slate-400">Kada Ledger</p>
                         </div>
                         <div className="w-10 h-10 rounded-full bg-slate-800 border border-white/10 flex items-center justify-center">
                             <Users size={20} className="text-slate-400" />

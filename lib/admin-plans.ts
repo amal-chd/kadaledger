@@ -28,5 +28,14 @@ export function getPlanDurationDays(plan: AdminPlanType): number | null {
     if (plan === 'MONTHLY') return 30;
     if (plan === 'YEARLY') return 365;
     if (plan === 'LIFETIME') return null;
-    return 14;
+    return null;
+}
+
+export function adminGrant(planType: AdminPlanType, now: Date) {
+    const days = getPlanDurationDays(planType);
+    const endDate = days === null ? null : new Date(now.getTime() + days * 86400000);
+    return {
+        plan: planType, planStatus: 'ACTIVE', subscriptionEndDate: endDate, trialEndDate: null,
+        subscription: { planType, status: 'ACTIVE', startDate: now, endDate },
+    };
 }

@@ -157,7 +157,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   child: const Text('Already have an account? Sign in'),
                 )
               : null,
-          children: _step == 1 ? _shop() : _signIn(),
+          children: [
+            ...(_step == 1 ? _shop() : _signIn()),
+            const SizedBox(height: 12),
+            const Text(
+              'New accounts get 7 days of Pro, then Free. No automatic charge.',
+            ),
+          ],
         ),
       ),
     ),

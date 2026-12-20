@@ -210,7 +210,7 @@ export default function VendorsPage() {
                         onChange={(e) => { setPage(1); setPlanFilter(e.target.value); }}
                         className="bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-white"
                     >
-                        {PLAN_OPTIONS.map((plan) => <option key={plan} value={plan}>{plan}</option>)}
+                        {[...PLAN_OPTIONS, "TRIAL"].map((plan) => <option key={plan} value={plan}>{plan}</option>)}
                     </select>
                     <select
                         value={statusFilter}

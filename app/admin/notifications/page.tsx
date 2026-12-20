@@ -82,7 +82,7 @@ export default function PushCampaignsPage() {
             const data = await res.json();
             const totalVendors = data?.overview?.totalVendors ?? 0;
             const activePaid = data?.overview?.activePaid ?? 0;
-            const activeFree = data?.overview?.activeTrials ?? 0;
+            const activeFree = (data?.overview?.activeTrials ?? 0) + (data?.overview?.activeFree ?? 0);
 
             setAudienceStats({
                 totalVendors,

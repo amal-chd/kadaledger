@@ -1,3 +1,4 @@
+import { newTrial } from '@/lib/payments/access';
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 import { AuthInputError, validateBusinessName } from '@/lib/auth-validation';
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
             updatedAt: now,
             plan: 'FREE',
             planStatus: 'ACTIVE',
-            trialStartDate: now,
+            ...newTrial(now),
             preferences: { quietMode: false, quietStart: null, quietEnd: null, enabledCategories: [] },
             totalCustomers: 0,
             totalPending: 0,

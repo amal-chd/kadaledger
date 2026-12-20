@@ -67,7 +67,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     final purchases = ref.read(nativePurchasesProvider);
     final current = await ref.read(authProvider.notifier).refreshProfile();
     if (!mounted || current == null) return;
-    if (current.planType != 'FREE') {
+    if (current.planType != 'FREE' && current.planType != 'TRIAL') {
       _error = 'Your account already has a plan.';
       return;
     }
@@ -85,6 +85,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).value;
     final purchases = ref.watch(nativePurchasesProvider);
+    final canBuy = user?.planType == 'FREE' || user?.planType == 'TRIAL';
     final source = user?.storeSource;
     final store = source == 'PLAY_STORE'
         ? 'Google Play'
@@ -100,10 +101,13 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
             _PlanCard(
               title: switch (user?.planType) {
                 'MONTHLY' || 'YEARLY' => 'Kada Ledger Pro',
+                'TRIAL' => '7-day Pro trial',
                 'LIFETIME' => 'Lifetime access',
                 _ => 'Free plan',
               },
               detail: switch ((user?.planType, user?.planEndDate)) {
+                ('TRIAL', final DateTime end) =>
+                  'Ends ${DateFormat.yMMMd().format(end.toLocal())}. Then Free, no automatic charge.',
                 (_, final DateTime end) =>
                   'Access through ${DateFormat.yMMMd().format(end)}',
                 ('LIFETIME', _) => 'Every feature, no renewal needed',
@@ -147,28 +151,30 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            if (user?.planType == 'FREE' && _accountToken != null) ...[
+            if (canBuy && _accountToken != null) ...[
               for (final plan in _plans)
                 Card(
                   child: ListTile(
-                    title: Text(
-                      purchases.products[plan.id] == 'yearly'
-                          ? 'Pro yearly'
-                          : 'Pro monthly',
-                    ),
+                    title: Text(switch (purchases.products[plan.id]) {
+                      'lifetime' => 'Pro lifetime',
+                      'yearly' => 'Pro yearly',
+                      _ => 'Pro monthly',
+                    }),
                     subtitle: Text(
-                      '${plan.price} per ${purchases.products[plan.id] == 'yearly' ? 'year' : 'month'} · auto-renews',
+                      purchases.products[plan.id] == 'lifetime'
+                          ? '${plan.price} once · no renewal'
+                          : '${plan.price} per ${purchases.products[plan.id] == 'yearly' ? 'year' : 'month'} · auto-renews',
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _busy ? null : () => _run(() => _buy(plan)),
                   ),
                 ),
-              if (_plans.isNotEmpty)
+              if (_plans.any((p) => purchases.products[p.id] != 'lifetime'))
                 const Text(
                   'Subscriptions renew automatically. Manage or cancel in your store settings.',
                 ),
             ],
-            if (_accountToken == null && !_busy && user?.planType == 'FREE')
+            if (_accountToken == null && !_busy && canBuy)
               const Text('Store purchases are currently unavailable.'),
             if (_busy)
               const Padding(

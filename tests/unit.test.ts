@@ -45,7 +45,7 @@ describe('Unit Tests - Library Utilities', () => {
             expect(getPlanDurationDays('MONTHLY')).toBe(30);
             expect(getPlanDurationDays('YEARLY')).toBe(365);
             expect(getPlanDurationDays('LIFETIME')).toBeNull();
-            expect(getPlanDurationDays('FREE')).toBe(14);
+            expect(getPlanDurationDays('FREE')).toBeNull();
         });
     });
 

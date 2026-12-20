@@ -3,7 +3,8 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { billingDate } from './access';
 
 export type StoreSource = 'PLAY_STORE' | 'APP_STORE';
-export type StorePlan = 'MONTHLY' | 'YEARLY';
+export type StorePlan = 'MONTHLY' | 'YEARLY' | 'LIFETIME';
+export const PLAY_LIFETIME = 'kada_ledger_pro_lifetime';
 
 export const PLAY_PACKAGE = 'com.thekadaledger.app';
 export const PLAY_PRODUCTS = {
@@ -85,7 +86,7 @@ export async function saveStorePurchase(db: Firestore, purchase: StorePurchase, 
         }
         if (Number(stored.get('checkedAt')) > purchase.checkedAt) {
             return { recorded: true, active: stored.get('status') === 'ACTIVE' &&
-                (billingDate(stored.get('endDate'))?.getTime() ?? 0) > Date.now() && !stored.get('superseded') };
+                (stored.get('planType') === 'LIFETIME' || (billingDate(stored.get('endDate'))?.getTime() ?? 0) > Date.now()) && !stored.get('superseded') };
         }
 
         // Store a hash of the purchase identity as the Firestore document key.
@@ -96,8 +97,8 @@ export async function saveStorePurchase(db: Firestore, purchase: StorePurchase, 
         const eligible = [
             latest,
             ...history.docs.filter(doc => doc.id !== key && (!supersedesPrevious || doc.id !== previousRef?.id)).map(doc => doc.data()),
-        ].filter(row => row.status === 'ACTIVE' && !row.superseded && (billingDate(row.endDate)?.getTime() ?? 0) > Date.now());
-        eligible.sort((a, b) => billingDate(b.endDate)!.getTime() - billingDate(a.endDate)!.getTime());
+        ].filter(row => row.status === 'ACTIVE' && !row.superseded && (row.planType === 'LIFETIME' || (billingDate(row.endDate)?.getTime() ?? 0) > Date.now()));
+        eligible.sort((a, b) => (billingDate(b.endDate)?.getTime() ?? Infinity) - (billingDate(a.endDate)?.getTime() ?? Infinity));
         const active = eligible[0];
         if (supersedesPrevious) transaction.update(previousRef, { superseded: true });
         transaction.set(reference, latest);

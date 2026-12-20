@@ -14,6 +14,7 @@ import '../../core/api_client.dart';
 const playProducts = {
   'kada_ledger_pro_monthly': 'monthly',
   'kada_ledger_pro_yearly': 'yearly',
+  'kada_ledger_pro_lifetime': 'lifetime',
 };
 const appleProducts = {
   'com.thekadaledger.pro.monthly': 'monthly',
@@ -109,6 +110,9 @@ class NativePurchases extends ChangeNotifier {
     final available = response.productDetails.where((product) {
       if (!products.containsKey(product.id)) return false;
       if (product is! GooglePlayProductDetails) return source == 'APP_STORE';
+      if (products[product.id] == 'lifetime') {
+        return product.productDetails.oneTimePurchaseOfferDetails != null;
+      }
       final index = product.subscriptionIndex;
       final offers = product.productDetails.subscriptionOfferDetails;
       if (index == null || offers == null || index >= offers.length) {
@@ -279,9 +283,7 @@ class NativePurchases extends ChangeNotifier {
       }
     }
     if (explicitRestore && !found && _unconfirmed.isEmpty) {
-      _notice(
-        'No Kada Ledger subscriptions were found for this store account.',
-      );
+      _notice('No Kada Ledger purchases were found for this store account.');
     }
     if (found && sync) unawaited(retry());
   }
@@ -312,6 +314,7 @@ class NativePurchases extends ChangeNotifier {
           final response = await _api.post('/api/payments/store-sync', {
             'source': source,
             'proof': entry.key,
+            if (source == 'PLAY_STORE') 'productId': entry.value.productID,
           });
           if (_disposed || _signedInAccount() != account) break;
           if (response is! Map ||

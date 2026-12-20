@@ -41,7 +41,7 @@ export async function POST(request: Request) {
         const limited = await enforceRateLimits(db, [{ rule: RATE_RULES.storeVerificationPerVendor, identity: user.sub }]);
         if (limited) return limited;
         if (google) {
-            const verified = await verifyPlayPurchase(proof as string);
+            const verified = await verifyPlayPurchase(proof as string, body.productId);
             if (!verified) return NextResponse.json({ pending: true }, { status: 202 });
             const saved = await saveStorePurchase(db, verified.purchase, user.sub);
             if (saved.active && verified.shouldAcknowledge) await acknowledgePlayPurchase(proof as string, verified.productId);

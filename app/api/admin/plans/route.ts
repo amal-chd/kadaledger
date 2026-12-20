@@ -7,6 +7,13 @@ import { ADMIN_PLAN_TYPES, normalizePlanType } from '@/lib/admin-plans';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 
 
+const defaults = [
+    { id: 'FREE', name: 'FREE', price: 0, interval: 'free', isActive: true, description: 'Free starter plan', features: ['Basic ledger', 'Supports 1,000+ customers'] },
+    { id: 'MONTHLY', name: 'MONTHLY', price: 149, interval: 'month', isActive: true, description: 'Monthly subscription', features: ['Unlimited customers', 'Collection follow-ups'] },
+    { id: 'YEARLY', name: 'YEARLY', price: 1499, interval: 'year', isActive: true, description: 'Yearly subscription', features: ['Everything in monthly', 'Balance ageing'] },
+    { id: 'LIFETIME', name: 'LIFETIME', price: 7999, interval: 'lifetime', isActive: true, description: 'One-time lifetime access', features: ['All features forever'] },
+];
+
 // Helper to verify Admin
 async function verifyAdmin(req: Request) {
     const authHeader = req.headers.get('Authorization');
@@ -28,53 +35,10 @@ export async function GET(req: Request) {
 
     try {
         const db = firebaseAdmin.firestore();
-        const defaults = [
-            { id: 'FREE', name: 'FREE', price: 0, interval: 'free', isActive: true, description: 'Free starter plan', features: ['Basic ledger', 'Supports 1,000+ customers'] },
-            { id: 'MONTHLY', name: 'MONTHLY', price: 199, interval: 'month', isActive: true, description: 'Monthly subscription', features: ['Unlimited customers', 'Campaign tools'] },
-            { id: 'YEARLY', name: 'YEARLY', price: 1999, interval: 'year', isActive: true, description: 'Yearly subscription', features: ['Everything in monthly', 'Priority support'] },
-            { id: 'LIFETIME', name: 'LIFETIME', price: 5999, interval: 'lifetime', isActive: true, description: 'One-time lifetime access', features: ['All features forever'] },
-        ];
-
-        const batch = db.batch();
-        for (const plan of defaults) {
-            const ref = db.collection('plans').doc(plan.id);
-            batch.set(ref, { ...plan, updatedAt: new Date(), createdAt: new Date() }, { merge: true });
-        }
-        await batch.commit();
-
-        const plansSnapshot = await db.collection('plans').get();
-        const allPlans = plansSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() as any }));
-
-        // Deduplicate: keep only canonical docs, delete legacy orphans
-        const canonicalMap = new Map<string, any>();
-        const deleteBatch = db.batch();
-        let hasDeletes = false;
-
-        for (const plan of allPlans) {
-            const normalized = normalizePlanType(plan.id || plan.name);
-            if (plan.id !== normalized) {
-                // This is a legacy doc (e.g. 'professional') — schedule deletion
-                deleteBatch.delete(db.collection('plans').doc(plan.id));
-                hasDeletes = true;
-            }
-            // Prefer the canonical doc over any legacy doc
-            if (!canonicalMap.has(normalized) || plan.id === normalized) {
-                canonicalMap.set(normalized, {
-                    ...plan,
-                    id: normalized,
-                    name: normalized,
-                });
-            }
-        }
-
-        // Clean up legacy docs
-        if (hasDeletes) {
-            await deleteBatch.commit().catch(() => { });
-        }
-
-        const plans = ADMIN_PLAN_TYPES
-            .filter(id => canonicalMap.has(id))
-            .map(id => canonicalMap.get(id));
+        const saved = await db.collection('plans').get();
+        const plans = defaults.map(plan => ({
+            ...plan, ...saved.docs.find(doc => doc.id === plan.id)?.data(), id: plan.id, name: plan.name,
+        }));
         return NextResponse.json(serializeFirestoreData(plans));
     } catch (error) {
         return NextResponse.json({ error: 'Failed to fetch plans' }, { status: 500 });
@@ -95,7 +59,7 @@ export async function PUT(req: Request) {
         }
 
         const normalizedId = normalizePlanType(id);
-        if (!ADMIN_PLAN_TYPES.includes(normalizedId)) {
+        if (!ADMIN_PLAN_TYPES.includes(id)) {
             return NextResponse.json({ error: 'Unsupported plan id' }, { status: 400 });
         }
 
@@ -105,7 +69,11 @@ export async function PUT(req: Request) {
 
         const base = planDoc.exists ? planDoc.data() : { id: normalizedId, name: normalizedId };
 
-        const updateData: any = {};
+        if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) < 0 ||
+            (id === 'FREE' ? Number(price) !== 0 : Number(price) === 0))) {
+            return NextResponse.json({ error: 'Invalid plan price' }, { status: 400 });
+        }
+        const updateData: any = planDoc.exists ? {} : { ...defaults.find(p => p.id === id), createdAt: new Date() };
         if (price !== undefined) updateData.price = Number(price);
         if (isActive !== undefined) updateData.isActive = isActive;
         if (features !== undefined) updateData.features = features;

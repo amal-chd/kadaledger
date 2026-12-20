@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getJwtSecret } from '@/lib/jwt-secret';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import jwt from 'jsonwebtoken';
-import { normalizePlanType, getPlanDurationDays } from '@/lib/admin-plans';
+import { normalizePlanType, adminGrant, ADMIN_PLAN_TYPES } from '@/lib/admin-plans';
 
 
 async function verifyAdmin(req: Request) {
@@ -41,29 +41,11 @@ export async function PATCH(req: Request) {
             const ref = db.collection('vendors').doc(vendorId);
             if (action === 'SET_PLAN') {
                 const planType = normalizePlanType(value);
-                const days = getPlanDurationDays(planType);
-                batch.set(ref, {
-                    plan: planType,
-                    planStatus: 'ACTIVE',
-                    trialStartDate: now,
-                    subscriptionEndDate: days === null
-                        ? new Date('2099-12-31T23:59:59.999Z')
-                        : new Date(now.getTime() + days * 24 * 60 * 60 * 1000),
-                    subscription: {
-                        planType,
-                        status: 'ACTIVE'
-                    },
-                    updatedAt: now
-                }, { merge: true });
+                if (!ADMIN_PLAN_TYPES.includes(value)) return NextResponse.json({ error: 'Unknown plan' }, { status: 400 });
+                batch.update(ref, { ...adminGrant(planType, now), updatedAt: now });
             } else if (action === 'SET_STATUS') {
                 const status = String(value || '').toUpperCase() === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
-                batch.set(ref, {
-                    planStatus: status,
-                    subscription: {
-                        status
-                    },
-                    updatedAt: now
-                }, { merge: true });
+                batch.update(ref, { planStatus: status, 'subscription.status': status, updatedAt: now });
             } else {
                 return NextResponse.json({ error: `Unsupported action: ${action}` }, { status: 400 });
             }
