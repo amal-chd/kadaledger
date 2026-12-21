@@ -11,15 +11,5 @@
     "env": {
       "SKIP_ENV_VALIDATION": "1"
     }
-  },
-  "crons": [
-    {
-      "path": "/api/cron/daily-summary",
-      "schedule": "30 9 * * *"
-    },
-    {
-      "path": "/api/cron/check-risks",
-      "schedule": "0 10 * * *"
-    }
-  ]
+  }
 }

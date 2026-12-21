@@ -52,6 +52,7 @@ Kada Ledger’s ledger, invoicing, stock and core reports are available for free
 | --- | --- | --- |
 | kada_ledger_pro_monthly | monthly | Monthly |
 | kada_ledger_pro_yearly | yearly | Annual |
+| kada_ledger_pro_lifetime | none (one-time product) | Once |
 
 The app binds the purchase to a pseudonymous Kada Ledger account UUID. The server fetches the Play purchase, updates access and acknowledges a valid paid purchase. Each notification is reconciled against the current Google Play subscription state. [Play billing lifecycle](https://developer.android.com/google/play/billing/lifecycle/subscriptions), [authenticated Pub/Sub push](https://cloud.google.com/pubsub/docs/authenticate-push-subscriptions).
 

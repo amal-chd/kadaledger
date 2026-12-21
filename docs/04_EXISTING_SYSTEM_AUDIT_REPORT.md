@@ -142,7 +142,7 @@ Auth: `JWT` = bearer token via `getJwtPayload` or `jwt.verify`; `ADMIN` = JWT wi
 | `/api/payments/create-order` | POST | **public** |
 | `/api/payments/verify` | POST | JWT + Razorpay signature |
 | `/api/public/customer/[id]` | GET | **public** |
-| `/api/cron/{check-risks,daily-summary}` | GET | CRON |
+| `/api/cron/{check-risks,daily-summary}` (removed 21 Dec 2026) | GET | CRON |
 | `/api/accounting/accounts` | GET | JWT |
 | `/api/accounting/journals` | GET POST | JWT (POST accepts `Idempotency-Key`) |
 | `/api/invoices`, `/api/suppliers`, `/api/suppliers/bills`, `/api/banking/accounts` | GET POST | JWT |

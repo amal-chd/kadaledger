@@ -22,12 +22,14 @@ Everything a free user can do today stays free: customers, entries, suppliers, i
 | Overdue ageing (1–30, 31–60, 61+ days overdue) | — | ✓ |
 | Compare credit and collections with the previous period | — | ✓ |
 
-Prices are agreed: ₹99 a month, ₹799 a year. Product IDs are fixed in code (`lib/payments/store-payments.ts`, `mobile/lib/features/subscriptions/native_purchases.dart`). Prices are not: the app shows whatever Play returns.
+Prices are agreed: ₹149 a month, ₹1,499 a year, ₹7,999 once for lifetime. Product IDs are fixed in code (`lib/payments/store-payments.ts`, `mobile/lib/features/subscriptions/native_purchases.dart`). Prices are not: the app shows whatever Play returns.
 
-| Product ID | Base plan ID | Period | Price (INR, agreed 5 Dec 2026) |
+| Product ID | Base plan ID | Period | Price (INR, agreed 21 Dec 2026) |
 |---|---|---|---|
-| `kada_ledger_pro_monthly` | `monthly` | 1 month, auto-renewing | ₹99 |
-| `kada_ledger_pro_yearly` | `yearly` | 1 year, auto-renewing | ₹799 (about 33% less than 12 × ₹99) |
+| `kada_ledger_pro_monthly` | `monthly` | 1 month, auto-renewing | ₹149 |
+| `kada_ledger_pro_yearly` | `yearly` | 1 year, auto-renewing | ₹1,499 (about 16% less than 12 × ₹149) |
+
+Lifetime access is a **one-time product**, not a subscription, and works on Android only: product ID `kada_ledger_pro_lifetime`, non-consumable. Price: ₹7,999.
 
 The app only offers the base plan itself (`offerId == null`). Don't rely on introductory offers or free trials until the app is changed to show them.
 
@@ -57,10 +59,10 @@ The app only offers the base plan itself (`offerId == null`). Don't rely on intr
    cd mobile && flutter build appbundle --release
    ```
    Upload `build/app/outputs/bundle/release/app-release.aab` to **Internal testing** first.
-4. **Create the two subscriptions** with the IDs and base plans above: auto-renewing, all countries you sell in, then **Activate** each base plan.
+4. **Create the two subscriptions** with the IDs and base plans above: auto-renewing, all countries you sell in, then **Activate** each base plan. For lifetime access, create `kada_ledger_pro_lifetime` under Monetize → One-time products and activate it.
 5. **Server access to Play:**
    - Google Cloud (the project linked in Play Console → Setup → API access): enable the *Google Play Android Developer API*, create a service account, then in Play Console → Users and permissions invite that account with *View financial data* and *Manage orders and subscriptions* for Kada Ledger.
-   - Real-time notifications: create a Pub/Sub topic, grant `google-play-developer-notifications@system.gserviceaccount.com` *Pub/Sub Publisher* on it, and set it under Monetize → Monetization setup → Real-time developer notifications. Add a **push** subscription to `https://ledger.thekada.in/api/payments/store-webhook/play` with authentication on (a service account for the OIDC token, audience = that URL).
+   - Real-time notifications: create a Pub/Sub topic, grant `google-play-developer-notifications@system.gserviceaccount.com` *Pub/Sub Publisher* on it, and set it under Monetize → Monetization setup → Real-time developer notifications. Choose notifications for subscriptions, voided purchases **and all one-time products**, or lifetime refunds won't remove access. Add a **push** subscription to `https://ledger.thekada.in/api/payments/store-webhook/play` with authentication on (a service account for the OIDC token, audience = that URL).
 6. **Vercel → kadaledger → Environment variables (Production)**, then redeploy:
    - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` = the service account key JSON (paste it yourself; never commit it)
    - `GOOGLE_PLAY_PUSH_AUDIENCE` = the audience set on the push subscription

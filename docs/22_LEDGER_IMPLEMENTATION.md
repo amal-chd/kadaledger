@@ -61,7 +61,7 @@ Firestore stays the system the existing apps read from during the transition; Po
 2. `LEDGER_DATABASE_URL=… npm run ledger:migrate` against staging, then production.
 3. **Firestore index**: collection group `ledger_outbox`, fields `status ASC, nextAttemptAt ASC`.
 4. **Reconcile** every vendor read-only: `npm run ledger:reconcile -- --vendor=<id>` → CSV + JSON. Review mismatches with the vendor. Nothing is changed by this step.
-5. Set `LEDGER_OUTBOX_ENABLED=true` in Vercel. Outbox events accumulate as PENDING; the relay leaves them waiting because no business has a cutover yet. Add the cron entry for `/api/cron/ledger-relay` (e.g. every 5 minutes) to `vercel.json`.
+5. Set `LEDGER_OUTBOX_ENABLED=true` in Vercel. Outbox events accumulate as PENDING; the relay leaves them waiting because no business has a cutover yet. Add the cron entry for `/api/cron/ledger-relay` (e.g. every 5 minutes) to `vercel.json` under `crons`.
 6. **Cutover per business** (see below). From this point that business's ledger is live.
 7. Later: switch balance reads in the API to the ledger, keep `customer.balance` as a projection written from `balanceMinor`, add a nightly projection-vs-ledger check.
 

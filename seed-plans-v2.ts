@@ -20,14 +20,14 @@ async function main() {
         where: { name: 'professional' },
         update: {
             name: 'professional',
-            price: 199,
+            price: 149,
             interval: 'month',
             description: 'Monthly subscription for growing businesses.',
             isActive: true,
         },
         create: {
             name: 'professional',
-            price: 199,
+            price: 149,
             interval: 'month',
             description: 'Monthly subscription for growing businesses.',
             features: JSON.stringify([
@@ -47,14 +47,14 @@ async function main() {
     const yearly = await prisma.pricingPlan.upsert({
         where: { name: 'professional_yearly' },
         update: {
-            price: 1999,
+            price: 1499,
             interval: 'year',
             description: 'Yearly subscription (Save ~16%).',
             isActive: true,
         },
         create: {
             name: 'professional_yearly',
-            price: 1999, // ~2 months free
+            price: 1499,
             interval: 'year',
             description: 'Yearly subscription (Save ~16%).',
             features: JSON.stringify([

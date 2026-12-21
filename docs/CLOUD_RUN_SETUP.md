@@ -44,6 +44,6 @@ Google sign-in, Razorpay webhooks and the phone apps use `https://ledger.thekada
 
 - Anyone can also reach the service at its own `run.app` address, where the per-address limit is easier to dodge.
   The limits per phone number, and the overall limit on admin sign-in, still apply there.
-- Vercel's two daily jobs are empty placeholders, so they were not moved.
+- There are no scheduled jobs to move. The two on Vercel did nothing and were removed on 21 December 2026.
 - Pushing `main` still deploys to Vercel only. Cloud Run changes when you run the script.
 - To go back, restore the old `ledger` DNS record. Vercel must be unpaused first.
