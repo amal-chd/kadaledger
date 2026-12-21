@@ -26,6 +26,7 @@ export interface RateRule {
 export const RATE_RULES = {
     loginPerIp: { name: 'login_ip', limit: 20, windowSec: 15 * 60 },
     loginPerPhone: { name: 'login_phone', limit: 8, windowSec: 15 * 60 },
+    otpPerPhone: { name: 'otp_phone', limit: 5, windowSec: 15 * 60 },
     adminLoginPerIp: { name: 'admin_login_ip', limit: 5, windowSec: 15 * 60 },
     // Across every address, in case one is faked or rotated.
     adminLoginTotal: { name: 'admin_login_total', limit: 50, windowSec: 15 * 60 },

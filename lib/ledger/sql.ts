@@ -91,7 +91,7 @@ export async function migrate(db: SqlDatabase, dir: string = MIGRATIONS_DIR): Pr
         name text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`);
 
     const { createHash } = await import('crypto');
-    const files = readdirSync(dir).filter(f => /^\d{4}_.+\.sql$/.test(f)).sort();
+    const files = readdirSync(/* turbopackIgnore: true */ dir).filter(f => /^\d{4}_.+\.sql$/.test(f)).sort();
     const applied = new Map(
         (await db.query<{ name: string; checksum: string }>('SELECT name, checksum FROM public.ledger_schema_migrations'))
             .rows.map(r => [r.name, r.checksum])
@@ -99,7 +99,7 @@ export async function migrate(db: SqlDatabase, dir: string = MIGRATIONS_DIR): Pr
 
     const ran: string[] = [];
     for (const file of files) {
-        const sql = readFileSync(path.join(dir, file), 'utf8');
+        const sql = readFileSync(/* turbopackIgnore: true */ `${dir}/${file}`, 'utf8');
         const checksum = createHash('sha256').update(sql).digest('hex');
         const prior = applied.get(file);
         if (prior) {
