@@ -1,5 +1,5 @@
 // Emulator test setup. Refuses to run against anything but a local emulator.
-import admin from 'firebase-admin';
+import { getApps, initializeApp } from 'firebase-admin/app';
 
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 if (!host || !/^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(host)) {
@@ -15,6 +15,6 @@ process.env.FIREBASE_PROJECT_ID = 'demo-kadaledger';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'x'.repeat(40);
 delete process.env.LEDGER_OUTBOX_ENABLED;
 
-if (!admin.apps.length) admin.initializeApp({ projectId: 'demo-kadaledger', storageBucket: 'demo-kadaledger.appspot.com' });
+if (!getApps().length) initializeApp({ projectId: 'demo-kadaledger', storageBucket: 'demo-kadaledger.appspot.com' });
 
 jest.setTimeout(120000);

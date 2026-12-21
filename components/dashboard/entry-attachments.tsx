@@ -44,7 +44,7 @@ export default function EntryAttachments({ kind, partyId, entryId, attachments, 
         const w = window.open('', '_blank');
         try {
             const url = await fetchBlobUrl(`/api/attachments/${a.id}`);
-            if (w) w.location.href = url; else window.location.href = url;
+            if (w) w.location.href = url; else window.location.assign(url);
         } catch (e: any) {
             w?.close();
             toast.error(e.message);

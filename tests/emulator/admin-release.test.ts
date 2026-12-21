@@ -1,4 +1,4 @@
-import admin from 'firebase-admin';
+import { getFirestore } from 'firebase-admin/firestore';
 import jwt from 'jsonwebtoken';
 import { GET as plans, PUT as save } from '@/app/api/admin/plans/route';
 import { GET as stats } from '@/app/api/admin/stats/route';
@@ -9,7 +9,7 @@ import { PATCH as bulk } from '@/app/api/admin/vendors/bulk/route';
 import { billingAccess, newTrial } from '@/lib/payments/access';
 import { storeAccountToken, saveStorePurchase, ForeignStorePurchase, type StorePurchase } from '@/lib/payments/store-payments';
 
-const db = admin.firestore();
+const db = getFirestore();
 const request = (body?: object, role = 'ADMIN') => new Request('http://test/?limit=15', {
     headers: { Authorization: 'Bearer ' + jwt.sign({ role }, process.env.JWT_SECRET!) },
     method: body ? 'PUT' : 'GET', body: body ? JSON.stringify(body) : undefined,

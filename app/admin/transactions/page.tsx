@@ -10,10 +10,6 @@ export default function TransactionsPage() {
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
 
-    useEffect(() => {
-        fetchTransactions();
-    }, [page]);
-
     const fetchTransactions = async () => {
         setLoading(true);
         try {
@@ -42,6 +38,10 @@ export default function TransactionsPage() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        fetchTransactions();
+    }, [page]);
 
     const filteredTransactions = transactions.filter((t) => {
         if (!query.trim()) return true;

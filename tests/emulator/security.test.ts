@@ -22,7 +22,7 @@ jest.mock('@/lib/payments/razorpay', () => {
     };
 });
 
-import admin from 'firebase-admin';
+import { FieldPath, getFirestore } from 'firebase-admin/firestore';
 import { createHmac } from 'crypto';
 import { getJwtPayload } from '@/lib/auth';
 import { POST as login } from '@/app/api/auth/login/route';
@@ -33,7 +33,7 @@ import { saveStorePurchase, storeAccountToken, type StorePurchase } from '@/lib/
 import { checkRateLimit, RATE_RULES } from '@/lib/rate-limit';
 
 const rzp = jest.requireMock('@/lib/payments/razorpay').__state;
-const db = () => admin.firestore();
+const db = () => getFirestore();
 const SECRET = 'rzp_test_secret_for_emulator';
 process.env.RAZORPAY_KEY_SECRET = SECRET;
 process.env.RAZORPAY_KEY_ID = 'rzp_test_key';
@@ -56,7 +56,7 @@ describe('rate limiting', () => {
     test('identities are stored hashed, never raw', async () => {
         const rule = { name: uid('priv'), limit: 5, windowSec: 60 };
         await checkRateLimit(db(), rule, '9876543210');
-        const ids = (await db().collection('rate_limits').where(admin.firestore.FieldPath.documentId(), '>=', rule.name).limit(5).get()).docs.map(d => d.id);
+        const ids = (await db().collection('rate_limits').where(FieldPath.documentId(), '>=', rule.name).limit(5).get()).docs.map(d => d.id);
         expect(ids.some(id => id.startsWith(rule.name))).toBe(true);
         expect(ids.every(id => !id.includes('9876543210'))).toBe(true);
     });

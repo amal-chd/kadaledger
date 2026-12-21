@@ -39,10 +39,6 @@ export default function VendorDetailsPage({ params }: { params: Promise<{ id: st
         }
     }, [vendor]);
 
-    useEffect(() => {
-        fetchVendorDetails();
-    }, [id]);
-
     const fetchVendorDetails = async () => {
         try {
             const token = getAdminToken();
@@ -66,6 +62,10 @@ export default function VendorDetailsPage({ params }: { params: Promise<{ id: st
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        fetchVendorDetails();
+    }, [id]);
 
     const handleUpdatePlan = async (newPlan: string) => {
         try {

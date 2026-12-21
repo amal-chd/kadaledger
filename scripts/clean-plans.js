@@ -1,7 +1,8 @@
-const admin = require('firebase-admin');
+const { cert, getApps, initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
 require('dotenv').config({ path: '../.env' });
 
-if (!admin.apps.length) {
+if (!getApps().length) {
     try {
         const serviceAccount = {
             projectId: process.env.FIREBASE_PROJECT_ID,
@@ -10,12 +11,12 @@ if (!admin.apps.length) {
         };
 
         if (serviceAccount.privateKey) {
-            admin.initializeApp({
-                credential: admin.credential.cert(serviceAccount),
+            initializeApp({
+                credential: cert(serviceAccount),
             });
         } else {
             console.log("No private key found, trying default app...");
-            admin.initializeApp();
+            initializeApp();
         }
     } catch (error) {
         console.error('Firebase Init Error:', error);
@@ -24,7 +25,7 @@ if (!admin.apps.length) {
 }
 
 async function cleanPlans() {
-    const db = admin.firestore();
+    const db = getFirestore();
     const plansCollection = db.collection('plans');
 
     const targetPlans = [
@@ -38,7 +39,7 @@ async function cleanPlans() {
         },
         {
             name: 'Monthly',
-            price: 199,
+            price: 149,
             interval: 'month',
             description: 'Perfect for growing businesses',
             features: ['Unlimited Customers', 'WhatsApp Reminders', 'Advanced Analytics'],
@@ -46,7 +47,7 @@ async function cleanPlans() {
         },
         {
             name: 'Yearly',
-            price: 1999,
+            price: 1499,
             interval: 'year',
             description: 'Best value for established businesses',
             features: ['All Monthly Features', 'Priority Support', '2 Months Free'],
@@ -54,7 +55,7 @@ async function cleanPlans() {
         },
         {
             name: 'Lifetime',
-            price: 5999, // Updated based on screenshot active price
+            price: 7999,
             interval: 'lifetime',
             description: 'One-time payment for lifetime access',
             features: ['All Future Updates', 'VIP Support', 'No Recurring Fees'],

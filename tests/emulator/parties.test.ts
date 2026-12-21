@@ -4,7 +4,7 @@
  */
 jest.mock('@/lib/auth', () => ({ getJwtPayload: jest.fn() }));
 
-import admin from 'firebase-admin';
+import { getFirestore } from 'firebase-admin/firestore';
 import { getJwtPayload } from '@/lib/auth';
 import { POST as postTransaction } from '@/app/api/transactions/route';
 import { POST as reverseTx } from '@/app/api/transactions/[id]/reverse/route';
@@ -15,7 +15,7 @@ import { POST as supplierEntry } from '@/app/api/suppliers/[id]/entries/route';
 import { POST as reverseSupplierEntry } from '@/app/api/suppliers/[id]/entries/[entryId]/reverse/route';
 import { PATCH as patchProfile, GET as getProfile } from '@/app/api/vendor/profile/route';
 
-const db = () => admin.firestore();
+const db = () => getFirestore();
 let seq = 0;
 const uid = (p: string) => `${p}_${Date.now().toString(36)}_${++seq}`;
 const json = (url: string, body: unknown, headers: Record<string, string> = {}, method = 'POST') =>

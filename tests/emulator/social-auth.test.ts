@@ -2,7 +2,7 @@
 jest.mock('@/lib/auth', () => ({ ...jest.requireActual('@/lib/auth'), getJwtPayload: jest.fn() }));
 
 import { createHash, generateKeyPairSync, randomUUID } from 'crypto';
-import admin from 'firebase-admin';
+import { getFirestore } from 'firebase-admin/firestore';
 import jwt from 'jsonwebtoken';
 import { getJwtPayload, verifyVendorToken } from '@/lib/auth';
 import { POST as register } from '@/app/api/auth/register/route';
@@ -105,7 +105,7 @@ test('an account cannot be moved between ledgers, nor its only way in removed', 
     as(mine.vendor.id);
     expect((await unlink(new Request('http://t?provider=google', { method: 'DELETE' }))).status).toBe(409);
     await unlink(new Request('http://t?provider=apple', { method: 'DELETE' }));
-    expect((await admin.firestore().doc(`vendors/${mine.vendor.id}`).get()).get('signInProviders.google')).toBeTruthy();
+    expect((await getFirestore().doc(`vendors/${mine.vendor.id}`).get()).get('signInProviders.google')).toBeTruthy();
     as(other.vendor.id);
     expect((await link(post({ provider: 'google', idToken }))).status).toBe(409);
 });

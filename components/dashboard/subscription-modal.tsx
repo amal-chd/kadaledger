@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { CheckCircle2, X, Loader2, Zap, Crown, Sparkles } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import Script from 'next/script';
 import toast from 'react-hot-toast';
 
@@ -47,14 +48,9 @@ const PLAN_META: Record<string, {
 const PAID_ORDER = ['MONTHLY', 'YEARLY', 'LIFETIME'];
 
 export default function SubscriptionModal({ isOpen, onClose }: SubscriptionModalProps) {
+    const router = useRouter();
     const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
     const [plans, setPlans] = useState<any[]>([]);
-
-    useEffect(() => {
-        if (isOpen) {
-            fetchPlans();
-        }
-    }, [isOpen]);
 
     const fetchPlans = async () => {
         try {
@@ -67,6 +63,12 @@ export default function SubscriptionModal({ isOpen, onClose }: SubscriptionModal
             console.error("Failed to fetch plans");
         }
     };
+
+    useEffect(() => {
+        if (isOpen) {
+            fetchPlans();
+        }
+    }, [isOpen]);
 
     // Filter to paid plans only, sorted by PAID_ORDER
     const paidPlans = plans
@@ -83,7 +85,7 @@ export default function SubscriptionModal({ isOpen, onClose }: SubscriptionModal
         const token = localStorage.getItem('token');
         if (!token) {
             toast.error("You are not logged in. Please login to continue.");
-            window.location.href = '/login';
+            router.push('/login');
             return;
         }
 
@@ -134,7 +136,7 @@ export default function SubscriptionModal({ isOpen, onClose }: SubscriptionModal
                         if (verifyData.status === 'success') {
                             toast.success('Payment Successful! Plan activated.');
                             onClose();
-                            window.location.href = '/dashboard';
+                            router.push('/dashboard');
                         } else {
                             toast.error(verifyData.message || 'Payment verification failed.');
                         }

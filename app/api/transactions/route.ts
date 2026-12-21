@@ -1,3 +1,4 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { getJwtPayload } from '@/lib/auth';
@@ -203,11 +204,11 @@ export async function POST(req: Request) {
             t.create(transactionRef, transaction);
             t.create(vendorTransactionRef, transaction);
             t.update(customerRef, {
-                balance: firebaseAdmin.firestore.FieldValue.increment(input.balanceChange),
+                balance: FieldValue.increment(input.balanceChange),
                 updatedAt: new Date(),
             });
             t.update(vendorRef, {
-                totalPending: firebaseAdmin.firestore.FieldValue.increment(input.balanceChange),
+                totalPending: FieldValue.increment(input.balanceChange),
             });
             // customer.ledgerTracked is read in THIS transaction, so a cutover snapshot
             // (which sets it) is either entirely before or entirely after this write.

@@ -1,3 +1,4 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import { parseCreditLimit, TransactionInputError } from '@/lib/ledger/party-entries';
 import { GstInputError, parseTaxIdentity } from '@/lib/gst/gst';
 import { NextResponse } from 'next/server';
@@ -113,7 +114,7 @@ export async function POST(req: Request) {
             const vendorSnap = await t.get(vendorRef);
             const doc = vendorLedgerLocked(vendorSnap.data()) ? { ...newCustomer, ledgerTracked: true } : newCustomer;
             t.set(customerRef, doc);
-            t.update(vendorRef, { totalCustomers: firebaseAdmin.firestore.FieldValue.increment(1) });
+            t.update(vendorRef, { totalCustomers: FieldValue.increment(1) });
             return doc;
         });
 

@@ -101,10 +101,6 @@ export default function PlansPage() {
     const [editingDescription, setEditingDescription] = useState<string | null>(null);
     const [descriptionDraft, setDescriptionDraft] = useState('');
 
-    useEffect(() => {
-        fetchPlans();
-    }, []);
-
     const getAuthHeader = () => {
         const token = localStorage.getItem('admin_token');
         return token ? { 'Authorization': `Bearer ${token}` } : {};
@@ -139,6 +135,10 @@ export default function PlansPage() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        fetchPlans();
+    }, []);
 
     const handleUpdate = async (id: string, updates: Partial<Plan>) => {
         setSaving(id);

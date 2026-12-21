@@ -1,11 +1,12 @@
 /** Register, login and change password — real routes on the Firestore emulator. */
 jest.mock('@/lib/auth', () => ({ ...jest.requireActual('@/lib/auth'), getJwtPayload: jest.fn() }));
 
-import admin from 'firebase-admin';
+import { getFirestore } from 'firebase-admin/firestore';
 import { getJwtPayload, verifyVendorToken } from '@/lib/auth';
 import { POST as register } from '@/app/api/auth/register/route';
 import { POST as login } from '@/app/api/auth/login/route';
 import { POST as changePassword } from '@/app/api/auth/change-password/route';
+import { POST as verifyOtp } from '@/app/api/auth/verify/route';
 
 let n = 0;
 const phone = () => `9${String(Date.now()).slice(-7)}${(n++ % 90) + 10}`;
@@ -19,10 +20,10 @@ test('register → 201 with a vendor token; the password is stored hashed', asyn
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(verifyVendorToken(body.access_token)).toMatchObject({ sub: body.vendor.id, role: 'VENDOR' });
-    const v = (await admin.firestore().doc(`vendors/${body.vendor.id}`).get()).data()!;
+    const v = (await getFirestore().doc(`vendors/${body.vendor.id}`).get()).data()!;
     expect(v.businessName).toBe('New Shop');
     expect(v.password).toMatch(/^\$2[aby]\$12\$/);
-    expect((await admin.firestore().doc(`phone_index/${p}`).get()).get('vendorId')).toBe(body.vendor.id);
+    expect((await getFirestore().doc(`phone_index/${p}`).get()).get('vendorId')).toBe(body.vendor.id);
 });
 
 test('weak password, bad phone or missing name → 400 with the field', async () => {
@@ -45,7 +46,7 @@ test('the same phone registered twice at once → exactly one account, one 409',
     const statuses = results.map(r => r.status).sort();
     expect(statuses.filter(s => s === 201)).toHaveLength(1);
     expect(statuses.filter(s => s === 409)).toHaveLength(2);
-    const accounts = await admin.firestore().collection('vendors').where('phoneSearchKey', '==', p).get();
+    const accounts = await getFirestore().collection('vendors').where('phoneSearchKey', '==', p).get();
     expect(accounts.size).toBe(1);
 });
 
@@ -65,4 +66,18 @@ test('change password: wrong current refused; new one works for login, old one n
     const ok = await login(json('http://t', { phoneNumber: p, password: 'second-password' }, ip()));
     expect(ok.status).toBe(200);
     expect((await ok.json()).role).toBe('VENDOR');
+});
+
+test('one-time codes: malformed input refused, guessing one number is cut off after five tries', async () => {
+    expect((await verifyOtp(json('http://t', { phoneNumber: 'a/b', otp: '1' }, ip()))).status).toBe(400);
+    expect((await verifyOtp(json('http://t', { phoneNumber: phone(), otp: { a: 1 } }, ip()))).status).toBe(400);
+
+    const p = phone();
+    await getFirestore().doc(`otps/${p}`).set({ code: '482913', expiresAt: new Date(Date.now() + 600000) });
+    for (let i = 0; i < 5; i++) {
+        n++;
+        expect((await verifyOtp(json('http://t', { phoneNumber: p, otp: `00000${i}` }, ip()))).status).toBe(401);
+    }
+    n++;
+    expect((await verifyOtp(json('http://t', { phoneNumber: p, otp: '482913' }, ip()))).status).toBe(429);
 });

@@ -43,10 +43,6 @@ export default function AdminDashboard() {
     const [stats, setStats] = useState<DashboardStats | null>(null);
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        fetchStats();
-    }, []);
-
     const fetchStats = async () => {
         try {
             const token = localStorage.getItem('admin_token');
@@ -74,6 +70,10 @@ export default function AdminDashboard() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        fetchStats();
+    }, []);
 
     if (loading) {
         return <div className="text-white text-center py-20">Loading stats...</div>;

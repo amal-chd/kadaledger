@@ -1,6 +1,6 @@
 jest.mock('@/lib/auth', () => ({ getJwtPayload: jest.fn() }));
 
-import admin from 'firebase-admin';
+import { getFirestore } from 'firebase-admin/firestore';
 import { GET as getCustomers, POST as addCustomer } from '@/app/api/customers/route';
 import { GET as getDashboard } from '@/app/api/vendor/dashboard/route';
 import { GET as getCollections } from '@/app/api/collections/route';
@@ -19,7 +19,7 @@ const post = (path: string, body: object) => new Request(`http://test${path}`, {
 });
 
 test('a Free merchant can add and use the 1,000th customer', async () => {
-    const db = admin.firestore();
+    const db = getFirestore();
     const vendor = db.collection('vendors').doc();
     const customers = vendor.collection('customers');
     const transactions = vendor.collection('transactions');

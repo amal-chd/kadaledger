@@ -34,11 +34,6 @@ export default function PushCampaignsPage() {
         testToken: '',
     });
 
-    useEffect(() => {
-        fetchAudienceStats();
-        fetchCampaignHistory();
-    }, []);
-
     const fetchCampaignHistory = async () => {
         try {
             const token = localStorage.getItem('admin_token');
@@ -95,6 +90,11 @@ export default function PushCampaignsPage() {
             setStatsLoading(false);
         }
     };
+
+    useEffect(() => {
+        fetchAudienceStats();
+        fetchCampaignHistory();
+    }, []);
 
     const targetLabel = useMemo(() => {
         if (formData.target === 'PAID') return 'Paid Vendors';

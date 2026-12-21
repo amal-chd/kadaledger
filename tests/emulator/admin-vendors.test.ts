@@ -1,9 +1,9 @@
-import admin from 'firebase-admin';
+import { getFirestore } from 'firebase-admin/firestore';
 import jwt from 'jsonwebtoken';
 import { GET as getVendors } from '@/app/api/admin/vendors/route';
 
 const marker = `vendor-list-${Date.now()}`;
-const collection = () => admin.firestore().collection('vendors');
+const collection = () => getFirestore().collection('vendors');
 
 const fixtures = [
     { name: 'newest', year: 2026, balances: [5], transactions: 1 },
@@ -13,7 +13,7 @@ const fixtures = [
 ];
 
 beforeAll(async () => {
-    const batch = admin.firestore().batch();
+    const batch = getFirestore().batch();
     for (const { name, year, balances, transactions } of fixtures) {
         const ref = collection().doc(`${marker}-${name}`);
         batch.set(ref, {
@@ -33,7 +33,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    await Promise.all(fixtures.map(({ name }) => admin.firestore().recursiveDelete(collection().doc(`${marker}-${name}`))));
+    await Promise.all(fixtures.map(({ name }) => getFirestore().recursiveDelete(collection().doc(`${marker}-${name}`))));
 });
 
 async function requestVendors(filters: Record<string, string>) {

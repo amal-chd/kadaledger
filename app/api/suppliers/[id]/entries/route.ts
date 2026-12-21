@@ -1,3 +1,4 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { getJwtPayload } from '@/lib/auth';
@@ -63,8 +64,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
                 recordedAt: now,
             };
             t.create(entryRef, entry);
-            t.update(supplierRef, { currentPayable: firebaseAdmin.firestore.FieldValue.increment(input.payableChange), updatedAt: now });
-            t.update(vendorRef, { totalPayable: firebaseAdmin.firestore.FieldValue.increment(input.payableChange) });
+            t.update(supplierRef, { currentPayable: FieldValue.increment(input.payableChange), updatedAt: now });
+            t.update(vendorRef, { totalPayable: FieldValue.increment(input.payableChange) });
             return { status: 201 as const, entry };
         });
         if (result.status === 404) return NextResponse.json({ error: 'Supplier not found' }, { status: 404 });

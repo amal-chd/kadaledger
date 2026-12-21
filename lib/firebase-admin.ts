@@ -1,5 +1,8 @@
 import "server-only";
-import admin from 'firebase-admin';
+import { applicationDefault, cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
+import { getStorage } from 'firebase-admin/storage';
 
 /** Why the database is unavailable, if it is (shown in logs and 503 responses). */
 let configProblem: string | null = null;
@@ -19,26 +22,26 @@ function describeKeyProblem(raw: string | undefined): string {
 }
 
 // Check if app is already initialized
-if (!admin.apps.length) {
+if (!getApps().length) {
     try {
         if (isUsingFirestoreEmulator()) {
             // Local development against the Firestore emulator (scripts/dev/local-stack.sh).
             // Never used in production builds; needs no credentials.
             const projectId = process.env.FIREBASE_PROJECT_ID || 'demo-kadaledger';
-            admin.initializeApp({ projectId, storageBucket: process.env.FIREBASE_STORAGE_BUCKET || `${projectId}.appspot.com` });
+            initializeApp({ projectId, storageBucket: process.env.FIREBASE_STORAGE_BUCKET || `${projectId}.appspot.com` });
             console.log(`Firebase Admin Initialized (emulator at ${process.env.FIRESTORE_EMULATOR_HOST})`);
         } else if (process.env.NODE_ENV === 'development' && process.env.FIREBASE_USE_APPLICATION_DEFAULT === 'true') {
             const projectId = process.env.FIREBASE_PROJECT_ID;
             if (!projectId) throw new Error('FIREBASE_PROJECT_ID is required for Application Default Credentials');
-            admin.initializeApp({
+            initializeApp({
                 projectId,
-                credential: admin.credential.applicationDefault(),
+                credential: applicationDefault(),
                 storageBucket: process.env.FIREBASE_STORAGE_BUCKET || process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
             });
             console.log(`Firebase Admin Initialized for ${projectId} (Application Default Credentials)`);
         } else if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
-            admin.initializeApp({
-                credential: admin.credential.cert({
+            initializeApp({
+                credential: cert({
                     projectId: process.env.FIREBASE_PROJECT_ID,
                     clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
                     // Replace newlines in private key which might be escaped in env vars
@@ -62,7 +65,7 @@ if (!admin.apps.length) {
 
 /** True when Firestore can be used. */
 export function isDatabaseConfigured(): boolean {
-    return admin.apps.length > 0;
+    return getApps().length > 0;
 }
 
 /**
@@ -76,4 +79,8 @@ export function databaseUnavailableBody() {
     };
 }
 
-export const firebaseAdmin = admin;
+export const firebaseAdmin = {
+    firestore: () => getFirestore(),
+    messaging: () => getMessaging(),
+    storage: () => getStorage(),
+};

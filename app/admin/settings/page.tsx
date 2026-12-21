@@ -14,10 +14,6 @@ export default function SettingsPage() {
     const [adminName, setAdminName] = useState('Super Admin');
     const [adminEmail, setAdminEmail] = useState('admin@kadaledger.com');
 
-    useEffect(() => {
-        fetchSettings();
-    }, []);
-
     const getAuthHeader = (): HeadersInit => {
         const token = localStorage.getItem('admin_token');
         return token ? ({ Authorization: `Bearer ${token}` } as HeadersInit) : ({} as HeadersInit);
@@ -41,6 +37,10 @@ export default function SettingsPage() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        fetchSettings();
+    }, []);
 
     const saveSettings = async (payload: Record<string, unknown>, successMsg: string) => {
         setSaving(true);

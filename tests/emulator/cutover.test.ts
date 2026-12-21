@@ -4,7 +4,7 @@
  */
 jest.mock('@/lib/auth', () => ({ getJwtPayload: jest.fn() }));
 
-import admin from 'firebase-admin';
+import { getFirestore } from 'firebase-admin/firestore';
 import type { PGlite } from '@electric-sql/pglite';
 import { getJwtPayload } from '@/lib/auth';
 import { POST as postTransaction } from '@/app/api/transactions/route';
@@ -16,7 +16,7 @@ import { FirestoreCutoverStore } from '@/lib/ledger/cutover-firestore';
 import { relayPendingOutbox } from '@/lib/ledger/relay-firestore';
 import { parseDecimalToMinor } from '@/lib/accounting/money';
 
-const db = () => admin.firestore();
+const db = () => getFirestore();
 let pg: PGlite;
 let ledger: LedgerService;
 

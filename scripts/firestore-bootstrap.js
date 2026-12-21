@@ -1,4 +1,5 @@
-const admin = require('firebase-admin');
+const { cert, getApps, initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
 const bcrypt = require('bcryptjs');
 require('dotenv').config({ path: './.env' });
 
@@ -31,7 +32,7 @@ async function ensurePlans(db) {
       id: 'monthly',
       name: 'Monthly',
       interval: 'month',
-      price: 199,
+      price: 149,
       isActive: true,
       features: ['Unlimited customers', 'Unlimited transactions', 'WhatsApp reminders', 'Basic support'],
       sortOrder: 1,
@@ -40,7 +41,7 @@ async function ensurePlans(db) {
       id: 'yearly',
       name: 'Yearly',
       interval: 'year',
-      price: 1999,
+      price: 1499,
       isActive: true,
       save: 'Save ~16%',
       features: ['Unlimited customers', 'Unlimited transactions', 'WhatsApp reminders', 'Priority support'],
@@ -50,7 +51,7 @@ async function ensurePlans(db) {
       id: 'lifetime',
       name: 'Lifetime',
       interval: 'lifetime',
-      price: 6499,
+      price: 7999,
       isActive: true,
       save: 'Best Value',
       features: ['Unlimited customers', 'Unlimited transactions', 'WhatsApp reminders', 'All future updates'],
@@ -191,9 +192,9 @@ async function createVendorIfMissing(db, args) {
 async function main() {
   const args = parseArgs(process.argv);
 
-  if (!admin.apps.length) {
-    admin.initializeApp({
-      credential: admin.credential.cert({
+  if (!getApps().length) {
+    initializeApp({
+      credential: cert({
         projectId: process.env.FIREBASE_PROJECT_ID,
         clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
         privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
@@ -201,7 +202,7 @@ async function main() {
     });
   }
 
-  const db = admin.firestore();
+  const db = getFirestore();
   console.log(`Using Firestore project: ${process.env.FIREBASE_PROJECT_ID}`);
 
   const planResult = await ensurePlans(db);

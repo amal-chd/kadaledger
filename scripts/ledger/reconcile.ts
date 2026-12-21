@@ -8,7 +8,8 @@
  * Run it against a staging copy or a Firestore export first.
  */
 import 'dotenv/config';
-import admin from 'firebase-admin';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
 import { mkdirSync, writeFileSync } from 'fs';
 import path from 'path';
 import { reconcileBusiness, reconciliationCsv } from '../../lib/ledger/reconciliation';
@@ -25,16 +26,16 @@ async function main() {
         console.error('Usage: reconcile.ts --vendor=<vendorId> [--out=dir]');
         process.exit(2);
     }
-    if (!admin.apps.length) {
-        admin.initializeApp({
-            credential: admin.credential.cert({
+    if (!getApps().length) {
+        initializeApp({
+            credential: cert({
                 projectId: process.env.FIREBASE_PROJECT_ID,
                 clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
                 privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
             }),
         });
     }
-    const db = admin.firestore();
+    const db = getFirestore();
     const vendorRef = db.collection('vendors').doc(vendorId);
     const vendor = await vendorRef.get();
     if (!vendor.exists) throw new Error(`Vendor ${vendorId} not found`);

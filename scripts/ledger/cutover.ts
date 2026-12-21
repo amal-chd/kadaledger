@@ -13,7 +13,8 @@
  * differs from the sum of their transactions. Only after reviewing the dry-run CSV.
  */
 import 'dotenv/config';
-import admin from 'firebase-admin';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
 import { Pool } from 'pg';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import path from 'path';
@@ -53,9 +54,9 @@ async function main() {
         if (!process.env.LEDGER_DATABASE_URL) fail('LEDGER_DATABASE_URL is not set');
     }
 
-    if (!admin.apps.length) {
-        admin.initializeApp({
-            credential: admin.credential.cert({
+    if (!getApps().length) {
+        initializeApp({
+            credential: cert({
                 projectId: process.env.FIREBASE_PROJECT_ID,
                 clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
                 privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
@@ -70,7 +71,7 @@ async function main() {
         // A dry run without a ledger DB still needs a LedgerService object; it is never called.
         const ledger = new LedgerService(pool ? wrapPgPool(pool) : (null as any));
         const result = await runCutover({
-            store: new FirestoreCutoverStore(admin.firestore()),
+            store: new FirestoreCutoverStore(getFirestore()),
             ledger,
             vendorId,
             cutoverDate,

@@ -236,7 +236,6 @@ export default function DriveBackup() {
             })
         );
 
-    const Spinner = ({ on }: { on: string }) => (busy === on ? <Loader2 size={20} className="animate-spin" /> : null);
     const btn = 'flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-2xl px-4 py-3 text-sm font-semibold transition disabled:opacity-50';
     const ghost = `${btn} bg-slate-100 text-ink hover:bg-slate-200 dark:bg-white/10 dark:text-white dark:hover:bg-white/15`;
 
@@ -301,11 +300,11 @@ export default function DriveBackup() {
                     ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
                             <button onClick={backupToDrive} disabled={!!busy} className={`${btn} fill-brand`}>
-                                {busy === 'drive-backup' ? <Spinner on="drive-backup" /> : <Upload size={20} />}
+                                {busy === 'drive-backup' ? <Loader2 size={20} className="animate-spin" /> : <Upload size={20} />}
                                 Back up to Drive
                             </button>
                             <button onClick={restoreFromDrive} disabled={!!busy} className={ghost}>
-                                {busy === 'drive-restore' ? <Spinner on="drive-restore" /> : <Download size={20} />}
+                                {busy === 'drive-restore' ? <Loader2 size={20} className="animate-spin" /> : <Download size={20} />}
                                 Restore latest from Drive
                             </button>
                         </div>

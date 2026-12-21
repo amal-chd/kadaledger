@@ -1,13 +1,14 @@
-const admin = require('firebase-admin');
+const { cert, getApps, initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
 const { PrismaClient } = require('@prisma/client');
 require('dotenv').config();
 
 const prisma = new PrismaClient();
 
-if (!admin.apps.length) {
+if (!getApps().length) {
     try {
-        admin.initializeApp({
-            credential: admin.credential.cert({
+        initializeApp({
+            credential: cert({
                 projectId: process.env.FIREBASE_PROJECT_ID,
                 clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
                 privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
@@ -28,7 +29,7 @@ async function diagnose() {
         });
         console.log(`📊 SQL Vendors: ${sqlVendors.length}`);
 
-        const db = admin.firestore();
+        const db = getFirestore();
         const firestoreVendorsSnap = await db.collection('vendors').get();
         console.log(`🔥 Firestore Vendors: ${firestoreVendorsSnap.size}\n`);
 

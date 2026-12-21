@@ -1,3 +1,4 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import { GstInputError, parseTaxIdentity } from '@/lib/gst/gst';
 import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
@@ -153,7 +154,7 @@ export async function DELETE(
                 if (!c.exists) return 'NOT_FOUND' as const;
                 if (vendorLedgerLocked(v.data()) && Number(c.get('balance') || 0) !== 0) return 'HAS_BALANCE' as const;
                 t.delete(customerRef);
-                t.update(vendorRef, { totalCustomers: firebaseAdmin.firestore.FieldValue.increment(-1) });
+                t.update(vendorRef, { totalCustomers: FieldValue.increment(-1) });
                 return 'DELETED' as const;
             });
             if (outcome === 'NOT_FOUND') {
@@ -202,7 +203,7 @@ export async function DELETE(
             const c = await t.get(customerRef);
             if (!c.exists) return;
             t.delete(customerRef);
-            t.update(vendorRef, { totalCustomers: firebaseAdmin.firestore.FieldValue.increment(-1) });
+            t.update(vendorRef, { totalCustomers: FieldValue.increment(-1) });
         });
 
         return new NextResponse(null, { status: 204 });

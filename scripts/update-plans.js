@@ -1,7 +1,8 @@
-const admin = require('firebase-admin');
+const { cert, getApps, initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
 require('dotenv').config({ path: '../.env' }); // Adjust path if needed, assuming running from web/scripts
 
-if (!admin.apps.length) {
+if (!getApps().length) {
     try {
         const serviceAccount = {
             projectId: process.env.FIREBASE_PROJECT_ID,
@@ -14,8 +15,8 @@ if (!admin.apps.length) {
             process.exit(1);
         }
 
-        admin.initializeApp({
-            credential: admin.credential.cert(serviceAccount),
+        initializeApp({
+            credential: cert(serviceAccount),
         });
         console.log('Firebase Admin Initialized');
     } catch (error) {
@@ -25,7 +26,7 @@ if (!admin.apps.length) {
 }
 
 async function updatePlans() {
-    const db = admin.firestore();
+    const db = getFirestore();
     const plansCollection = db.collection('plans');
 
     const targetPlans = [
@@ -39,7 +40,7 @@ async function updatePlans() {
         },
         {
             name: 'Monthly',
-            price: 199, // Adjust pricing as per previous context or standard
+            price: 149,
             interval: 'month',
             description: 'Perfect for growing businesses',
             features: ['Unlimited Customers', 'WhatsApp Reminders', 'Advanced Analytics'],
@@ -47,7 +48,7 @@ async function updatePlans() {
         },
         {
             name: 'Yearly',
-            price: 1999, // ~2 months free
+            price: 1499,
             interval: 'year',
             description: 'Best value for established businesses',
             features: ['All Monthly Features', 'Priority Support', '2 Months Free'],
@@ -55,7 +56,7 @@ async function updatePlans() {
         },
         {
             name: 'Lifetime',
-            price: 4999,
+            price: 7999,
             interval: 'lifetime',
             description: 'One-time payment for lifetime access',
             features: ['All Future Updates', 'VIP Support', 'No Recurring Fees'],

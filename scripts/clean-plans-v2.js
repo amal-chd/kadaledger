@@ -1,7 +1,8 @@
-const admin = require('firebase-admin');
+const { cert, getApps, initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
 require('dotenv').config({ path: '../.env' });
 
-if (!admin.apps.length) {
+if (!getApps().length) {
     try {
         const serviceAccount = {
             projectId: process.env.FIREBASE_PROJECT_ID,
@@ -10,12 +11,12 @@ if (!admin.apps.length) {
         };
 
         if (serviceAccount.privateKey) {
-            admin.initializeApp({
-                credential: admin.credential.cert(serviceAccount),
+            initializeApp({
+                credential: cert(serviceAccount),
             });
         } else {
             console.log("No private key found, trying default app...");
-            admin.initializeApp();
+            initializeApp();
         }
     } catch (error) {
         console.error('Firebase Init Error:', error);
@@ -24,7 +25,7 @@ if (!admin.apps.length) {
 }
 
 async function forceCleanPlans() {
-    const db = admin.firestore();
+    const db = getFirestore();
     const plansCollection = db.collection('plans');
 
     // IDs identified from debug-plans.js that need to be removed (The all-caps ones)

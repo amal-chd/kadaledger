@@ -1,9 +1,10 @@
-const admin = require('firebase-admin');
+const { cert, getApps, initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
 require('dotenv').config();
 
-if (!admin.apps.length) {
-    admin.initializeApp({
-        credential: admin.credential.cert({
+if (!getApps().length) {
+    initializeApp({
+        credential: cert({
             projectId: process.env.FIREBASE_PROJECT_ID,
             clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
             privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
@@ -13,7 +14,7 @@ if (!admin.apps.length) {
 }
 
 async function seedFirestore() {
-    const db = admin.firestore();
+    const db = getFirestore();
 
     // Create a test vendor with a known ID that matches your JWT token
     // You'll need to replace this with your actual vendor ID from your JWT

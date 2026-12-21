@@ -1,3 +1,4 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
 import { currencyDecimals, minorToDecimalString } from '@/lib/accounting/money';
 import { SYSTEM_ACCOUNT_CODES } from '@/lib/accounting/chart-of-accounts';
@@ -229,8 +230,8 @@ export async function POST(req: Request) {
             t.create(invoiceRef, withoutUndefined({ ...invoice, ledger: ledgerTracked ? 'OUTBOX' : 'LEGACY_JOURNAL' }));
             t.create(customerRef.collection('transactions').doc(invoiceRef.id), historyEntry);
             t.create(vendorRef.collection('transactions').doc(invoiceRef.id), historyEntry);
-            t.update(customerRef, { balance: firebaseAdmin.firestore.FieldValue.increment(totalMajor), updatedAt: now });
-            t.update(vendorRef, { totalPending: firebaseAdmin.firestore.FieldValue.increment(totalMajor) });
+            t.update(customerRef, { balance: FieldValue.increment(totalMajor), updatedAt: now });
+            t.update(vendorRef, { totalPending: FieldValue.increment(totalMajor) });
 
             const running = new Map(stockDocs.map((d) => [d.id, BigInt(d.get('stockMilli') ?? 0)]));
             for (const s of built.stockLines) {

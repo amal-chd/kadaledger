@@ -6,7 +6,8 @@
  *   phone:    9000000001
  *   password: demo-kada-2026
  */
-import admin from 'firebase-admin';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
 import bcrypt from 'bcryptjs';
 import { gstinCheckChar } from '../../lib/gst/gst';
 
@@ -23,8 +24,8 @@ async function main() {
     if (!host || !/^(127\.0\.0\.1|localhost):\d+$/.test(host)) {
         throw new Error('Refusing to seed: FIRESTORE_EMULATOR_HOST must point at a local emulator');
     }
-    if (!admin.apps.length) admin.initializeApp({ projectId: 'demo-kadaledger' });
-    const db = admin.firestore();
+    if (!getApps().length) initializeApp({ projectId: 'demo-kadaledger' });
+    const db = getFirestore();
 
     const vendorRef = db.collection('vendors').doc(VENDOR_ID);
     const now = new Date();

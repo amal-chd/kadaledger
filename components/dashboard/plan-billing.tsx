@@ -10,7 +10,7 @@ import { PRO_BENEFIT, PRO_COLLECTIONS_BENEFIT, inr } from '@/lib/payments/plan-c
 type Plan = { id: string; name: string; interval: string; price: number };
 type Billing = {
     access: { planType: string; endDate: string | null; source: string | null };
-    storeMembership: { source: string; endDate: string; autoRenews: boolean } | null;
+    storeMembership: { source: string; endDate: string | null; autoRenews: boolean } | null;
     webHistory: { paymentId: string; status: string; amountMinor: string; amountRefundedMinor: string; currency: string; paidAt: string }[];
 };
 type CheckoutResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
@@ -40,6 +40,7 @@ export default function PlanBilling() {
     const [billing, setBilling] = useState<Billing>();
     const [plans, setPlans] = useState<Plan[]>([]);
     const [checkoutReady, setCheckoutReady] = useState(false);
+    const [storeActive, setStoreActive] = useState(false);
     const [pending, setPending] = useState(false);
     const [notice, setNotice] = useState('');
     const [error, setError] = useState('');
@@ -50,6 +51,7 @@ export default function PlanBilling() {
             request<Plan[]>('/api/plans'),
         ]);
         setBilling(status);
+        setStoreActive(Boolean(status.storeMembership?.endDate && Date.parse(status.storeMembership.endDate) > Date.now()));
         setPlans(catalog.filter(plan => plan.price > 0));
     }, []);
 
@@ -93,7 +95,6 @@ export default function PlanBilling() {
     };
 
     const membership = billing?.storeMembership;
-    const storeActive = Boolean(membership && Date.parse(membership.endDate) > Date.now());
     const access = billing?.access;
     const showCheckout = Boolean(access && access.planType !== 'LIFETIME' && !storeActive && plans.length);
     const selected = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('plan');

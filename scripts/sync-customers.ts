@@ -1,14 +1,14 @@
 const { PrismaClient } = require('@prisma/client');
-const admin = require('firebase-admin');
-const { FieldValue } = require('firebase-admin/firestore');
+const { cert, getApps, initializeApp } = require('firebase-admin/app');
+const { FieldValue, getFirestore } = require('firebase-admin/firestore');
 require('dotenv').config();
 
 // --- Firebase Init ---
-if (!admin.apps.length) {
+if (!getApps().length) {
     try {
         if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
-            admin.initializeApp({
-                credential: admin.credential.cert({
+            initializeApp({
+                credential: cert({
                     projectId: process.env.FIREBASE_PROJECT_ID,
                     clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
                     privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
@@ -30,7 +30,7 @@ const prisma = new PrismaClient();
 // --- Helper Logic ---
 async function syncCustomerCount(vendorId, increment) {
     try {
-        const adminDb = admin.firestore();
+        const adminDb = getFirestore();
         const vendorRef = adminDb.collection('vendors').doc(vendorId);
         // We aren't incrementing here, we are just ensuring it's set? 
         // Actually, let's just count from DB and set it.
@@ -47,7 +47,7 @@ async function syncCustomerCount(vendorId, increment) {
 
 async function syncCustomer(vendorId, customer) {
     try {
-        const adminDb = admin.firestore();
+        const adminDb = getFirestore();
         const custRef = adminDb
             .collection('vendors')
             .doc(vendorId)

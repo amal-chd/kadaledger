@@ -1,14 +1,12 @@
-import type { firestore as AdminFirestore } from 'firebase-admin';
-import { FieldValue, GeoPoint } from 'firebase-admin/firestore';
+import {
+    FieldValue, GeoPoint, type CollectionReference as CollRef, type DocumentReference as DocRef, type Firestore, type QueryDocumentSnapshot,
+} from 'firebase-admin/firestore';
 import {
     BACKUP_FORMAT, BACKUP_VERSION, BackupDoc, BackupInputError, BackupV2, EXCLUDED_COLLECTIONS,
     countDocs, decodeValue, encodeValue, sanitizeVendor,
 } from './format';
 import type { LiveState, RestorePlan } from './restore-plan';
 
-type Firestore = AdminFirestore.Firestore;
-type DocRef = AdminFirestore.DocumentReference;
-type CollRef = AdminFirestore.CollectionReference;
 
 /** Runs `fn` over `items` with at most `limit` in flight. */
 async function pool<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
@@ -26,9 +24,9 @@ async function pool<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): 
 const PAGE = 1000;
 
 /** All documents of a collection, paged by document id so large ledgers don't time out one query. */
-async function allDocs(col: CollRef): Promise<AdminFirestore.QueryDocumentSnapshot[]> {
-    const out: AdminFirestore.QueryDocumentSnapshot[] = [];
-    let last: AdminFirestore.QueryDocumentSnapshot | undefined;
+async function allDocs(col: CollRef): Promise<QueryDocumentSnapshot[]> {
+    const out: QueryDocumentSnapshot[] = [];
+    let last: QueryDocumentSnapshot | undefined;
     for (;;) {
         let q = col.orderBy('__name__').limit(PAGE);
         if (last) q = q.startAfter(last);

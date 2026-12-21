@@ -1,3 +1,4 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
 import { Money } from '@/lib/accounting/money';
 import { firebaseAdmin } from '@/lib/firebase-admin';
@@ -132,12 +133,12 @@ export async function POST(req: Request) {
             recordedAt: now,
         });
         batch.update(supplierRef, {
-            currentPayable: firebaseAdmin.firestore.FieldValue.increment(rawAmount),
+            currentPayable: FieldValue.increment(rawAmount),
             ...(dueDate ? { dueDate } : {}),
             updatedAt: now
         });
         batch.update(db.collection('vendors').doc(vendorId), {
-            totalPayable: firebaseAdmin.firestore.FieldValue.increment(rawAmount)
+            totalPayable: FieldValue.increment(rawAmount)
         });
 
         await batch.commit();
