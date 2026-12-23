@@ -1,3 +1,4 @@
+import { validCollectionDate } from '../collections/overview';
 import { currencyDecimals, minorToDecimalString, parseDecimalToMinor, InvalidAmountError } from '../accounting/money';
 
 /**
@@ -48,8 +49,9 @@ const MAX_DESCRIPTION = 500;
 
 export function normalizeIdempotencyKey(raw: unknown): string | null {
     if (raw === undefined || raw === null || raw === '') return null;
-    const key = String(raw).trim();
-    if (!IDEMPOTENCY_KEY_RE.test(key)) {
+    if (typeof raw !== 'string') throw new TransactionInputError('Invalid idempotency key.');
+    const key = raw.trim();
+    if (!IDEMPOTENCY_KEY_RE.test(key) || /^__.*__$/.test(key)) {
         throw new TransactionInputError(
             'Idempotency key must be 8-128 characters of letters, digits, "-" or "_".'
         );
@@ -102,7 +104,9 @@ export function validateLegacyTransactionInput(
     const now = opts.now ?? new Date();
     let date = now;
     if (b.date !== undefined && b.date !== null && b.date !== '') {
-        date = new Date(b.date as string);
+        if (typeof b.date !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(b.date) ||
+            !validCollectionDate(b.date.slice(0, 10))) throw new TransactionInputError('Invalid date format.');
+        date = new Date(b.date);
         if (isNaN(date.getTime())) throw new TransactionInputError('Invalid date format.');
         // Allow small clock skew, reject entries far in the future.
         if (date.getTime() - now.getTime() > 24 * 60 * 60 * 1000) {

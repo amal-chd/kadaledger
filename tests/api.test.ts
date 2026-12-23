@@ -1,43 +1,19 @@
-/**
- * Web App API Tests
- * These tests run against a running development server (default: http://localhost:3000/api).
- * If the server is offline, the suite gracefully reports the server status.
- */
-
-const API_URL = process.env.API_URL || 'http://localhost:3000/api';
-const TEST_PHONE = '9876543210';
+/** Explicit opt-in only. Never count unreachable HTTP integration tests as passes. */
+const API_URL = process.env.KADA_TEST_API_URL;
+if (API_URL && !/^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/api$/.test(API_URL)) {
+  throw new Error('Use only a loopback demo server with emulated data.');
+}
+const TEST_PHONE = `9${Date.now().toString().slice(-9)}`;
 const TEST_PASSWORD = 'testpassword123';
 const TEST_BUSINESS_NAME = 'Test Business';
-
 let authToken: string | null = null;
-let serverAvailable = false;
+const apiTest = test;
+const integration = API_URL ? describe : describe.skip;
 
-const apiTest = (name: string, fn: () => Promise<void>) => {
-  test(name, async () => {
-    if (!serverAvailable) {
-      return;
-    }
-    await fn();
-  });
-};
-
-describe('Kada Ledger Web App - API Tests', () => {
+integration('Kada Ledger Web App - API Tests', () => {
   beforeAll(async () => {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1500);
-      const res = await fetch(`${API_URL}/plans`, { signal: controller.signal });
-      clearTimeout(timeoutId);
-      serverAvailable = res.ok;
-    } catch {
-      serverAvailable = false;
-    }
-
-    if (!serverAvailable) {
-      console.warn(
-        `\n⚠️  [Integration Tests] Live API server is not running at ${API_URL}. Live API integration tests skipped. Start the dev server with 'npm run dev' to run them.`
-      );
-    }
+    const res = await fetch(`${API_URL}/plans`, { signal: AbortSignal.timeout(5000) });
+    expect(res.ok).toBe(true);
   });
 
   describe('Authentication', () => {
@@ -47,12 +23,12 @@ describe('Kada Ledger Web App - API Tests', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           businessName: TEST_BUSINESS_NAME,
-          phoneNumber: `9${Date.now().toString().slice(-9)}`, // Unique phone
+          phoneNumber: TEST_PHONE,
           password: TEST_PASSWORD
         })
       });
       
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(201);
       const data = await response.json();
       expect(data.access_token).toBeDefined();
       expect(data.vendor).toBeDefined();
@@ -69,11 +45,10 @@ describe('Kada Ledger Web App - API Tests', () => {
         })
       });
       
-      if (response.ok) {
-        const data = await response.json();
-        expect(data.access_token).toBeDefined();
-        authToken = data.access_token;
-      }
+      expect(response.status).toBe(200);
+      const data = await response.json();
+      expect(data.access_token).toBeDefined();
+      authToken = data.access_token;
     });
 
     apiTest('POST /api/auth/login - Should reject invalid credentials', async () => {
@@ -92,7 +67,6 @@ describe('Kada Ledger Web App - API Tests', () => {
 
   describe('Customer Management', () => {
     beforeEach(() => {
-      if (!serverAvailable) return;
       if (!authToken) {
         throw new Error('Authentication required');
       }
@@ -179,7 +153,7 @@ describe('Kada Ledger Web App - API Tests', () => {
     let customerId: string;
 
     beforeAll(async () => {
-      if (!serverAvailable || !authToken) return;
+      if (!authToken) throw new Error('Authentication required');
       
       // Create a test customer
       const response = await fetch(`${API_URL}/customers`, {
@@ -213,7 +187,7 @@ describe('Kada Ledger Web App - API Tests', () => {
         })
       });
       
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(201);
       const transaction = await response.json();
       expect(transaction.amount).toBe(1000);
       expect(transaction.type).toBe('CREDIT');

@@ -260,6 +260,9 @@ final supplierDetailProvider = FutureProvider.autoDispose
     .family<SupplierDetail, String>(
       (ref, id) => ref.watch(repositoryProvider).supplier(id),
     );
+final homeEntriesProvider = FutureProvider.autoDispose<List<Entry>>(
+  (ref) => ref.watch(repositoryProvider).recentEntries(home: true),
+);
 final recentEntriesProvider = FutureProvider.autoDispose<List<Entry>>(
   (ref) => ref.watch(repositoryProvider).recentEntries(),
 );
@@ -273,6 +276,7 @@ void invalidateLedger(WidgetRef ref, {String? customerId}) {
   ref.invalidate(dashboardProvider);
   ref.invalidate(collectionsProvider);
   ref.invalidate(customersProvider);
+  ref.invalidate(homeEntriesProvider);
   ref.invalidate(recentEntriesProvider);
   ref.invalidate(reportProvider);
   if (customerId != null) ref.invalidate(customerDetailProvider(customerId));

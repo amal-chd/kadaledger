@@ -56,7 +56,8 @@ const phoneInputFormatters = <TextInputFormatter>[
 ];
 
 /// Money and quantities: digits from any keyboard and one decimal point.
-/// Commas and other characters are dropped ("1,000" becomes "1000").
+/// Grouped thousands may be pasted. Reject signs and ambiguous decimal
+/// commas as a whole edit so a negative or fractional amount cannot turn positive.
 const amountInputFormatters = <TextInputFormatter>[
   _CleanInput(allowed: r'[0-9.]', oneDecimalPoint: true),
 ];
@@ -87,6 +88,14 @@ class _CleanInput extends TextInputFormatter {
   ) {
     if (newValue.composing.isValid && !newValue.composing.isCollapsed) {
       return newValue;
+    }
+    if (oneDecimalPoint) {
+      final input = AsciiDigitsFormatter.normalize(newValue.text);
+      if (!RegExp(
+        r'^(?:[0-9]*|[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,2}(?:,[0-9]{2})+,[0-9]{3})(?:\.[0-9]*)?$',
+      ).hasMatch(input)) {
+        return oldValue;
+      }
     }
     final ok = RegExp(allowed);
     String clean(String s) =>

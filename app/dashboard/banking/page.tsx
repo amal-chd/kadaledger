@@ -1,5 +1,8 @@
 'use client';
 
+import { sumMoney } from '@/lib/ledger/balances';
+import { Money } from '@/lib/accounting/money';
+
 import { useCallback, useEffect, useState } from 'react';
 import { Landmark, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -22,7 +25,7 @@ export default function BankAccountsPage() {
 
     const load = useCallback(async () => {
         try {
-            const [list, profile] = await Promise.all([api<Account[]>('/api/banking/accounts'), api<any>('/api/vendor/profile').catch(() => null)]);
+            const [list, profile] = await Promise.all([api<Account[]>('/api/banking/accounts'), api<{ currency?: string }>('/api/vendor/profile')]);
             setAccounts(list);
             if (profile?.currency) setCurrency(profile.currency);
             setError(null);
@@ -35,7 +38,11 @@ export default function BankAccountsPage() {
     const save = async (e: React.FormEvent) => {
         e.preventDefault();
         const bal = form.statementBalance.trim();
-        if (bal && !/^-?\d+(\.\d{1,2})?$/.test(bal)) return toast.error('Enter the balance like 25000 or 25000.50');
+        try {
+            Money.parse(bal || '0', currency);
+        } catch {
+            return toast.error(`Enter a valid ${currency} balance with no commas.`);
+        }
         setSaving(true);
         try {
             await api('/api/banking/accounts', { method: 'POST', json: { ...form, statementBalance: bal || 0 } });
@@ -50,10 +57,16 @@ export default function BankAccountsPage() {
         }
     };
 
-    const total = (accounts ?? []).reduce((s, a) => s + Math.round(Number(a.statementBalance || 0) * 100), 0) / 100;
+    const groups = new Map<string, number[]>();
+    for (const account of accounts ?? []) {
+        const code = account.currency || currency;
+        if (!groups.has(code)) groups.set(code, []);
+        groups.get(code)!.push(account.statementBalance ?? 0);
+    }
+    const total = [...groups].map(([code, amounts]) => formatMoney(sumMoney(amounts, code), code)).join(' · ');
 
     return (
-        <div className="mx-auto max-w-[760px] space-y-4">
+        <div className="mx-auto max-w-[720px] space-y-4">
             <header className="flex items-center justify-between gap-3">
                 <h1 className={pageTitle}>Bank accounts</h1>
                 {!!accounts?.length && <button type="button" onClick={() => setOpen(true)} className={inkBtn}><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /> Account</button>}
@@ -61,7 +74,7 @@ export default function BankAccountsPage() {
 
             {error ? <LoadError message={error} onRetry={load} /> : !accounts ? <Spinner /> : accounts.length ? (
                 <>
-                    <Hero label={`Total in ${accounts.length} account${accounts.length === 1 ? '' : 's'}`} value={formatMoney(total, currency)}><p className="text-sm text-white/75">As last entered for each account</p></Hero>
+                    <Hero label={`Total in ${accounts.length} account${accounts.length === 1 ? '' : 's'}`} value={total}><p className="text-sm text-white/75">As last entered for each account</p></Hero>
                     <ul className="panel rows">
                         {accounts.map((a) => (
                             <Row key={a.id} leading={<IconTile icon={Landmark} tone={BRAND_TILE} />} title={a.accountName} sub={`${a.bankName}${a.accountNumberLast4 ? ` · •••• ${a.accountNumberLast4}` : ''}`}

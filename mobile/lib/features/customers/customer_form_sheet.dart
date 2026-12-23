@@ -15,25 +15,33 @@ import '../../core/input_formatters.dart';
 import '../../core/widgets/contact_pick.dart';
 
 /// Add (customer == null) or edit a customer. Resolves to the saved customer id.
-Future<String?> showCustomerForm(BuildContext context, {Customer? customer}) =>
-    showGlassSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => CustomerFormSheet(customer: customer),
-    );
+Future<String?> showCustomerForm(
+  BuildContext context, {
+  Customer? customer,
+  String name = '',
+}) => showGlassSheet<String>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  showDragHandle: true,
+  builder: (_) => CustomerFormSheet(customer: customer, name: name),
+);
 
 class CustomerFormSheet extends ConsumerStatefulWidget {
-  const CustomerFormSheet({super.key, this.customer});
+  const CustomerFormSheet({super.key, this.customer, this.name = ''});
   final Customer? customer;
+
+  /// What the shop already typed while searching, for a new customer.
+  final String name;
   @override
   ConsumerState<CustomerFormSheet> createState() => _CustomerFormSheetState();
 }
 
 class _CustomerFormSheetState extends ConsumerState<CustomerFormSheet> {
   final _form = GlobalKey<FormState>();
-  late final _name = TextEditingController(text: widget.customer?.name ?? '');
+  late final _name = TextEditingController(
+    text: widget.customer?.name ?? widget.name,
+  );
   late final _phone = TextEditingController(
     text: widget.customer?.phoneNumber ?? '',
   );
@@ -129,8 +137,9 @@ class _CustomerFormSheetState extends ConsumerState<CustomerFormSheet> {
               TextFormField(
                 key: const Key('customer.name'),
                 controller: _name,
-                autofocus: widget.customer == null,
+                autofocus: widget.customer == null && _name.text.isEmpty,
                 textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: 'Name',
                   prefixIcon: Icon(Icons.person_outline),
@@ -143,6 +152,8 @@ class _CustomerFormSheetState extends ConsumerState<CustomerFormSheet> {
                 controller: _phone,
                 keyboardType: TextInputType.phone,
                 inputFormatters: phoneInputFormatters,
+                autofocus: widget.customer == null && _name.text.isNotEmpty,
+                textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
                   labelText: 'Phone (optional)',
                   prefixIcon: const Icon(Icons.phone_outlined),
@@ -162,6 +173,8 @@ class _CustomerFormSheetState extends ConsumerState<CustomerFormSheet> {
                   decimal: true,
                 ),
                 inputFormatters: amountInputFormatters,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _save(),
                 decoration: InputDecoration(
                   labelText: 'Credit limit (optional)',
                   prefixText: '$symbol ',

@@ -81,3 +81,32 @@ test('one-time codes: malformed input refused, guessing one number is cut off af
     n++;
     expect((await verifyOtp(json('http://t', { phoneNumber: p, otp: '482913' }, ip()))).status).toBe(429);
 });
+
+test('vendor sign-in never opens the admin panel, even with the admin password', async () => {
+    process.env.ADMIN_PASSWORD = 'admin-only-password';
+    try {
+        const res = await login(json('http://t', { phoneNumber: 'admin', password: 'admin-only-password' }, ip()));
+        expect(res.status).toBeGreaterThanOrEqual(400);
+        expect((await res.json()).role).toBeUndefined();
+    } finally {
+        delete process.env.ADMIN_PASSWORD;
+    }
+});
+
+test('a UK number and an Indian number with the same last ten digits are separate shops', async () => {
+    const local = phone();
+    const uk = `+44 ${local}`;
+    const reg = (p: string, tz?: string) => register(json('http://t', { businessName: 'Intl', phoneNumber: p, password: 'a-good-password', timezone: tz }, ip()));
+    const a = await reg(uk, 'Europe/London');
+    const b = await reg(local);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    const [ukShop, inShop] = [(await a.json()).vendor.id, (await b.json()).vendor.id];
+    expect(ukShop).not.toBe(inShop);
+    expect((await getFirestore().doc(`vendors/${ukShop}`).get()).get('timezone')).toBe('Europe/London');
+
+    const signIn = async (p: string) => (await (await login(json('http://t', { phoneNumber: p, password: 'a-good-password' }, ip()))).json()).vendor?.id;
+    expect(await signIn(uk)).toBe(ukShop);
+    expect(await signIn(`0044${local}`)).toBe(ukShop);
+    expect(await signIn(local)).toBe(inShop);
+    expect(await signIn(`+91 ${local}`)).toBe(inShop);
+});

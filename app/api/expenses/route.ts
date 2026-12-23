@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { getJwtPayload } from '@/lib/auth';
-import { getClientTimeContext, getLocalDateKey } from '@/lib/time-context';
+import { businessTimeContext, getLocalDateKey } from '@/lib/time-context';
 import { TransactionInputError } from '@/lib/ledger/legacy-transaction-input';
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS, parseRange, summarizeExpenses, validateExpenseInput } from '@/lib/expenses/expenses';
 
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
         const user = await getJwtPayload();
         if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         const url = new URL(req.url);
-        const today = getLocalDateKey(new Date(), getClientTimeContext(req));
+        const today = getLocalDateKey(new Date(), businessTimeContext(req, user.timeZone));
         let range;
         try {
             range = parseRange(url.searchParams.get('from'), url.searchParams.get('to'), today);
@@ -85,7 +85,7 @@ export async function POST(req: Request) {
         try {
             input = validateExpenseInput(body, {
                 currency: String(vendor.get('currency') || 'INR').toUpperCase(),
-                today: getLocalDateKey(new Date(), getClientTimeContext(req)),
+                today: getLocalDateKey(new Date(), businessTimeContext(req, user.timeZone)),
                 idempotencyHeader: req.headers.get('idempotency-key'),
             });
         } catch (e) {
@@ -100,7 +100,8 @@ export async function POST(req: Request) {
                 const existing = await t.get(ref);
                 if (existing.exists) {
                     const p = existing.data()!;
-                    return String(p.amountMinor) === input.amountMinor.toString() && p.category === input.category
+                    return String(p.amountMinor) === input.amountMinor.toString() && p.category === input.category &&
+                        p.date === input.date && p.paymentMode === input.paymentMode && (p.note ?? null) === (input.note ?? null)
                         ? { status: 200 as const, doc: p }
                         : { status: 409 as const };
                 }

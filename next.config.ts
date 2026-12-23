@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
           { key: 'Cache-Control', value: 'private, no-store' },
           { key: 'Access-Control-Allow-Origin', value: '*' },
           { key: 'Access-Control-Allow-Methods', value: 'GET, POST, PUT, DELETE, OPTIONS, PATCH' },
-          { key: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization, X-Requested-With, X-Timezone, X-Timezone-Offset' },
+          { key: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization, X-Requested-With, Idempotency-Key, X-Timezone, X-Timezone-Offset' },
         ],
       },
       {

@@ -41,14 +41,28 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
       _error = null;
     });
     try {
-      await ref
+      final api = ref.read(apiClientProvider);
+      final store = ref.read(sessionStoreProvider);
+      final token = api.token;
+      final replacement = await ref
           .read(repositoryProvider)
           .changePassword(_current.text, _next.text);
+      if (api.token != token) return;
+      if (replacement != null && replacement.isNotEmpty) {
+        api.token = replacement;
+        await store.writeToken(replacement);
+      }
       if (!mounted) return;
       Navigator.pop(context);
       showSnack(context, 'Password changed');
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Sign in again to confirm the password change.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

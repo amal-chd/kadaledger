@@ -98,31 +98,35 @@ class _ItemsViewState extends ConsumerState<ItemsView> {
                     Space.l,
                     0,
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _Stat(
-                          label: 'Stock value',
-                          value: Money(value, currency).format(),
-                        ),
-                      ),
-                      const SizedBox(width: Space.m),
-                      Expanded(
-                        child: InkWell(
-                          key: const Key('items.lowFilter'),
-                          borderRadius: BorderRadius.circular(Corner.panel),
-                          onTap: () => setState(() => _lowOnly = !_lowOnly),
+                  // Equal heights, whichever figure is longer.
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
                           child: _Stat(
-                            label: _lowOnly
-                                ? 'Low stock (showing)'
-                                : 'Low stock',
-                            value: '$low',
-                            warn: low > 0,
-                            selected: _lowOnly,
+                            label: 'Stock value',
+                            value: Money(value, currency).format(),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: Space.m),
+                        Expanded(
+                          child: InkWell(
+                            key: const Key('items.lowFilter'),
+                            borderRadius: BorderRadius.circular(Corner.panel),
+                            onTap: () => setState(() => _lowOnly = !_lowOnly),
+                            child: _Stat(
+                              label: _lowOnly
+                                  ? 'Low stock (showing)'
+                                  : 'Low stock',
+                              value: '$low',
+                              warn: low > 0,
+                              selected: _lowOnly,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 Padding(
@@ -254,11 +258,18 @@ class _Stat extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            value,
-            style: t.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: warn ? t.colorScheme.warningColor : null,
+          // A figure is read as one unit: shrink it rather than break it.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: t.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: warn ? t.colorScheme.warningColor : null,
+              ),
             ),
           ),
         ],

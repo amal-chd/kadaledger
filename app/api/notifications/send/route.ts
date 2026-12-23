@@ -169,11 +169,13 @@ export async function POST(req: Request) {
         }
 
         if (invalidTokens.length > 0) {
-            const batch = db.batch();
-            invalidTokens.forEach((token) => {
-                batch.delete(db.collection('devices').doc(token));
-            });
-            await batch.commit();
+            // Devices are stored under an encoded id, so find them by the token itself.
+            for (let i = 0; i < invalidTokens.length; i += 30) {
+                const stale = await db.collection('devices').where('token', 'in', invalidTokens.slice(i, i + 30)).get();
+                const batch = db.batch();
+                stale.docs.forEach((doc) => batch.delete(doc.ref));
+                if (!stale.empty) await batch.commit();
+            }
         }
 
         await campaignRef.set({

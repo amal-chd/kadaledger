@@ -36,14 +36,15 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(authProvider).value;
     final dash = ref.watch(dashboardProvider);
-    final recent = ref.watch(recentEntriesProvider);
+    final recent = ref.watch(homeEntriesProvider);
     final summary = dash.value?.customerSummary;
     final usesLegacyDashboard = dash.value != null && summary == null;
     final customers = usesLegacyDashboard
         ? ref.watch(customersProvider).value
         : null;
     final currency = ref.watch(repositoryProvider).currency;
-    final suppliers = ref.watch(suppliersProvider).value;
+    final supply = ref.watch(suppliersProvider);
+    final suppliers = supply.value;
     final youOwe = suppliers
         ?.where((x) => x.payable.isPositive)
         .fold(Money.zero(currency), (a, x) => a + x.payable);
@@ -120,13 +121,13 @@ class DashboardScreen extends ConsumerWidget {
         loading: const SkeletonList(header: true, rows: 4),
         onRetry: () {
           ref.invalidate(dashboardProvider);
-          ref.invalidate(recentEntriesProvider);
+          ref.invalidate(homeEntriesProvider);
           if (usesLegacyDashboard) ref.invalidate(customersProvider);
           ref.invalidate(suppliersProvider);
         },
         data: (d) => RefreshIndicator(
           onRefresh: () async {
-            ref.invalidate(recentEntriesProvider);
+            ref.invalidate(homeEntriesProvider);
             if (usesLegacyDashboard) ref.invalidate(customersProvider);
             ref.invalidate(suppliersProvider);
             final _ = await ref.refresh(dashboardProvider.future);
@@ -222,7 +223,17 @@ class DashboardScreen extends ConsumerWidget {
                           ),
                           trailing: const Icon(Icons.chevron_right_rounded),
                         ),
-                        if (youOwe != null && youOwe.isPositive)
+                        if (supply.hasError)
+                          ListTile(
+                            title: const Text('Supplier balances unavailable'),
+                            trailing: IconButton(
+                              tooltip: 'Retry supplier balances',
+                              icon: const Icon(Icons.refresh),
+                              onPressed: () =>
+                                  ref.invalidate(suppliersProvider),
+                            ),
+                          )
+                        else if (youOwe != null && youOwe.isPositive)
                           ListTile(
                             onTap: () => context.go('/customers'),
                             leading: IconTile(
@@ -356,9 +367,11 @@ class DashboardScreen extends ConsumerWidget {
                                           entry: e,
                                           showDay: true,
                                           hideAmount: hidden,
-                                          onTap: () => context.push(
-                                            '/customers/${e.customerId}',
-                                          ),
+                                          onTap: e.customerId.isEmpty
+                                              ? null
+                                              : () => context.push(
+                                                  '/customers/${e.customerId}',
+                                                ),
                                         ),
                                     ],
                                   ),
@@ -599,7 +612,7 @@ class _Hero extends StatelessWidget {
 }
 
 /// Credit and collections for the last seven days. Stays out of the way while
-/// loading, when there is nothing to show, or when it can't be fetched.
+/// loading or when there is nothing to show.
 class _Week extends ConsumerWidget {
   const _Week({required this.hidden});
   final bool hidden;
@@ -609,16 +622,25 @@ class _Week extends ConsumerWidget {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final from = DateTime(now.year, now.month, now.day - 6);
-    final r = ref.watch(reportProvider((from, today))).value;
-    if (r == null || r.entries.isEmpty) return const SizedBox.shrink();
-    final byDay = <DateTime, (int, int)>{};
-    for (final e in r.entries) {
-      final k = DateTime(e.date.year, e.date.month, e.date.day);
-      final (c, p) = byDay[k] ?? (0, 0);
-      byDay[k] = e.type == EntryType.credit
-          ? (c + e.amount.minor, p)
-          : (c, p + e.amount.minor);
+    var r = ref.watch(dashboardProvider).value?.week;
+    if (r == null || !r.byDay.containsKey(today)) {
+      // Support older servers and invalidate this fallback on ledger edits.
+      final provider = reportProvider((from, today));
+      final week = ref.watch(provider);
+      if (week.hasError) {
+        return TextButton.icon(
+          onPressed: () => ref.invalidate(provider),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Retry weekly activity'),
+        );
+      }
+      if (week.value == null) return const SizedBox.shrink();
+      r = WeekSummary.fromReport(week.value!);
     }
+    if (!r.credit.isPositive && !r.payment.isPositive) {
+      return const SizedBox.shrink();
+    }
+    final byDay = r.byDay;
     final days = [
       for (var i = 0; i < 7; i++) DateTime(from.year, from.month, from.day + i),
     ];

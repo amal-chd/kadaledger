@@ -1,4 +1,5 @@
 'use client';
+import { formatMoney } from '@/lib/client/reminder';
 import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -151,7 +152,7 @@ export default function VendorDetailsPage({ params }: { params: Promise<{ id: st
     };
 
     const handleDeleteVendor = async () => {
-        if (!confirm('Are you sure you want to delete this vendor? This action cannot be undone and will remove all their customer data.')) {
+        if (!confirm('Close this account and revoke all access? Stored records and files require a separate retention review.')) {
             return;
         }
 
@@ -167,7 +168,7 @@ export default function VendorDetailsPage({ params }: { params: Promise<{ id: st
             });
 
             if (res.ok) {
-                toast.success('Vendor deleted successfully');
+                toast.success('Account closed. Retention review is pending.');
                 router.push('/admin/vendors');
             } else {
                 toast.error('Failed to delete vendor');
@@ -256,7 +257,7 @@ export default function VendorDetailsPage({ params }: { params: Promise<{ id: st
                         className="px-4 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/20 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors"
                     >
                         <UserX size={16} />
-                        Delete Vendor
+                        Close account
                     </button>
                 </div>
             </div>
@@ -282,7 +283,7 @@ export default function VendorDetailsPage({ params }: { params: Promise<{ id: st
                         <DollarSign size={24} />
                         <span className="font-bold">Total Pending</span>
                     </div>
-                    <div className="text-3xl font-bold text-white">₹{vendor.stats.totalPending.toLocaleString()}</div>
+                    <div className="text-3xl font-bold text-white">{formatMoney(vendor.stats.totalPending, vendor.currency)}</div>
                 </div>
             </div>
 
@@ -305,7 +306,7 @@ export default function VendorDetailsPage({ params }: { params: Promise<{ id: st
                                             </div>
                                             <div>
                                                 <div className="text-sm font-medium text-white">
-                                                    {t.type === 'CREDIT' ? 'Given on credit' : 'Payment received'}
+                                                    {t.reversalOf ? 'Reversal' : t.reversedBy ? 'Undone' : t.type === 'CREDIT' ? 'Given on credit' : 'Payment received'}
                                                 </div>
                                                 <div className="text-xs text-slate-500">
                                                     {safeFormatDate(t.date, 'MMM d, h:mm a')}
@@ -313,7 +314,7 @@ export default function VendorDetailsPage({ params }: { params: Promise<{ id: st
                                             </div>
                                         </div>
                                         <div className={`font-mono font-bold ${t.type === 'CREDIT' ? 'text-red-400' : 'text-emerald-400'}`}>
-                                            ₹{t.amount}
+                                            {formatMoney(t.amount, vendor.currency)}
                                         </div>
                                     </div>
                                 ))

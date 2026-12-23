@@ -108,7 +108,7 @@ export default function SettingsPage() {
                     <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/5">
                         <div>
                             <div className="font-medium text-white">Maintenance Mode</div>
-                            <div className="text-sm text-slate-400">Suspend vendor access for scheduled maintenance</div>
+                            <div className="text-sm text-slate-400">Shows a maintenance notice in this admin panel. Vendor apps do not read it yet.</div>
                         </div>
                         <button
                             onClick={toggleMaintenanceObject}

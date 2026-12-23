@@ -64,14 +64,27 @@ export async function PATCH(req: Request) {
     }
 
     try {
-        const body = await req.json();
+        const body = await req.json().catch(() => null);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) {
+            return NextResponse.json({ error: 'Invalid settings' }, { status: 400 });
+        }
+        // Only known settings, with their types. Anything else is refused, not stored.
+        const fields: Record<string, (v: unknown) => boolean> = {
+            maintenanceMode: v => typeof v === 'boolean',
+            campaignsEnabled: v => typeof v === 'boolean',
+            maintenanceMessage: v => typeof v === 'string' && v.trim().length > 0 && v.length <= 300,
+            adminName: v => typeof v === 'string' && v.trim().length > 0 && v.length <= 80,
+            supportEmail: v => typeof v === 'string' && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+        };
+        const updateData: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(body)) {
+            if (!fields[key]?.(value)) return NextResponse.json({ error: `Invalid setting: ${key}`, field: key }, { status: 400 });
+            updateData[key] = typeof value === 'string' ? value.trim() : value;
+        }
+        if (!Object.keys(updateData).length) return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
+        updateData.updatedAt = new Date();
         const db = firebaseAdmin.firestore();
         const ref = db.collection('admin').doc('settings');
-
-        const updateData = {
-            ...body,
-            updatedAt: new Date(),
-        };
 
         await ref.set(updateData, { merge: true });
         const updated = await ref.get();

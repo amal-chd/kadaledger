@@ -1,3 +1,4 @@
+import { normalizePhone } from '../phone';
 /**
  * Kada Ledger backup format (v2) — pure helpers shared by the export and
  * restore routes, the dashboard and the tests. No Firestore imports here.
@@ -17,10 +18,10 @@ export const BACKUP_FORMAT = 'kada-ledger-backup';
 export const BACKUP_VERSION = 2;
 
 /** Vendor subcollections never exported: internal queues, throttles, secrets. */
-export const EXCLUDED_COLLECTIONS = new Set(['ledger_outbox', 'rate_limits', 'otps', 'devices', 'sessions']);
+export const EXCLUDED_COLLECTIONS = new Set(['ledger_outbox', 'rate_limits', 'otps', 'devices', 'sessions', 'bill_requests']);
 
 /** Vendor fields never exported (credentials and one-time secrets). */
-const SECRET_FIELD = /password|passcode|pin(hash)?$|otp|secret|token|apikey|privatekey|^signInProviders$/i;
+const SECRET_FIELD = /password|sessionVersion|passcode|pin(hash)?$|otp|secret|token|apikey|privatekey|^signInProviders$/i;
 
 export interface BackupDoc {
     id: string;
@@ -128,7 +129,7 @@ export function csvCell(v: unknown): string {
     if (v === null || v === undefined) return '';
     let s = v instanceof Date ? v.toISOString() : String(v);
     // Neutralise spreadsheet formulas (CSV injection) without changing numbers like -250.
-    if (/^[=+@\t\r]/.test(s) || (/^-/.test(s) && !/^-?\d+(\.\d+)?$/.test(s))) s = `'${s}`;
+    if (/^(?:[\t\n\r]|\s*[=+@])/.test(s) || (/^\s*-/.test(s) && !/^-?\d+(\.\d+)?$/.test(s))) s = `'${s}`;
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -209,9 +210,9 @@ export function transactionsCsv(
         .slice()
         .sort((a, b) => time(b.data.date) - time(a.data.date))
         .map(({ id, data: tx }) => {
-            const c = customersById.get(tx.customerId) ?? tx.customer ?? {};
+            const c = tx.customerRemoved ? {} : customersById.get(tx.customerId) ?? tx.customer ?? {};
             return [
-                iso(tx.date), c.name ?? tx.customer?.name ?? '', c.phoneNumber ?? tx.customer?.phoneNumber ?? '',
+                iso(tx.date), tx.customerRemoved ? 'Removed customer' : c.name ?? tx.customer?.name ?? '', tx.customerRemoved ? '' : c.phoneNumber ?? tx.customer?.phoneNumber ?? '',
                 tx.type ?? '', tx.amount ?? '', tx.description ?? '',
                 id, tx.customerId ?? '', tx.source ?? 'KHATA', tx.invoiceId ?? '', tx.reversalOf ?? '', tx.reversedBy ?? '', iso(tx.recordedAt),
             ];
@@ -229,6 +230,8 @@ export interface LegacyRow {
     type: 'CREDIT' | 'PAYMENT';
     amount: number;
     description: string;
+    reversalOf?: string;
+    reversedBy?: string;
     transactionId?: string;
     customerId?: string;
 }
@@ -257,7 +260,9 @@ export function parseLegacyCsv(text: string): LegacyRow[] {
         const line = i + 1;
         const type = normType(get(r, 'Type'));
         if (!type) throw new BackupInputError(`Line ${line}: unknown type "${get(r, 'Type')}".`);
-        const amount = Number(get(r, 'Amount').replace(/,/g, ''));
+        const rawAmount = get(r, 'Amount');
+        if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(rawAmount)) throw new BackupInputError(`Line ${line}: invalid amount`);
+        const amount = Number(rawAmount.replace(/,/g, ''));
         if (!Number.isFinite(amount) || amount <= 0) throw new BackupInputError(`Line ${line}: invalid amount "${get(r, 'Amount')}".`);
         const date = new Date(get(r, 'Date'));
         if (Number.isNaN(date.getTime())) throw new BackupInputError(`Line ${line}: invalid date "${get(r, 'Date')}".`);
@@ -267,6 +272,8 @@ export function parseLegacyCsv(text: string): LegacyRow[] {
         out.push({
             date, type, amount, customerName: name, customerPhone: phone,
             description: get(r, 'Description'),
+            reversalOf: get(r, 'ReversalOf') || undefined,
+            reversedBy: get(r, 'ReversedBy') || undefined,
             transactionId: get(r, 'TransactionId') || undefined,
             customerId: get(r, 'CustomerId') || undefined,
         });
@@ -311,6 +318,5 @@ export function legacyCsvToImport(text: string): LegacyImport {
 }
 
 export function phoneKey(p: unknown): string {
-    const d = String(p ?? '').replace(/\D/g, '');
-    return d.length > 10 ? d.slice(-10) : d;
+    return normalizePhone(p);
 }

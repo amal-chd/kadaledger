@@ -2,14 +2,34 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Check } from 'lucide-react';
-import { Button, PageHero, Section } from '@/components/marketing/ui';
+import { Check, Minus, Sparkles } from 'lucide-react';
+import { Button, CheckList, ClosingCta, FaqList, PageHero, Section, SectionHeader, cx } from '@/components/marketing/ui';
 import { PRO_BENEFIT, PRO_COLLECTIONS_BENEFIT, inr } from '@/lib/payments/plan-copy';
 
 type Plan = { id: string; name: string; price: number; interval: string };
 const free: Plan = { id: 'FREE', name: 'Free', price: 0, interval: 'free' };
 const core = ['Khata for 1,000+ customers and your suppliers', 'Outstanding and overdue balances', 'GST invoices and inventory', 'WhatsApp reminders with UPI links', 'PDF statements and ledger reports'];
 const pro = ['Everything in Free', PRO_COLLECTIONS_BENEFIT, PRO_BENEFIT];
+
+/** What each plan includes, row by row. */
+const compare: [string, boolean, boolean][] = [
+    ['Customer and supplier khata', true, true],
+    ['Due dates, overdue list and credit limits', true, true],
+    ['WhatsApp and SMS reminders with UPI links', true, true],
+    ['PDF statements', true, true],
+    ['GST tax invoices and GSTR-1 summary', true, true],
+    ['Items, stock and low-stock alerts', true, true],
+    ['Android app and web dashboard', true, true],
+    [PRO_COLLECTIONS_BENEFIT, false, true],
+    [PRO_BENEFIT, false, true],
+];
+
+const faqs: [string, string][] = [
+    ['Is the free plan really free?', 'Yes. There is no trial clock and no card to enter. The khata, invoices, stock, reminders and statements are all in the free plan.'],
+    ['How does paying on the web work?', 'Web plans are prepaid in INR through Razorpay. They run until the end of the period and do not renew on their own.'],
+    ['I bought Pro in the app. Do I pay again on the web?', 'No. One account works on Android and the web. App purchases are billed and managed through the app store.'],
+    ['What happens when Pro ends?', 'You go back to the free plan. Your records stay exactly as they are.'],
+];
 
 export default function PricingPage() {
     const [plans, setPlans] = useState<Plan[]>([free]);
@@ -25,43 +45,112 @@ export default function PricingPage() {
             .catch(() => setMessage('Paid plans could not be loaded. Refresh this page to try again.'));
     }, []);
 
+    const yearly = plans.find((p) => p.interval === 'year');
+    const monthly = plans.find((p) => p.interval === 'month');
+    // Yearly against twelve months, when both are on sale.
+    const saving = yearly && monthly && monthly.price * 12 > yearly.price
+        ? Math.round((1 - yearly.price / (monthly.price * 12)) * 100) : 0;
+
     return (
         <>
-            <PageHero align="center" crumbs={[{ name: 'Home', href: '/' }, { name: 'Pricing' }]}
+            <PageHero align="center" crumbs={[{ name: 'Home', href: '/' }, { name: 'Pricing' }]} eyebrow="Pricing"
                 title={<>Start with a <span className="text-brand">free khata.</span></>}
-                lead="Record credit, track stock and issue invoices with one account on Android and the web." />
-            <Section className="-mt-8 !pt-0">
-                {message && <p className="mb-5 text-center text-sm text-slate-600" role="status">{message}</p>}
-                <div className="mx-auto flex max-w-5xl flex-wrap justify-center gap-4">
+                lead="Record credit, track stock and issue invoices with one account on Android and the web. Upgrade only if you want Pro." />
+
+            <Section className="-mt-10 !pt-0">
+                {message && <p className="mb-6 text-center text-sm text-slate-600" role="status">{message}</p>}
+                <div className="mx-auto grid max-w-5xl items-stretch gap-5 md:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]">
                     {plans.map(plan => {
                         const isFree = plan.price === 0;
+                        const best = plan === yearly && saving > 0;
                         const href = isFree ? (signedIn ? '/dashboard' : '/register')
                             : signedIn ? `/dashboard/settings?plan=${encodeURIComponent(plan.id)}#billing` : `/register?plan=${encodeURIComponent(plan.id)}`;
-                        return <article key={plan.id} className="flex w-full max-w-sm flex-1 basis-64 flex-col rounded-3xl border border-slate-200 bg-white p-7">
-                            <h2 className="font-display text-2xl font-bold text-ink">{plan.name}</h2>
-                            <p className="mt-4 text-ink"><span className="font-display text-4xl font-bold">{inr.format(plan.price)}</span>
-                                <span className="ml-2 text-sm text-slate-600">{isFree ? 'to get started' : `for one ${plan.interval}`}</span>
-                            </p>
-                            <ul className="my-7 flex-1 space-y-3">
-                                {(isFree ? core : pro).map(item =>
-                                    <li key={item} className="flex items-start gap-2 text-base"><Check className="mt-1 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />{item}</li>)}
-                            </ul>
-                            <Button href={href}>{isFree ? (signedIn ? 'Open dashboard' : 'Create free account') : 'Continue to billing'}</Button>
-                            {!isFree && !signedIn && <Link href={`/login?billing=1&plan=${encodeURIComponent(plan.id)}`} className="mt-3 text-sm font-semibold text-brand-strong">Already have an account? Sign in</Link>}
-                        </article>;
+                        return (
+                            <PlanCard key={plan.id} dark={!isFree} badge={best ? `Save ${saving}%` : undefined}
+                                name={plan.name} tagline={isFree ? 'Everything a shop needs to run its khata' : 'For shops that chase a lot of payments'}
+                                price={<><span className="font-display text-5xl font-bold tracking-tight">{inr.format(plan.price)}</span>
+                                    <span className={cx('ml-2 text-sm', isFree ? 'text-slate-500' : 'text-slate-300')}>{isFree ? 'forever' : `per ${plan.interval}`}</span></>}
+                                items={isFree ? core : pro}
+                                action={<>
+                                    <Button href={href} variant={isFree ? 'secondary' : 'accent'} arrow={!isFree} className="w-full">
+                                        {isFree ? (signedIn ? 'Open dashboard' : 'Create free account') : 'Continue to billing'}
+                                    </Button>
+                                    {!isFree && !signedIn && <Link href={`/login?billing=1&plan=${encodeURIComponent(plan.id)}`} className="mt-3 block text-center text-sm font-semibold text-sun hover:underline">Already have an account? Sign in</Link>}
+                                </>} />
+                        );
                     })}
-                    {showProPreview && <article className="flex w-full max-w-sm flex-1 basis-64 flex-col rounded-3xl border border-slate-200 bg-white p-7">
-                        <h2 className="font-display text-2xl font-bold text-ink">Kada Ledger Pro</h2>
-                        <p className="mt-4 text-base font-semibold text-ink">Stay on top of payments due</p>
-                        <ul className="my-7 flex-1 space-y-3">{pro.map(item =>
-                            <li key={item} className="flex items-start gap-2 text-base"><Check className="mt-1 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />{item}</li>)}</ul>
-                        <p className="text-sm text-slate-600">Pro purchases on the web are currently unavailable.</p>
-                    </article>}
+                    {showProPreview && (
+                        <PlanCard dark name="Kada Ledger Pro" tagline="Stay on top of payments due"
+                            price={<span className="font-display text-2xl font-bold">Coming to the web</span>} items={pro}
+                            action={<p className="rounded-2xl bg-white/10 px-4 py-3 text-center text-sm text-slate-200">Pro purchases on the web are currently unavailable.</p>} />
+                    )}
                 </div>
-                {plans.length > 1 && <p className="mx-auto mt-7 max-w-xl text-center text-sm text-slate-600">
-                    Web plans are prepaid in INR through Razorpay and expire at the end of the period. App purchases are billed and managed through the app store.
-                </p>}
+                <p className="mx-auto mt-8 max-w-xl text-center text-sm text-slate-500">
+                    Prices in INR. Web plans are prepaid through Razorpay and end with the period. App purchases are billed by the app store.
+                </p>
             </Section>
+
+            <Section tone="muted">
+                <SectionHeader eyebrow="Compare plans" title="What’s in each plan" align="center" />
+                <div className="mx-auto mt-12 max-w-4xl overflow-hidden rounded-[28px] border border-slate-200/80 bg-white">
+                    <table className="w-full text-left text-[15px]">
+                        <caption className="sr-only">Features in the Free and Pro plans</caption>
+                        <thead>
+                            <tr className="border-b border-slate-200/80 bg-slate-50/70">
+                                <th scope="col" className="px-5 py-4 font-semibold text-slate-500 sm:px-7">Feature</th>
+                                <th scope="col" className="w-20 px-2 py-4 text-center font-display font-bold text-ink sm:w-28">Free</th>
+                                <th scope="col" className="w-20 px-2 py-4 text-center font-display font-bold text-ink sm:w-28"><span className="inline-flex items-center gap-1">Pro <Sparkles className="h-4 w-4 text-brand" aria-hidden="true" /></span></th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {compare.map(([label, inFree, inPro]) => (
+                                <tr key={label}>
+                                    <th scope="row" className="px-5 py-4 font-normal text-slate-700 sm:px-7">{label}</th>
+                                    <td className="px-2 py-4 text-center"><Mark on={inFree} /></td>
+                                    <td className="px-2 py-4 text-center"><Mark on={inPro} /></td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </Section>
+
+            <Section>
+                <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+                    <div>
+                        <SectionHeader eyebrow="Billing" title="Questions about plans" />
+                        <p className="mt-5 text-lg leading-8 text-slate-600">Still unsure? <Link href="/contact" className="font-semibold text-brand-strong underline underline-offset-4">Ask us</Link> and we’ll help you pick.</p>
+                    </div>
+                    <FaqList items={faqs} />
+                </div>
+            </Section>
+
+            <ClosingCta title="Start free, upgrade when it pays for itself" secondaryLabel="See all features" secondaryHref="/features" />
         </>
     );
+}
+
+function PlanCard({ name, tagline, price, items, action, dark, badge }: {
+    name: string; tagline: string; price: React.ReactNode; items: string[]; action: React.ReactNode; dark?: boolean; badge?: string;
+}) {
+    return (
+        <article className={cx('relative isolate flex flex-col overflow-hidden rounded-[32px] p-7 sm:p-8',
+            dark ? 'bg-ink text-white shadow-2xl shadow-ink/25' : 'border border-slate-200/80 bg-white text-ink')}>
+            {dark && <div aria-hidden="true" className="absolute -right-20 -top-20 -z-10 h-64 w-64 rounded-full bg-brand/30 blur-3xl" />}
+            <div className="flex items-center justify-between gap-3">
+                <h2 className={cx('flex items-center gap-2 font-display text-2xl font-bold', dark ? 'text-white' : 'text-ink')}>{name}{dark && <Sparkles className="h-5 w-5 text-sun" aria-hidden="true" />}</h2>
+                {badge && <span className="rounded-full bg-sun px-3 py-1 text-xs font-bold text-ink">{badge}</span>}
+            </div>
+            <p className={cx('mt-1', dark ? 'text-slate-300' : 'text-slate-600')}>{tagline}</p>
+            <p className="mt-6">{price}</p>
+            <CheckList dark={dark} items={items} className="my-8 flex-1" />
+            <div>{action}</div>
+        </article>
+    );
+}
+
+function Mark({ on }: { on: boolean }) {
+    return on
+        ? <span className="inline-grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-brand-strong"><Check className="h-4 w-4" strokeWidth={3} aria-label="Included" /></span>
+        : <span className="inline-grid h-7 w-7 place-items-center rounded-full text-slate-300"><Minus className="h-4 w-4" aria-label="Not included" /></span>;
 }

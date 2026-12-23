@@ -1,15 +1,9 @@
 import { NextResponse } from 'next/server';
-import { bearerToken, verifyVendorToken } from '@/lib/auth';
+import { activeVendor } from '@/lib/auth';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 
-
-async function getVendorFromToken(req: Request) {
-    const token = bearerToken(req.headers.get('authorization'));
-    return token ? verifyVendorToken(token)?.sub ?? null : null; // refuses admin tokens (SEC-08)
-}
-
 export async function POST(req: Request) {
-    const vendorId = await getVendorFromToken(req);
+    const vendorId = (await activeVendor(req.headers.get('authorization')))?.sub;
     if (!vendorId) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -17,7 +11,8 @@ export async function POST(req: Request) {
     try {
         const { token, platform } = await req.json();
 
-        if (!token || !platform) {
+        if (typeof token !== 'string' || !token.trim() || Buffer.byteLength(token) > 1100 ||
+            typeof platform !== 'string' || !platform.trim() || platform.length > 32) {
             return NextResponse.json({ error: 'Token and platform are required' }, { status: 400 });
         }
 

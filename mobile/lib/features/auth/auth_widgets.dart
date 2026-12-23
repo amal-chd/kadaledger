@@ -49,8 +49,10 @@ class AuthPage extends StatelessWidget {
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final size = MediaQuery.sizeOf(context);
     final fold = verticalFold(context);
-    // On its side a phone has no height to spare for a fixed button.
-    final short = size.height < 480;
+    // On its side a phone has no height to spare for a fixed button, and on a
+    // tablet a button at the foot of the screen is a long way from the form:
+    // both keep it right under the fields. Phones pin it above the keyboard.
+    final short = size.height < 480 || size.shortestSide >= 600;
     final foot = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

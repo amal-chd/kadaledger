@@ -29,7 +29,7 @@ export default function EntriesPage() {
 
     const load = useCallback(async () => {
         try {
-            const [list, profile] = await Promise.all([api<LedgerEntry[]>('/api/transactions'), api<any>('/api/vendor/profile').catch(() => null)]);
+            const [list, profile] = await Promise.all([api<LedgerEntry[]>('/api/transactions'), api<{ currency?: string }>('/api/vendor/profile')]);
             setEntries(list);
             if (profile?.currency) setCurrency(profile.currency);
             setError(null);
@@ -76,12 +76,12 @@ export default function EntriesPage() {
                 <h1 className={pageTitle}>Entries</h1>
                 <button type="button" onClick={exportAll} disabled={exporting} title="Download every entry as a spreadsheet" className={`${softBtn} !px-3.5`}><Download className="h-4 w-4" aria-hidden="true" /> {exporting ? 'Exporting…' : 'Export all'}</button>
             </header>
-            <label className="relative">
+            {entries?.length !== 0 && <><label className="relative">
                 <span className="sr-only">Search entries</span>
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
                 <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Customer, note or amount" className={searchField} />
             </label>
-            <Pills label="Entry type" value={filter} onChange={setFilter} options={[{ id: 'ALL', label: 'All' }, { id: 'CREDIT', label: 'Credit given' }, { id: 'PAYMENT', label: 'Payments' }]} />
+            <Pills label="Entry type" value={filter} onChange={setFilter} options={[{ id: 'ALL', label: 'All' }, { id: 'CREDIT', label: 'Credit given' }, { id: 'PAYMENT', label: 'Payments' }]} /></>}
             {error ? <LoadError message={error} onRetry={load} /> : !entries ? <Spinner /> : visible.length ? (
                 <div className="min-h-0 flex-1 overflow-y-auto pb-2">
                     <DayGroups entries={visible}>{(e) => <EntryRow key={e.id} entry={e} money={money} onOpen={pick} selected={wide && idOf(e) === open} />}</DayGroups>

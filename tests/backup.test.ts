@@ -167,3 +167,27 @@ describe('planRestoreLegacy — old CSV backups', () => {
         expect(() => legacyCsvToImport('Date,CustomerName,CustomerPhone,Type,Amount\nnope,x,1,CREDIT,1')).toThrow(/invalid date/);
     });
 });
+
+describe('Restore currency and correction guards', () => {
+    test('a KWD opening balance survives a partial restore down to the last fils', () => {
+        const record = tx('a', 'c', 'CREDIT', 0.007, '2026-01-01');
+        const source = backup({ customers: [{ id: 'c', data: { balance: 0.01, balanceMinor: '10' }, collections: { transactions: [record] } }] });
+        const plan = planRestoreV2(source, live(), 'v', 'KWD');
+        expect(plan.groups[0].writes[0].data.balanceMinor).toBe('3');
+        expect(plan.summary.balanceChange).toBe(0.01);
+        expect(balanceOf(plan, 'c')).toBe(0.007);
+    });
+
+    test('an inconsistent entry cannot become an opening balance adjustment', () => {
+        const record = tx('a', 'c', 'CREDIT', 10, '2026-01-01');
+        Object.assign(record.data, { amountMinor: '1' });
+        const source = backup({ customers: [{ id: 'c', data: { balance: 10 }, collections: { transactions: [record] } }] });
+        expect(() => planRestoreV2(source, live(), 'v')).toThrow(/inconsistent/);
+    });
+});
+
+test('spreadsheet text remains inert after whitespace before a formula', () => {
+    expect(csvCell('  =1+1')).toBe("'  =1+1");
+    expect(csvCell('  @name')).toBe("'  @name");
+    expect(csvCell(-0.01)).toBe('-0.01');
+});

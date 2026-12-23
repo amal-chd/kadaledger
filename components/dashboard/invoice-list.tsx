@@ -42,7 +42,7 @@ export default function InvoiceList() {
         <section aria-label="Invoices" data-empty-list={invoices?.length === 0 ? true : undefined} className="flex h-full flex-col gap-3">
             <h1 className={pageTitle}>Billing</h1>
             <SectionTabs label="Billing" items={BILLING_TABS} />
-            <div className="flex gap-2">
+            {invoices?.length !== 0 && <><div className="flex gap-2">
                 <label className="relative min-w-0 flex-1">
                     <span className="sr-only">Search invoices</span>
                     <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
@@ -50,7 +50,7 @@ export default function InvoiceList() {
                 </label>
                 <Link href="/dashboard/invoices/new" aria-label="New invoice" className={`${inkBtn} w-11 !px-0`}><Plus className="h-5 w-5" strokeWidth={2.4} /></Link>
             </div>
-            <Pills label="Show" value={status} onChange={setStatus} options={[{ id: 'ALL', label: 'All' }, { id: 'ACTIVE', label: 'Issued' }, { id: 'CANCELLED', label: 'Cancelled' }]} />
+            <Pills label="Show" value={status} onChange={setStatus} options={[{ id: 'ALL', label: 'All' }, { id: 'ACTIVE', label: 'Issued' }, { id: 'CANCELLED', label: 'Cancelled' }]} /></>}
             {error ? <LoadError message={error} onRetry={load} /> : !invoices ? <Spinner /> : (
                 <div className="panel flex min-h-0 flex-1 flex-col p-1.5">
                     {shown.length ? (

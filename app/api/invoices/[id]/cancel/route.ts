@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
+import { moveBalance } from '@/lib/ledger/balances';
+import { Money } from '@/lib/accounting/money';
+import { businessDate } from '@/lib/ledger/posting-rules';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 import { badJson, readJson, serverError, vendorContext } from '@/lib/inventory/http';
 import { buildJournalOutboxEvent } from '@/lib/ledger/outbox';
@@ -22,6 +25,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         const ctx = await vendorContext();
         if ('error' in ctx) return ctx.error;
         const { id } = await params;
+        if (!id || id.includes('/')) return badJson();
         const body = await readJson(req);
         if (!body) return badJson();
         const reason = String(body.reason ?? '').trim().slice(0, 200);
@@ -34,13 +38,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             if (!inv.exists) return { status: 404 as const, error: 'Invoice not found' };
             const d = inv.data()!;
             if (d.status === 'CANCELLED') return { status: 200 as const, invoice: d };
+            if (Number(d.paidAmount) !== 0 || d.balanceDue !== d.totalAmount || !Array.isArray(d.lines) ||
+                typeof d.customerId !== 'string' || !d.customerId || d.customerId.includes('/')) {
+                return { status: 409 as const, error: 'Reconcile payments and invoice details before cancelling' };
+            }
             const customerRef = vendorRef.collection('customers').doc(d.customerId);
             const histRef = customerRef.collection('transactions').doc(id);
             const revId = `rev_${id}`;
             const journalRef = d.ledger === 'OUTBOX'
                 ? vendorRef.collection('ledger_outbox').doc(`invoice_${id}`)
                 : vendorRef.collection('journal_entries').doc(`je_${id}`);
-            const stocked = (d.lines as any[]).map((l, i) => ({ l, i })).filter(({ l }) => l.itemId);
+            // Only reverse actual SALE movements. A linked service or untracked item
+            // has an itemId too, but its invoice never reduced stock.
+            const linked = (d.lines as { itemId?: string; qtyMilli: number }[]).map((l, i) => ({ l, i })).filter(({ l }) => l.itemId);
+            const sales = await Promise.all(linked.map(({ i }) => t.get(vendorRef.collection('stock_movements').doc(`${id}_L${i}`))));
+            const stocked = linked.filter((_, i) => sales[i].exists);
+            if (linked.some(({ l }, i) => sales[i].exists && (sales[i].get('invoiceId') !== id ||
+                sales[i].get('type') !== 'SALE' || sales[i].get('itemId') !== l.itemId || sales[i].get('qtyMilli') !== -l.qtyMilli))) {
+                return { status: 409 as const, error: 'Reconcile the sale movements before cancelling this invoice' };
+            }
+            if (d.stockLineIndexes !== undefined && (!Array.isArray(d.stockLineIndexes) ||
+                d.stockLineIndexes.length !== stocked.length || stocked.some(({ i }, n) => i !== d.stockLineIndexes[n]))) {
+                return { status: 409 as const, error: 'Reconcile missing or unexpected stock movements before cancelling' };
+            }
             const itemRefs = [...new Set(stocked.map(({ l }) => l.itemId as string))].map((x) => vendorRef.collection('items').doc(x));
             const vendorHistRef = vendorRef.collection('transactions').doc(id);
             const [customer, hist, vendorHist, journal, ...items] = await Promise.all([
@@ -50,7 +70,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             if (hist.exists && hist.get('reversedBy')) return { status: 409 as const, error: 'This invoice was already reversed' };
 
             const now = new Date();
-            const amount = Number(d.totalAmount);
+            if (!journal.exists || !journal.get('lines')?.length ||
+                (d.ledger !== 'OUTBOX' && (journal.get('totalAmount') !== d.totalAmountMinor || journal.get('status') !== 'POSTED')) || !hist.exists || !vendorHist.exists ||
+                vendorHist.get('customerId') !== d.customerId || items.some(item => !item.exists) ||
+                d.currency !== ctx.currency || hist.get('amountMinor') !== d.totalAmountMinor ||
+                vendorHist.get('amountMinor') !== d.totalAmountMinor) {
+                return { status: 409 as const, error: 'Reconcile the invoice, stock and journal before cancelling' };
+            }
+            const entryDate = businessDate(now, ctx.vendor.get('timezone') || ctx.vendor.get('timeZone') || 'Asia/Kolkata');
+            const amount = new Money(d.totalAmountMinor, d.currency).toMajor();
             const rev = {
                 id: revId, vendorId: ctx.vendorId, customerId: d.customerId, type: 'PAYMENT', amount,
                 amountMinor: d.totalAmountMinor, description: `Cancelled invoice ${d.invoiceNumber} — ${reason}`.slice(0, 500),
@@ -61,13 +89,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             t.create(vendorRef.collection('transactions').doc(revId), rev);
             if (hist.exists) t.update(histRef, { reversedBy: revId, reversedAt: now });
             if (vendorHist.exists) t.update(vendorHistRef, { reversedBy: revId, reversedAt: now });
-            t.update(customerRef, { balance: FieldValue.increment(-amount), updatedAt: now });
+            t.update(customerRef, { ...moveBalance(customer.data()!, d.currency, -BigInt(d.totalAmountMinor)), updatedAt: now });
             t.update(vendorRef, { totalPending: FieldValue.increment(-amount) });
 
             // Stock comes back.
             const stockNow = new Map(items.filter((x) => x.exists).map((x) => [x.id, BigInt(x.get('stockMilli') ?? 0)]));
             for (const { l, i } of stocked) {
-                if (!stockNow.has(l.itemId) || !l.qtyMilli) continue;
+                if (!l.itemId || !stockNow.has(l.itemId) || !l.qtyMilli) continue;
                 const bal = stockNow.get(l.itemId)! + BigInt(l.qtyMilli);
                 stockNow.set(l.itemId, bal);
                 const mvId = `${id}_L${i}_ret`;
@@ -83,7 +111,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
                 const lines = (journal.get('lines') as any[]) ?? [];
                 if (d.ledger === 'OUTBOX') {
                     t.create(vendorRef.collection('ledger_outbox').doc(`invoice_cancel_${id}`), buildJournalOutboxEvent({
-                        businessId: ctx.vendorId, entryDate: now.toISOString().slice(0, 10), currency: d.currency,
+                        businessId: ctx.vendorId, entryDate, currency: d.currency,
                         description: `Cancelled invoice ${d.invoiceNumber}`, sourceType: 'INVOICE', sourceId: `${id}_cancel`,
                         idempotencyKey: `invoice-cancel:${id}`,
                         lines: lines.map((l) => ({ accountCode: l.accountCode, debit: BigInt(l.credit), credit: BigInt(l.debit), ...(l.partyType ? { partyType: l.partyType, partyId: l.partyId } : {}) })),
@@ -92,7 +120,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
                     t.create(vendorRef.collection('journal_entries').doc(`je_${id}_cancel`), {
                         ...journal.data(), id: `je_${id}_cancel`, entryNumber: `JE-CN-${d.invoiceNumber}`,
                         description: `Cancelled invoice ${d.invoiceNumber}`, sourceType: 'INVOICE_CANCEL', reversalOf: `je_${id}`,
-                        entryDate: now.toISOString().slice(0, 10),
+                        entryDate,
                         lines: lines.map((l) => ({ ...l, debit: l.credit, credit: l.debit })), postedAt: now,
                     });
                 }

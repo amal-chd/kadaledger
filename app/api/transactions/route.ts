@@ -1,3 +1,4 @@
+import { moveBalance, sameEntry } from '@/lib/ledger/balances';
 import { FieldValue } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
@@ -18,6 +19,10 @@ export async function GET(req: Request) {
 
         const { searchParams } = new URL(req.url);
         const customerId = searchParams.get('customerId');
+        const limit = Number(searchParams.get('limit') ?? (customerId ? 50 : 100));
+        if (customerId?.includes('/') || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+            return NextResponse.json({ error: 'Use a valid customer and a limit of 1 to 100' }, { status: 400 });
+        }
 
         const db = firebaseAdmin.firestore();
 
@@ -30,7 +35,7 @@ export async function GET(req: Request) {
                 .doc(customerId)
                 .collection('transactions')
                 .orderBy('date', 'desc')
-                .limit(50)
+                .limit(limit)
                 .get();
 
             const customerDoc = await db
@@ -62,50 +67,20 @@ export async function GET(req: Request) {
                 .doc(user.sub)
                 .collection('transactions')
                 .orderBy('date', 'desc')
-                .limit(100)
+                .limit(limit)
                 .get();
 
-            // Get all unique customer IDs to fetch in batch
-            const customerIds = new Set<string>();
-            transactionsSnapshot.docs.forEach(doc => {
-                const data = doc.data();
-                if (data.customerId) {
-                    customerIds.add(data.customerId);
-                }
-            });
-
-            // Fetch all customers in parallel
-            const customerPromises = Array.from(customerIds).map(async (id) => {
-                const doc = await db
-                    .collection('vendors')
-                    .doc(user.sub)
-                    .collection('customers')
-                    .doc(id)
-                    .get();
-                return { id, data: doc.exists ? doc.data() : null };
-            });
-
-            const customerResults = await Promise.all(customerPromises);
-            const customerMap = new Map<string, any>();
-            customerResults.forEach(({ id, data }) => {
-                if (data) {
-                    customerMap.set(id, {
-                        id,
-                        name: data.name,
-                        phoneNumber: data.phoneNumber
-                    });
-                }
-            });
-
-            // Attach customer to each transaction
-            const transactions = transactionsSnapshot.docs.map(doc => {
-                const data = doc.data();
-                if (!data.customer && data.customerId && customerMap.has(data.customerId)) {
-                    data.customer = customerMap.get(data.customerId);
-                }
-                return data;
-            });
-
+            // Most entries already carry a snapshot. Batch only the missing identities.
+            const rows = transactionsSnapshot.docs.map(doc => doc.data());
+            const ids = [...new Set(rows.filter(row => !row.customer && !row.customerRemoved)
+                .map(row => row.customerId).filter(id => typeof id === 'string' && id && !id.includes('/')))];
+            const customers = db.collection('vendors').doc(user.sub).collection('customers');
+            const docs = ids.length ? await db.getAll(...ids.map(id => customers.doc(id)), { fieldMask: ['name', 'phoneNumber'] }) : [];
+            const byId = new Map(docs.filter(d => d.exists).map(d => [d.id, {
+                id: d.id, name: d.get('name') ?? null, phoneNumber: d.get('phoneNumber') ?? null,
+            }]));
+            const transactions = rows.map(row => row.customerRemoved ? { ...row, customer: null } : row.customer || !byId.has(row.customerId)
+                ? row : { ...row, customer: byId.get(row.customerId) });
             return NextResponse.json(serializeFirestoreData(transactions));
         }
     } catch (error) {
@@ -163,18 +138,26 @@ export async function POST(req: Request) {
         const vendorTransactionRef = vendorRef.collection('transactions').doc(transactionRef.id);
 
         const result = await db.runTransaction(async (t) => {
-            const [customerDoc, existing] = await Promise.all([
+            const [customerDoc, existing, mirror] = await Promise.all([
                 t.get(customerRef),
                 input.idempotencyKey ? t.get(transactionRef) : Promise.resolve(null),
+                input.idempotencyKey ? t.get(vendorTransactionRef) : Promise.resolve(null),
             ]);
 
             if (!customerDoc.exists) {
                 return { status: 404 as const };
             }
-            if (existing && existing.exists) {
+            if (mirror?.exists && (mirror.get('customerId') !== input.customerId || !existing?.exists)) {
+                return { status: 409 as const };
+            }
+            if (existing?.exists && (!mirror?.exists || ['type', 'amount', 'amountMinor', 'reversedBy', 'reversalOf']
+                .some(field => mirror.get(field) !== existing.get(field)))) {
+                return { status: 409 as const };
+            }
+            if (existing?.exists) {
                 const prior = existing.data()!;
                 // Same key re-used for a different payload is a client bug, not a retry.
-                if (prior.type !== input.type || Number(prior.amount) !== input.amountNumber) {
+                if (!sameEntry(prior, input, currency, (body as { date?: unknown }).date)) {
                     return { status: 409 as const };
                 }
                 return { status: 200 as const, transaction: prior };
@@ -204,7 +187,7 @@ export async function POST(req: Request) {
             t.create(transactionRef, transaction);
             t.create(vendorTransactionRef, transaction);
             t.update(customerRef, {
-                balance: FieldValue.increment(input.balanceChange),
+                ...moveBalance(customerData, currency, input.type === 'CREDIT' ? input.amountMinor : -input.amountMinor),
                 updatedAt: new Date(),
             });
             t.update(vendorRef, {

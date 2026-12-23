@@ -1,5 +1,9 @@
 'use client';
 
+import { validPositiveAmount } from '@/lib/ledger/balances';
+
+import { legacyMoney, sumMoney } from '@/lib/ledger/balances';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileText, Plus, Search, Truck } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -14,7 +18,6 @@ import { formatMoney } from '@/lib/client/reminder';
 type Supplier = { id: string; name: string; phoneNumber?: string | null; email?: string | null; taxId?: string | null; currentPayable?: number; dueDate?: string | null };
 
 const todayIso = () => new Date().toLocaleDateString('en-CA');
-const cents = (n: unknown) => Math.round(Number(n || 0) * 100);
 
 const ROOT = '/dashboard/suppliers';
 
@@ -34,7 +37,7 @@ export default function SupplierList() {
 
     const load = useCallback(async () => {
         try {
-            const [list, profile] = await Promise.all([api<Supplier[]>('/api/suppliers'), api<any>('/api/vendor/profile').catch(() => null)]);
+            const [list, profile] = await Promise.all([api<Supplier[]>('/api/suppliers'), api<{ currency?: string }>('/api/vendor/profile')]);
             setSuppliers(list);
             if (profile?.currency) setCurrency(profile.currency);
             setError(null);
@@ -47,14 +50,14 @@ export default function SupplierList() {
     useEffect(() => { if (takeFirst('supplier')) setAddOpen(true); }, []);
 
     const money = (n: number) => formatMoney(n, currency);
-    const owed = useMemo(() => (suppliers ?? []).reduce((s, x) => s + Math.max(0, cents(x.currentPayable)), 0) / 100, [suppliers]);
-    const withBalance = (suppliers ?? []).filter((s) => cents(s.currentPayable) > 0).length;
+    const owed = useMemo(() => sumMoney((suppliers ?? []).map(s => s.currentPayable), currency, true), [suppliers, currency]);
+    const withBalance = (suppliers ?? []).filter((s) => legacyMoney(s.currentPayable, currency).toMajor() > 0).length;
     const visible = useMemo(() => {
         const q = query.trim().toLowerCase();
         return (suppliers ?? [])
             .filter((s) => !q || s.name?.toLowerCase().includes(q) || s.phoneNumber?.includes(q) || s.taxId?.toLowerCase().includes(q))
-            .sort((a, b) => cents(b.currentPayable) - cents(a.currentPayable) || a.name.localeCompare(b.name));
-    }, [suppliers, query]);
+            .sort((a, b) => legacyMoney(b.currentPayable, currency).toMajor() - legacyMoney(a.currentPayable, currency).toMajor() || a.name.localeCompare(b.name));
+    }, [suppliers, query, currency]);
 
     const openBill = (supplierId = '') => { setBill({ supplierId, billNumber: '', amount: '', billDate: todayIso(), dueDate: '' }); setBillFor(supplierId); };
 
@@ -78,7 +81,7 @@ export default function SupplierList() {
     const saveBill = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!bill.supplierId) return toast.error('Choose a supplier');
-        if (!/^\d+(\.\d{1,2})?$/.test(bill.amount.trim()) || Number(bill.amount) <= 0) return toast.error('Enter an amount like 1250 or 1250.50');
+        if (!validPositiveAmount(bill.amount, currency)) return toast.error(`Enter a positive amount in ${currency} with no commas.`);
         if (bill.dueDate && bill.dueDate < bill.billDate) return toast.error('The due date can’t be before the bill date');
         setSaving(true);
         try {
@@ -117,10 +120,10 @@ export default function SupplierList() {
                         {visible.length ? (
                             <ul className="min-h-0 flex-1 overflow-y-auto">
                                 {visible.map((s) => {
-                                    const bal = cents(s.currentPayable);
+                                    const bal = legacyMoney(s.currentPayable, currency).toMajor();
                                     return (
                                         <RecordRow key={s.id} href={`${ROOT}/${encodeURIComponent(s.id)}`} selected={selected === s.id} leading={<Avatar name={s.name} />}
-                                            title={s.name} sub={s.phoneNumber || s.taxId || 'No phone number'} value={money(Math.abs(bal) / 100)}
+                                            title={s.name} sub={s.phoneNumber || s.taxId || 'No phone number'} value={money(Math.abs(bal))}
                                             valueTone={bal > 0 ? 'text-amber-600' : bal < 0 ? 'text-emerald-600' : 'text-slate-500'}
                                             note={bal > 0 ? 'You owe' : bal < 0 ? 'Paid in advance' : 'Settled'} chips={bal > 0 && <DueChip date={s.dueDate} />} />
                                     );
@@ -155,7 +158,7 @@ export default function SupplierList() {
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                         <div><label className={labelCls} htmlFor="b-no">Bill number</label><input id="b-no" required maxLength={60} value={bill.billNumber} onChange={(e) => setBill({ ...bill, billNumber: e.target.value })} placeholder="INV-2041" className={fieldCls} /></div>
-                        <div><label className={labelCls} htmlFor="b-amt">Amount</label><input id="b-amt" required inputMode="decimal" value={bill.amount} onChange={(e) => setBill({ ...bill, amount: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0.00" className={`${fieldCls} tabular-nums`} /></div>
+                        <div><label className={labelCls} htmlFor="b-amt">Amount</label><input id="b-amt" required inputMode="decimal" value={bill.amount} onChange={(e) => setBill({ ...bill, amount: e.target.value })} placeholder="0.00" className={`${fieldCls} tabular-nums`} /></div>
                         <div><label className={labelCls} htmlFor="b-date">Bill date</label><input id="b-date" type="date" required max={todayIso()} value={bill.billDate} onChange={(e) => setBill({ ...bill, billDate: e.target.value })} className={fieldCls} /></div>
                         <div><label className={labelCls} htmlFor="b-due">Pay by (optional)</label><input id="b-due" type="date" min={bill.billDate} value={bill.dueDate} onChange={(e) => setBill({ ...bill, dueDate: e.target.value })} className={fieldCls} /></div>
                     </div>

@@ -1,8 +1,8 @@
 import { newTrial } from '@/lib/payments/access';
 import { NextResponse } from 'next/server';
-import { getJwtSecret } from '@/lib/jwt-secret';
+import { issueVendorToken, suspended } from '@/lib/vendor-session';
 import { firebaseAdmin } from '@/lib/firebase-admin';
-import jwt from 'jsonwebtoken';
+import { normalizePhone } from '@/lib/phone';
 import { clientIp, enforceRateLimits, RATE_RULES } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
     try {
-        const { phoneNumber, otp } = await req.json();
+        const { phoneNumber, otp } = await req.json().catch(() => null) ?? {};
 
         if (typeof phoneNumber !== 'string' || typeof otp !== 'string' || !phoneNumber || !otp || phoneNumber.includes('/')) {
             return NextResponse.json({ error: 'Phone number and OTP are required' }, { status: 400 });
@@ -25,67 +25,43 @@ export async function POST(req: Request) {
         ]);
         if (limited) return limited;
 
-        // 1. Verify OTP
-        const otpDoc = await db.collection('otps').doc(phoneNumber).get();
-
-        if (!otpDoc.exists) {
-            return NextResponse.json({ error: 'Invalid OTP' }, { status: 401 });
-        }
-
-        const storedOtp = otpDoc.data();
-        if (!storedOtp || storedOtp.code !== otp) {
-            return NextResponse.json({ error: 'Invalid OTP' }, { status: 401 });
-        }
-
-        const expiresAt = storedOtp.expiresAt?.toDate ? storedOtp.expiresAt.toDate() : new Date(storedOtp.expiresAt);
-        if (new Date() > expiresAt) {
-            return NextResponse.json({ error: 'OTP expired' }, { status: 401 });
-        }
-
-        // 2. Find or Create Vendor
-        const vendorsSnapshot = await db.collection('vendors').where('phoneNumber', '==', phoneNumber).limit(1).get();
-
-        let vendor;
-        if (vendorsSnapshot.empty) {
-            // Create new vendor
-            const vendorRef = db.collection('vendors').doc();
+        const searchKey = normalizePhone(phoneNumber);
+        if (!searchKey) return NextResponse.json({ error: 'Invalid phone' }, { status: 400 });
+        const otpRef = db.collection('otps').doc(phoneNumber);
+        const indexRef = db.collection('phone_index').doc(searchKey);
+        const vendors = db.collection('vendors');
+        const result = await db.runTransaction(async tx => {
+            const code = await tx.get(otpRef);
+            const end = code.get('expiresAt');
+            const until = end?.toMillis?.() ?? Date.parse(end);
+            if (!code.exists || code.get('code') !== otp || !Number.isFinite(until) || until <= Date.now()) return null;
+            const index = await tx.get(indexRef);
+            const known = index.get('vendorId');
+            const existing = known ? await tx.get(vendors.doc(known)) :
+                (await tx.get(vendors.where('phoneNumber', '==', phoneNumber).limit(1))).docs[0];
             const now = new Date();
-
-
-            vendor = {
-                id: vendorRef.id,
-                phoneNumber,
-                businessName: null,
-                createdAt: now,
-                updatedAt: now,
-                plan: 'FREE',
-                planStatus: 'ACTIVE',
-                ...newTrial(now),
-                totalCustomers: 0
-            };
-
-            await vendorRef.set(vendor);
-        } else {
-            vendor = vendorsSnapshot.docs[0].data();
-        }
-
-        // 3. Generate JWT
-        const token = jwt.sign(
-            { sub: vendor.id, phone: vendor.phoneNumber },
-            getJwtSecret(),
-            { expiresIn: '7d' }
-        );
-
-        // 4. Cleanup OTP
-        await db.collection('otps').doc(phoneNumber).delete();
-
-        return NextResponse.json({
-            access_token: token,
-            vendor: {
-                id: vendor.id,
-                phone: vendor.phoneNumber,
-                businessName: vendor.businessName,
+            if (existing?.exists) {
+                const vendor = existing.data()!;
+                // A suffix match alone is not proof of ownership of an international number.
+                if (String(vendor.phoneNumber).replace(/\D/g, '') !== phoneNumber.replace(/\D/g, '')) return null;
+                tx.delete(otpRef);
+                return { id: existing.id, vendor };
             }
+            if (known || !(await tx.get(vendors.where('phoneSearchKey', '==', searchKey).limit(1))).empty) return null;
+            const ref = vendors.doc();
+            const vendor = { id: ref.id, phoneNumber, phoneSearchKey: searchKey, businessName: null,
+                createdAt: now, updatedAt: now, plan: 'FREE', planStatus: 'ACTIVE', ...newTrial(now), totalCustomers: 0, totalPending: 0 };
+            tx.create(ref, vendor);
+            tx.create(indexRef, { vendorId: ref.id, createdAt: now });
+            tx.delete(otpRef);
+            return { id: ref.id, vendor };
+        });
+        if (!result) return NextResponse.json({ error: 'Invalid or expired code' }, { status: 401 });
+        const { id, vendor } = result;
+        if (suspended(vendor)) return NextResponse.json({ error: 'This account is suspended. Contact support.' }, { status: 403 });
+        return NextResponse.json({
+            access_token: issueVendorToken(id, vendor),
+            vendor: { id, phone: vendor.phoneNumber, businessName: vendor.businessName },
         });
 
     } catch (error) {

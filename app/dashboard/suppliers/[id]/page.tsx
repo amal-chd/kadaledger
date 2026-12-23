@@ -1,5 +1,7 @@
 'use client';
 
+import { partyMoney, validPositiveAmount } from '@/lib/ledger/balances';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
@@ -37,9 +39,11 @@ export default function SupplierDetailPage() {
 
     const load = useCallback(async () => {
         try {
-            const res = await fetch(`/api/suppliers/${encodeURIComponent(id)}?limit=200`, { headers: auth() });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Could not load supplier');
+            const [data, profile] = await Promise.all([
+                api<Supplier>(`/api/suppliers/${encodeURIComponent(id)}?limit=200`),
+                api<{ currency?: string }>('/api/vendor/profile'),
+            ]);
+            setCurrency(profile.currency || 'INR');
             setS(data);
             setError(null);
         } catch (e: any) {
@@ -49,16 +53,13 @@ export default function SupplierDetailPage() {
 
     useEffect(() => {
         load();
-        fetch('/api/vendor/profile', { headers: auth() }).then((r) => (r.ok ? r.json() : null)).then((p) => p?.currency && setCurrency(p.currency)).catch(() => undefined);
     }, [load, refreshTrigger]);
-    useEffect(() => { key.current = null; }, [form?.type, form?.amount]);
+    useEffect(() => { key.current = null; }, [form?.type, form?.amount, form?.note]);
 
     const save = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!form || busy) return;
-        if (!/^\d+(\.\d{1,3})?$/.test(form.amount.trim()) || Number(form.amount) <= 0) {
-            return toast.error('Enter an amount like 1250 or 1250.50 (no commas)');
-        }
+        if (!validPositiveAmount(form.amount, currency)) return toast.error(`Enter a positive amount in ${currency} with no commas.`);
         setBusy(true);
         key.current ??= newIdempotencyKey();
         try {
@@ -72,6 +73,7 @@ export default function SupplierDetailPage() {
                 if (res.status < 500) key.current = null; // retry is safe with the same key only for server/network errors
                 throw new Error(data.error || 'Could not save the entry');
             }
+            if (!data.id) throw new Error('No confirmation received. Retry this same entry to check it.');
             key.current = null;
             toast.success(form.type === 'PURCHASE' ? 'Purchase saved' : 'Payment saved');
             setForm(null);
@@ -109,8 +111,8 @@ export default function SupplierDetailPage() {
     };
     const remove = async () => {
         if (!s) return;
-        if (Number(s.currentPayable || 0) !== 0) return toast.error(`${s.name} still has a balance. Settle it first, then delete.`);
-        if (!await confirm({ title: `Delete ${s.name}?`, body: 'Their entry history goes too. This cannot be undone.', action: 'Delete', danger: true })) return;
+        if (partyMoney(s, currency, true).amount !== 0n) return toast.error(`${s.name} still has a balance. Settle it first, then delete.`);
+        if (!await confirm({ title: `Delete ${s.name}?`, body: 'The contact will be removed. Entries stay in backups. Download the statement first if you need a copy.', action: 'Delete', danger: true })) return;
         try {
             await api(`/api/suppliers/${encodeURIComponent(id)}`, { method: 'DELETE' });
             markRemoved(id);
@@ -125,19 +127,19 @@ export default function SupplierDetailPage() {
     if (error && !s) return <LoadError message={error} onRetry={load} />;
     if (!s) return <Spinner />;
 
-    const owe = Math.round(Number(s.currentPayable || 0) * 100);
+    const owe = partyMoney(s, currency, true).toMajor();
     const due = owe > 0 ? dueStatus(s.dueDate) : null;
     const money = (n: number) => formatMoney(n, currency);
     const titleOf = (en: Entry) => en.description || (en.type === 'PAYMENT' ? 'Payment made' : 'Purchase on credit');
     const statement = () => downloadStatement({
-        title: 'Supplier statement', name: s.name, phone: s.phoneNumber, balance: owe / 100, currency, status: owe > 0 ? 'you owe' : owe < 0 ? 'advance paid' : 'settled',
+        title: 'Supplier statement', name: s.name, phone: s.phoneNumber, balance: owe, currency, status: owe > 0 ? 'you owe' : owe < 0 ? 'advance paid' : 'settled',
         lines: s.entries.map((en) => ({ date: en.date, amount: en.amount, type: en.type === 'PAYMENT' ? 'Payment' : 'Purchase', description: `${titleOf(en)}${en.reversedBy ? ' (undone)' : ''}` })),
     }).then(() => toast.success('Statement downloaded'), () => toast.error('Could not prepare the statement'));
 
     return (
         <article className="flex flex-col gap-4 lg:min-h-[calc(100dvh-40px)]">
             <RecordBar kind="supplier" back="/dashboard/suppliers" onEdit={() => setEdit({ name: s.name, phoneNumber: s.phoneNumber || '', dueDate: s.dueDate || '' })} onDelete={remove} />
-            <Hero party={{ name: s.name, phone: s.phoneNumber }} label={owe > 0 ? 'You owe' : owe < 0 ? 'Advance paid' : 'All settled'} value={money(Math.abs(owe) / 100)}
+            <Hero party={{ name: s.name, phone: s.phoneNumber }} label={owe > 0 ? 'You owe' : owe < 0 ? 'Advance paid' : 'All settled'} value={money(Math.abs(owe))}
                 pill={due && <HeroPill tone={due.overdue ? HERO_CREDIT : 'text-[#ffcf87]'}><Clock3 className="h-3.5 w-3.5" aria-hidden="true" />{due.label}</HeroPill>}
                 actions={<>
                     {s.phoneNumber && <RoundAction onInk icon={Phone} label="Call" href={`tel:${s.phoneNumber}`} />}
@@ -146,7 +148,7 @@ export default function SupplierDetailPage() {
 
             <GlassSheet open={!!form} onClose={() => setForm(null)} title={form?.type === 'PAYMENT' ? 'Payment made' : 'Purchase on credit'}>
                 {form && <form onSubmit={save} className="space-y-4">
-                    <div><label className={labelCls} htmlFor="se-amount">Amount ({currency})</label><input id="se-amount" required inputMode="decimal" autoComplete="off" placeholder="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value.replace(/[^\d.]/g, '') })} className={`${fieldCls} !h-16 font-display !text-3xl font-bold tabular-nums`} /></div>
+                    <div><label className={labelCls} htmlFor="se-amount">Amount ({currency})</label><input id="se-amount" required inputMode="decimal" autoComplete="off" placeholder="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className={`${fieldCls} !h-16 font-display !text-3xl font-bold tabular-nums`} /></div>
                     <div><label className={labelCls} htmlFor="se-note">Note (optional)</label><input id="se-note" maxLength={200} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className={fieldCls} /></div>
                     <button disabled={busy} className={`${brandBtn} w-full`}>{busy ? 'Saving…' : 'Save'}</button>
                 </form>}

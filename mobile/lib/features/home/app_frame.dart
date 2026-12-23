@@ -115,10 +115,16 @@ class AppFrame extends ConsumerWidget {
             ),
           Expanded(
             key: const ValueKey('page'),
-            child: MediaQuery.removePadding(
-              context: context,
-              removeLeft: side,
-              child: pushed ? PageWidth(max: maxWidth, child: child) : child,
+            // Its own semantics box: a route barrier inside the page blocks
+            // only what came before it in this box, not the side bar.
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: MediaQuery.removePadding(
+                context: context,
+                removeLeft: side,
+                child: pushed ? PageWidth(max: maxWidth, child: child) : child,
+              ),
             ),
           ),
         ],

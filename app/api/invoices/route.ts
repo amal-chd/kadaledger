@@ -1,4 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
+import { moveBalance } from '@/lib/ledger/balances';
+import { validCollectionDate } from '@/lib/collections/overview';
 import { NextResponse } from 'next/server';
 import { currencyDecimals, minorToDecimalString } from '@/lib/accounting/money';
 import { SYSTEM_ACCOUNT_CODES } from '@/lib/accounting/chart-of-accounts';
@@ -10,7 +12,7 @@ import { getJwtPayload } from '@/lib/auth';
 import { buildInvoice, type ItemRef } from '@/lib/invoicing/build-invoice';
 import { GstInputError, financialYear, formatInvoiceNumber } from '@/lib/gst/gst';
 import { validateJournalEntry } from '@/lib/accounting/journal-engine';
-import { serializeFirestoreData, withoutUndefined } from '@/lib/firestore-utils';
+import { serializeFirestoreData, stableJson, withoutUndefined } from '@/lib/firestore-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,7 +87,10 @@ export async function POST(req: Request) {
         if (!vendorDoc.exists) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         if (!customerSnap.exists) return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
         const vendor = vendorDoc.data()!;
-        const currency = String(body.currency || vendor.currency || 'INR').toUpperCase();
+        const currency = String(vendor.currency || 'INR').toUpperCase();
+        if (body.currency && String(body.currency).toUpperCase() !== currency) {
+            return NextResponse.json({ error: 'Use the business currency for this invoice', field: 'currency' }, { status: 400 });
+        }
         let decimals: number;
         try {
             decimals = currencyDecimals(currency);
@@ -97,7 +102,7 @@ export async function POST(req: Request) {
         const issueDate = String(body.issueDate || businessDate(new Date(), vendor.timezone || 'Asia/Kolkata'));
         const dueDate = String(body.dueDate || issueDate);
         for (const [name, d] of [['issueDate', issueDate], ['dueDate', dueDate]]) {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d))) {
+            if (!validCollectionDate(d)) {
                 return NextResponse.json({ error: `${name} must be YYYY-MM-DD` }, { status: 400 });
             }
         }
@@ -175,6 +180,7 @@ export async function POST(req: Request) {
             seller: built.seller,
             buyer: built.buyer,
             lines: built.lines,
+            stockLineIndexes: built.stockLines.map(line => line.lineIndex),
             createdAt: now,
             updatedAt: now,
         };
@@ -186,7 +192,8 @@ export async function POST(req: Request) {
             ]);
             if (!customerDoc.exists) return { status: 404 as const, error: 'Customer not found' };
             if (existing.exists) {
-                return existing.get('totalAmountMinor') === baseInvoice.totalAmountMinor
+                const same = ['customerId', 'currency', 'issueDate', 'dueDate', 'notes', 'lines', 'gst', 'totalAmountMinor'] as const;
+                return same.every(key => stableJson(existing.get(key) ?? null) === stableJson(baseInvoice[key] ?? null))
                     ? { status: 200 as const, invoice: existing.data() }
                     : { status: 409 as const, error: 'Idempotency key was already used for a different invoice' };
             }
@@ -196,6 +203,9 @@ export async function POST(req: Request) {
             const stockAfter = new Map<string, bigint>();
             for (const d of stockDocs) {
                 if (!d.exists) return { status: 400 as const, error: 'An item on this invoice no longer exists' };
+                if (d.get('archived') || d.get('trackStock') === false) {
+                    return { status: 409 as const, error: 'An item changed. Review the invoice and try again.' };
+                }
                 const have = BigInt(d.get('stockMilli') ?? 0);
                 const after = have - need.get(d.id)!;
                 if (after < 0n) {
@@ -230,7 +240,7 @@ export async function POST(req: Request) {
             t.create(invoiceRef, withoutUndefined({ ...invoice, ledger: ledgerTracked ? 'OUTBOX' : 'LEGACY_JOURNAL' }));
             t.create(customerRef.collection('transactions').doc(invoiceRef.id), historyEntry);
             t.create(vendorRef.collection('transactions').doc(invoiceRef.id), historyEntry);
-            t.update(customerRef, { balance: FieldValue.increment(totalMajor), updatedAt: now });
+            t.update(customerRef, { ...moveBalance(customerData, currency, t0.totalMinor), updatedAt: now });
             t.update(vendorRef, { totalPending: FieldValue.increment(totalMajor) });
 
             const running = new Map(stockDocs.map((d) => [d.id, BigInt(d.get('stockMilli') ?? 0)]));

@@ -1,3 +1,4 @@
+import { issueVendorToken } from '@/lib/vendor-session';
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { firebaseAdmin, isDatabaseConfigured, databaseUnavailableBody } from '@/lib/firebase-admin';
@@ -39,8 +40,16 @@ export async function POST(req: Request) {
         if (await bcrypt.compare(next, hash)) {
             return NextResponse.json({ error: 'Choose a password different from your current one', field: 'newPassword' }, { status: 400 });
         }
-        await ref.update({ password: await bcrypt.hash(next, 12), passwordChangedAt: new Date(), updatedAt: new Date() });
-        return NextResponse.json({ success: true });
+        const sessionVersion = (vendor.get('sessionVersion') ?? 0) + 1;
+        const password = await bcrypt.hash(next, 12);
+        const saved = await db.runTransaction(async tx => {
+            const current = await tx.get(ref);
+            if (!current.exists || current.get('password') !== hash || (current.get('sessionVersion') ?? 0) !== (user.sessionVersion ?? 0)) return false;
+            tx.update(ref, { password, sessionVersion, passwordChangedAt: new Date(), updatedAt: new Date() });
+            return true;
+        });
+        if (!saved) return NextResponse.json({ error: 'Your account changed. Sign in again.' }, { status: 409 });
+        return NextResponse.json({ success: true, access_token: issueVendorToken(user.sub, { phoneNumber: user.phone, sessionVersion }) });
     } catch (error) {
         console.error('Change password error:', (error as Error)?.message);
         return NextResponse.json({ error: 'Could not change your password. Please try again.' }, { status: 500 });

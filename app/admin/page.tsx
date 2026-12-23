@@ -1,4 +1,5 @@
 'use client';
+import { formatMoney } from '@/lib/client/reminder';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -18,9 +19,10 @@ interface DashboardStats {
     overview: {
         totalVendors: number;
         totalCustomers: number;
-        totalPending: number;
-        todaysVolume: number;
+        byCurrency: { currency: string; totalPending: number; todaysVolume: number }[];
         todaysCount: number;
+        withCustomers: number;
+        activeLedgersToday: number;
         activeTrials: number; activeFree: number; newVendors: number; converted: number;
         activePaid: number;
     };
@@ -80,7 +82,7 @@ export default function AdminDashboard() {
     }
 
     if (!stats) {
-        return <div className="text-white text-center py-20">Failed to load data</div>;
+        return <div className="text-white text-center py-20">Could not load the overview. <button type="button" className="underline" onClick={fetchStats}>Retry</button></div>;
     }
 
     return (
@@ -109,14 +111,14 @@ export default function AdminDashboard() {
                     color="purple"
                 />
                 <StatCard
-                    title="Total Outstanding"
-                    value={`₹${stats.overview.totalPending.toLocaleString()}`}
+                    title="Net customer balances"
+                    value={stats.overview.byCurrency.map(row => formatMoney(row.totalPending, row.currency))}
                     icon={DollarSign}
                     color="amber"
                 />
                 <StatCard
-                    title="Today's Volume"
-                    value={`₹${stats.overview.todaysVolume.toLocaleString()}`}
+                    title="Today's credit + collections"
+                    value={stats.overview.byCurrency.map(row => formatMoney(row.todaysVolume, row.currency))}
                     icon={CreditCard}
                     subtitle={`${stats.overview.todaysCount} transactions`}
                     color="emerald"
@@ -149,6 +151,18 @@ export default function AdminDashboard() {
                     color="emerald"
                 />
             </div>
+
+            <section aria-labelledby="ledger-use" className="rounded-2xl border border-white/10 p-5">
+                <h2 id="ledger-use" className="text-lg font-semibold text-white">Ledger use</h2>
+                <dl className="mt-4 grid gap-5 sm:grid-cols-3">
+                    {[
+                        ['New businesses in 7 days', stats.overview.newVendors],
+                        ['Businesses with customers', stats.overview.withCustomers],
+                        ['Businesses with entries dated today', stats.overview.activeLedgersToday],
+                    ].map(([label, value]) => <div key={label}><dt className="text-sm text-slate-400">{label}</dt><dd className="text-2xl font-semibold tabular-nums text-white">{value}</dd></div>)}
+                </dl>
+                <p className="mt-3 text-sm text-slate-400">Today uses your time zone and excludes corrections. Each business counts once per measure.</p>
+            </section>
 
             {/* Recent Vendors Section */}
             <div className="space-y-6">
@@ -223,7 +237,8 @@ const statColors = {
 
 function StatCard({ title, value, icon: Icon, subtitle, color }: {
     title: string;
-    value: string | number;
+    /** Several values (one per currency) are stacked, one per line. */
+    value: string | number | string[];
     icon: LucideIcon;
     subtitle?: string;
     color: keyof typeof statColors;
@@ -237,7 +252,7 @@ function StatCard({ title, value, icon: Icon, subtitle, color }: {
             </div>
             <div>
                 <p className="text-slate-400 text-sm font-medium mb-1">{title}</p>
-                <h3 className="text-2xl font-bold text-white">{value}</h3>
+                <h3 className="text-2xl font-bold tabular-nums text-white">{Array.isArray(value) ? (value.length ? value.map((v) => <span key={v} className="block whitespace-nowrap">{v}</span>) : '—') : value}</h3>
                 {subtitle && <p className="text-xs text-slate-500 mt-1">{subtitle}</p>}
             </div>
         </div>

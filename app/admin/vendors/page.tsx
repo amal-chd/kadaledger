@@ -1,4 +1,7 @@
 'use client';
+import { sumMoney } from '@/lib/ledger/balances';
+import { toCsv } from '@/lib/backup/format';
+import { formatMoney } from '@/lib/client/reminder';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, MoreVertical, ChevronLeft, ChevronRight, Download, CheckSquare, Square } from 'lucide-react';
@@ -31,7 +34,9 @@ export default function VendorsPage() {
     const [requestError, setRequestError] = useState<string | null>(null);
     const [refreshVersion, setRefreshVersion] = useState(0);
     const summary = {
-        totalPending: vendors.reduce((sum, vendor) => sum + Number(vendor.totalPending || 0), 0),
+        totalPending: [...new Set<string>(vendors.map(v => v.currency || 'INR'))].sort().map(code =>
+            formatMoney(sumMoney(vendors.filter(v => (v.currency || 'INR') === code).map(v => v.totalPending), code), code)
+        ),
         active: vendors.filter((vendor) => vendor.subscription?.status === 'ACTIVE').length,
         suspended: vendors.filter((vendor) => vendor.subscription?.status === 'SUSPENDED').length,
     };
@@ -39,16 +44,9 @@ export default function VendorsPage() {
 
     const exportCurrentPage = () => {
         if (!vendors.length) return;
-        const header = ['Business Name', 'Phone Number', 'Plan', 'Customers', 'Transactions', 'Total Pending'];
-        const rows = vendors.map((v) => [
-            `"${String(v.businessName || '').replaceAll('"', '""')}"`,
-            `"${String(v.phoneNumber || '')}"`,
-            `"${String(v.subscription?.planType || 'TRIAL')}"`,
-            Number(v.customerCount || 0),
-            Number(v.transactionCount || 0),
-            Number(v.totalPending || 0),
-        ]);
-        const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+        const csv = toCsv(['Business Name', 'Phone Number', 'Plan', 'Customers', 'Transactions', 'Currency', 'Net balance'],
+            vendors.map(v => [v.businessName, v.phoneNumber, v.subscription?.planType, v.customerCount, v.transactionCount,
+                v.currency || 'INR', v.totalPending]));
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -138,6 +136,7 @@ export default function VendorsPage() {
             toast.error('Select at least one vendor');
             return;
         }
+        if (!window.confirm(`Set ${action === 'SET_PLAN' ? 'plan' : 'status'} to ${value} for ${selectedVendors.length} selected businesses?`)) return;
         try {
             const token = localStorage.getItem('admin_token');
             const res = await fetch('/api/admin/vendors/bulk', {
@@ -179,8 +178,8 @@ export default function VendorsPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-[#0B0F19] border border-white/5 rounded-xl p-4">
-                    <div className="text-xs text-slate-400 uppercase">Page Pending</div>
-                    <div className="text-xl font-bold text-red-400 mt-1">{summaryAvailable ? `₹${summary.totalPending.toLocaleString()}` : '—'}</div>
+                    <div className="text-xs text-slate-400 uppercase">Pending on this page</div>
+                    <div className="mt-1 text-xl font-bold tabular-nums text-red-400">{summaryAvailable && summary.totalPending.length ? summary.totalPending.map((t) => <span key={t} className="block whitespace-nowrap">{t}</span>) : '—'}</div>
                 </div>
                 <div className="bg-[#0B0F19] border border-white/5 rounded-xl p-4">
                     <div className="text-xs text-slate-400 uppercase">Active Vendors</div>
@@ -198,74 +197,56 @@ export default function VendorsPage() {
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={20} />
                     <input
                         type="text"
-                        placeholder="Search vendors by name or phone..."
+                        placeholder="Search vendors by name or phone…"
+                        aria-label="Search vendors"
                         value={search}
                         onChange={(e) => { setPage(1); setSearch(e.target.value); }}
                         className="w-full bg-[#020617] border border-white/10 rounded-lg pl-10 pr-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
                     />
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <select
-                        value={planFilter}
-                        onChange={(e) => { setPage(1); setPlanFilter(e.target.value); }}
-                        className="bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-white"
-                    >
-                        {[...PLAN_OPTIONS, "TRIAL"].map((plan) => <option key={plan} value={plan}>{plan}</option>)}
-                    </select>
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }}
-                        className="bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-white"
-                    >
-                        {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
-                    </select>
-                    <select
-                        value={sortBy}
-                        onChange={(e) => setSortBy(e.target.value)}
-                        className="bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-white"
-                    >
-                        {SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                    </select>
-                    <button
-                        onClick={() => setSortOrder((p) => p === 'asc' ? 'desc' : 'asc')}
-                        className="bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-white"
-                    >
-                        {sortOrder === 'asc' ? 'Ascending' : 'Descending'}
-                    </button>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="flex items-center gap-2">
-                        <select
-                            value={bulkPlan}
-                            onChange={(e) => setBulkPlan(e.target.value)}
-                            className="flex-1 bg-[#020617] border border-white/10 rounded-lg px-3 py-2 text-white"
-                        >
-                            {PLAN_OPTIONS.filter((p) => p !== 'ALL').map((plan) => <option key={plan} value={plan}>{plan}</option>)}
+                    <label className="text-xs font-medium text-slate-400">Plan
+                        <select value={planFilter} onChange={(e) => { setPage(1); setPlanFilter(e.target.value); }} className="mt-1 block w-full bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white">
+                            {[...PLAN_OPTIONS, 'TRIAL'].map((plan) => <option key={plan} value={plan}>{plan === 'ALL' ? 'All plans' : plan}</option>)}
                         </select>
-                        <button
-                            onClick={() => runBulkAction('SET_PLAN', bulkPlan)}
-                            className="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm"
-                        >
-                            Bulk Plan
-                        </button>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <select
-                            value={bulkStatus}
-                            onChange={(e) => setBulkStatus(e.target.value as 'ACTIVE' | 'SUSPENDED')}
-                            className="flex-1 bg-[#020617] border border-white/10 rounded-lg px-3 py-2 text-white"
-                        >
-                            <option value="ACTIVE">ACTIVE</option>
-                            <option value="SUSPENDED">SUSPENDED</option>
+                    </label>
+                    <label className="text-xs font-medium text-slate-400">Status
+                        <select value={statusFilter} onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }} className="mt-1 block w-full bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white">
+                            {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status === 'ALL' ? 'All statuses' : status}</option>)}
                         </select>
-                        <button
-                            onClick={() => runBulkAction('SET_STATUS', bulkStatus)}
-                            className="px-3 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-sm"
-                        >
-                            Bulk Status
+                    </label>
+                    <label className="text-xs font-medium text-slate-400">Sort by
+                        <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="mt-1 block w-full bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white">
+                            {SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                        </select>
+                    </label>
+                    <div className="text-xs font-medium text-slate-400">Order
+                        <button type="button" onClick={() => setSortOrder((p) => p === 'asc' ? 'desc' : 'asc')} aria-label={`Order: ${sortOrder === 'asc' ? 'ascending' : 'descending'}. Click to reverse.`}
+                            className="mt-1 block w-full bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-left text-sm text-white hover:border-white/20">
+                            {sortOrder === 'asc' ? 'Ascending ↑' : 'Descending ↓'}
                         </button>
                     </div>
                 </div>
+                {selectedVendors.length > 0 && (
+                    <div className="flex flex-col gap-3 rounded-lg border border-blue-500/30 bg-blue-500/5 p-3 md:flex-row md:items-center" role="region" aria-label="Bulk actions">
+                        <p className="text-sm font-semibold text-white md:mr-auto">{selectedVendors.length} selected
+                            <button type="button" onClick={() => setSelectedVendors([])} className="ml-3 text-xs font-medium text-slate-400 underline hover:text-white">Clear</button>
+                        </p>
+                        <div className="flex items-center gap-2">
+                            <select aria-label="Plan to set" value={bulkPlan} onChange={(e) => setBulkPlan(e.target.value)} className="bg-[#020617] border border-white/10 rounded-lg px-3 py-2 text-sm text-white">
+                                {PLAN_OPTIONS.filter((p) => p !== 'ALL').map((plan) => <option key={plan} value={plan}>{plan}</option>)}
+                            </select>
+                            <button type="button" onClick={() => runBulkAction('SET_PLAN', bulkPlan)} className="whitespace-nowrap px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold">Set plan</button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <select aria-label="Status to set" value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value as 'ACTIVE' | 'SUSPENDED')} className="bg-[#020617] border border-white/10 rounded-lg px-3 py-2 text-sm text-white">
+                                <option value="ACTIVE">ACTIVE</option>
+                                <option value="SUSPENDED">SUSPENDED</option>
+                            </select>
+                            <button type="button" onClick={() => runBulkAction('SET_STATUS', bulkStatus)} className="whitespace-nowrap px-3 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-sm font-semibold">Set status</button>
+                        </div>
+                    </div>
+                )}
             </div>
 
             {/* Vendors Table */}
@@ -356,7 +337,7 @@ export default function VendorsPage() {
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 text-red-400 font-bold font-mono">
-                                            ₹{v.totalPending.toLocaleString()}
+                                            {formatMoney(v.totalPending, v.currency)}
                                         </td>
                                         <td className="px-6 py-4 text-slate-400">
                                             {safeFormatDate(v.createdAt, 'MMM d, yyyy')}

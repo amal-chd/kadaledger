@@ -1,3 +1,4 @@
+import { moveBalance, sameEntry } from '@/lib/ledger/balances';
 import { FieldValue } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
@@ -28,10 +29,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         const vendor = await vendorRef.get();
         if (!vendor.exists) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+        const currency = String(vendor.get('currency') || 'INR').toUpperCase();
         let input;
         try {
             input = validateSupplierEntryInput({ ...body, supplierId }, {
-                currency: String(vendor.get('currency') || 'INR').toUpperCase(),
+                currency,
                 idempotencyHeader: req.headers.get('idempotency-key'),
             });
         } catch (e) {
@@ -43,10 +45,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         const entryRef = input.idempotencyKey ? supplierRef.collection('entries').doc(input.idempotencyKey) : supplierRef.collection('entries').doc();
         const result = await db.runTransaction(async (t) => {
             const [s, existing] = await Promise.all([t.get(supplierRef), input.idempotencyKey ? t.get(entryRef) : Promise.resolve(null)]);
-            if (!s.exists) return { status: 404 as const };
+            if (!s.exists || s.get('archived')) return { status: 404 as const };
             if (existing?.exists) {
                 const p = existing.data()!;
-                return p.type === input.type && Number(p.amount) === input.amountNumber
+                return sameEntry(p, input, currency, body?.date)
                     ? { status: 200 as const, entry: p }
                     : { status: 409 as const };
             }
@@ -64,7 +66,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
                 recordedAt: now,
             };
             t.create(entryRef, entry);
-            t.update(supplierRef, { currentPayable: FieldValue.increment(input.payableChange), updatedAt: now });
+            t.update(supplierRef, { ...moveBalance(s.data()!, currency, input.type === 'PURCHASE' ? input.amountMinor : -input.amountMinor, true), updatedAt: now });
             t.update(vendorRef, { totalPayable: FieldValue.increment(input.payableChange) });
             return { status: 201 as const, entry };
         });

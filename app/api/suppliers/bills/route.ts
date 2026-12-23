@@ -1,3 +1,8 @@
+import { createHash } from 'node:crypto';
+import { businessDate } from '@/lib/ledger/posting-rules';
+import { validCollectionDate } from '@/lib/collections/overview';
+import { moveBalance } from '@/lib/ledger/balances';
+import { normalizeIdempotencyKey, TransactionInputError, MAX_TRANSACTION_MAJOR } from '@/lib/ledger/legacy-transaction-input';
 import { FieldValue } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
 import { Money } from '@/lib/accounting/money';
@@ -40,42 +45,54 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const body = await req.json();
-        const { supplierId, billNumber, amount, billDate, dueDate, description } = body;
-
-        if (!supplierId || !billNumber || !amount) {
-            return NextResponse.json({ error: 'Supplier ID, bill number, and amount are required' }, { status: 400 });
+        const body = await req.json().catch(() => null);
+        const supplierId = typeof body?.supplierId === 'string' ? body.supplierId.trim() : '';
+        const billNumber = typeof body?.billNumber === 'string' ? body.billNumber.trim() : '';
+        if (!supplierId || supplierId.includes('/') || !billNumber || billNumber.length > 100) {
+            return NextResponse.json({ error: 'A supplier and a bill number of up to 100 characters are required' }, { status: 400 });
         }
-
+        const key = normalizeIdempotencyKey(req.headers.get('idempotency-key') ?? body.idempotencyKey);
         const db = firebaseAdmin.firestore();
         const vendorId = user.sub;
-
-        // Verify supplier exists
-        const supplierDoc = await db.collection('vendors').doc(vendorId).collection('suppliers').doc(supplierId).get();
-        if (!supplierDoc.exists) {
-            return NextResponse.json({ error: 'Supplier not found' }, { status: 404 });
+        const vendorRef = db.collection('vendors').doc(vendorId);
+        const vendorDoc = await vendorRef.get();
+        if (!vendorDoc.exists) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        const currency = String(vendorDoc.get('currency') || 'INR').toUpperCase();
+        if (body.currency && String(body.currency).toUpperCase() !== currency) {
+            return NextResponse.json({ error: 'Use the business currency for this bill' }, { status: 400 });
         }
-
-        const vendorDoc = await db.collection('vendors').doc(vendorId).get();
-        const currency = String(body.currency || vendorDoc.data()?.currency || 'INR').toUpperCase();
+        const billDate = body.billDate ?? businessDate(new Date(), vendorDoc.get('timezone') || 'Asia/Kolkata');
+        const dueDate = body.dueDate || null;
+        if (!validCollectionDate(billDate) || (dueDate && (!validCollectionDate(dueDate) || dueDate < billDate))) {
+            return NextResponse.json({ error: 'Enter a valid bill date and a due date on or after it' }, { status: 400 });
+        }
+        const description = String(body.description ?? '').trim().slice(0, 500);
+        const amount = body.amount;
         let amountMoney: Money;
         try {
             amountMoney = Money.parse(amount, currency); // strict: rejects "1,000", NaN, excess decimals
         } catch (e: any) {
             return NextResponse.json({ error: e.message }, { status: 400 });
         }
-        if (!amountMoney.isPositive()) {
-            return NextResponse.json({ error: 'amount must be greater than zero' }, { status: 400 });
+        if (!amountMoney.isPositive() || amountMoney.amount > MAX_TRANSACTION_MAJOR * 10n ** BigInt(amountMoney.decimals)) {
+            return NextResponse.json({ error: 'Enter a positive amount up to one trillion' }, { status: 400 });
         }
         const amountMinor = amountMoney.amount;
         const rawAmount = Number(amountMoney.toDecimalString()); // legacy storage (major units)
 
-        // 1. Build balanced double-entry journal entry
+        const supplierRef = vendorRef.collection('suppliers').doc(supplierId);
+        const identity = JSON.stringify([supplierId, billNumber.toUpperCase(), billDate]);
+        const naturalId = createHash('sha256').update(identity).digest('hex');
+        const billRef = vendorRef.collection('supplier_bills').doc('bill_' + naturalId);
+        const jeRef = vendorRef.collection('journal_entries').doc('je_' + billRef.id);
+        const retry = key ? vendorRef.collection('bill_requests').doc(key) : null;
+
         const journalInput = buildSupplierBillJournal({
+            id: jeRef.id,
             businessId: vendorId,
             supplierId,
             billNumber,
-            billDate: billDate || new Date().toISOString().split('T')[0],
+            billDate,
             dueDate,
             amount: amountMinor,
             description,
@@ -84,12 +101,6 @@ export async function POST(req: Request) {
 
         const { totalDebit, validatedLines } = validateJournalEntry(journalInput, currency);
 
-        // 2. Commit bill, journal entry, and subledger update atomically
-        const batch = db.batch();
-        const billRef = db.collection('vendors').doc(vendorId).collection('supplier_bills').doc();
-        const jeRef = db.collection('vendors').doc(vendorId).collection('journal_entries').doc(journalInput.id || billRef.id);
-        const supplierRef = db.collection('vendors').doc(vendorId).collection('suppliers').doc(supplierId);
-
         const newBill = {
             id: billRef.id,
             businessId: vendorId,
@@ -97,56 +108,57 @@ export async function POST(req: Request) {
             billNumber,
             billDate: journalInput.entryDate,
             dueDate: dueDate || null,
+            currency,
+            totalAmountMinor: amountMinor.toString(),
+            description,
             totalAmount: rawAmount,
             paidAmount: 0,
             status: 'PENDING',
-            journalEntryId: journalInput.id || billRef.id,
+            journalEntryId: jeRef.id,
             createdAt: new Date()
         };
 
-        batch.set(billRef, newBill);
-        // withoutUndefined: validated lines carry e.g. `customerId: undefined`, which
-        // Firestore rejects — this write failed for every bill before.
-        batch.set(jeRef, withoutUndefined({
-            ...journalInput,
-            status: 'POSTED',
-            totalAmount: totalDebit.toString(),
-            lines: validatedLines.map(l => ({ ...l, debit: l.debit.toString(), credit: l.credit.toString() })),
-            postedAt: new Date()
-        }));
-        // The supplier's khata shows the bill as a purchase, so its history always adds up to
-        // what you owe them (and the bill can be undone like any other entry).
-        const entryRef = supplierRef.collection('entries').doc(billRef.id);
-        const now = new Date();
-        const entryDate = new Date(`${journalInput.entryDate}T12:00:00Z`);
-        batch.create(entryRef, {
-            id: entryRef.id,
-            vendorId,
-            supplierId,
-            type: 'PURCHASE',
-            amount: rawAmount,
-            amountMinor: amountMinor.toString(),
-            description: String(description || `Bill ${billNumber}`).slice(0, 500),
-            billId: billRef.id,
-            date: entryDate,
-            createdAt: entryDate,
-            recordedAt: now,
+        const result = await db.runTransaction(async t => {
+            const [supplier, bill, request] = await Promise.all([
+                t.get(supplierRef), t.get(billRef), retry ? t.get(retry) : null,
+            ]);
+            if (!supplier.exists || supplier.get('archived')) return { status: 404, error: 'Supplier not found' };
+            if (request?.exists && request.get('billId') !== billRef.id) {
+                return { status: 409, error: 'This request was used for a different bill' };
+            }
+            if (bill.exists) {
+                if (bill.get('totalAmountMinor') !== newBill.totalAmountMinor || bill.get('currency') !== currency ||
+                    bill.get('dueDate') !== dueDate || bill.get('description') !== description) {
+                    return { status: 409, error: 'This supplier already has a different bill with that number and date' };
+                }
+                if (retry && !request?.exists) t.create(retry, { billId: billRef.id });
+                return { status: 200, bill: bill.data() };
+            }
+            const now = new Date();
+            if (retry) t.create(retry, { billId: billRef.id });
+            t.create(billRef, newBill);
+            t.create(jeRef, withoutUndefined({
+                ...journalInput, status: 'POSTED', totalAmount: totalDebit.toString(),
+                lines: validatedLines.map(l => ({ ...l, debit: l.debit.toString(), credit: l.credit.toString() })),
+                postedAt: now,
+            }));
+            const entryDate = new Date(`${billDate}T12:00:00Z`);
+            t.create(supplierRef.collection('entries').doc(billRef.id), {
+                id: billRef.id, vendorId, supplierId, type: 'PURCHASE', amount: rawAmount,
+                amountMinor: amountMinor.toString(), description: description || `Bill ${billNumber}`,
+                billId: billRef.id, date: entryDate, createdAt: entryDate, recordedAt: now,
+            });
+            t.update(supplierRef, {
+                ...moveBalance(supplier.data()!, currency, amountMinor, true),
+                ...(dueDate ? { dueDate } : {}), updatedAt: now,
+            });
+            t.update(vendorRef, { totalPayable: FieldValue.increment(rawAmount) });
+            return { status: 201, bill: newBill };
         });
-        batch.update(supplierRef, {
-            currentPayable: FieldValue.increment(rawAmount),
-            ...(dueDate ? { dueDate } : {}),
-            updatedAt: now
-        });
-        batch.update(db.collection('vendors').doc(vendorId), {
-            totalPayable: FieldValue.increment(rawAmount)
-        });
-
-        await batch.commit();
-
-        return NextResponse.json(newBill, { status: 201 });
-
-    } catch (error: any) {
-        console.error('Record supplier bill error:', error);
-        return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 400 });
+        if ('error' in result) return NextResponse.json({ error: result.error }, { status: result.status });
+        return NextResponse.json(serializeFirestoreData(result.bill), { status: result.status });
+    } catch (error) {
+        if (error instanceof TransactionInputError) return NextResponse.json({ error: error.message }, { status: 400 });
+        return NextResponse.json({ error: 'Unable to record this bill. Check the supplier and try again.' }, { status: 500 });
     }
 }

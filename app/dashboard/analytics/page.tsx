@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeftRight, BarChart3, Download, Wallet } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -16,7 +16,7 @@ import { activityTotals } from '@/lib/ledger/activity';
 import { Money } from '@/lib/accounting/money';
 
 type Totals = { totalCredit: number; totalPayment: number; netBalance: number; count: number };
-type Report = { transactions: LedgerEntry[]; summary: Totals };
+type Report = { currency: string; transactions: LedgerEntry[]; summary: Totals };
 type Expenses = { currency: string; summary: { totalMinor: string; count: number } };
 type Preset = 'today' | 'week' | 'month' | 'lastMonth' | 'custom';
 type Range = { from: string; to: string };
@@ -43,22 +43,28 @@ export default function ReportsPage() {
     const [saving, setSaving] = useState(false);
     const key = `${range.from}:${range.to}`;
 
+    const request = useRef(0);
     const load = useCallback(async () => {
+        const current = ++request.current;
+        setLoaded(null);
+        setError(null);
+        setComparing(false);
         const key = `${range.from}:${range.to}`;
         try {
-            const [report, expenses, profile] = await Promise.all([
+            const [report, expenses] = await Promise.all([
                 api<Report>('/api/transactions/report', { method: 'POST', headers: getDeviceTimeHeaders(), json: { startDate: range.from, endDate: range.to } }),
                 api<Expenses>(`/api/expenses?from=${range.from}&to=${range.to}`, { headers: getDeviceTimeHeaders() }).catch(() => null),
-                api<{ currency?: string }>('/api/vendor/profile'),
             ]);
-            setLoaded({ key, report, expenses, currency: profile.currency || 'INR' });
+            if (current !== request.current) return;
+            if (!report.currency) throw new Error('Missing report currency. Please reload.');
+            setLoaded({ key, report, expenses, currency: report.currency });
             setCompared(null);
             setError(null);
-        } catch (e: any) {
-            setError({ key, message: e.message });
+        } catch (e) {
+            if (request.current === current) setError({ key, message: e instanceof Error ? e.message : 'Could not load report' });
         }
     }, [range]);
-    useEffect(() => { load(); }, [load, refreshTrigger]);
+    useEffect(() => { load(); return () => { request.current++; }; }, [load, refreshTrigger]);
 
     // A slow answer for a period picked earlier must not show under the current one.
     const data = loaded?.key === key ? loaded : null;
@@ -67,25 +73,30 @@ export default function ReportsPage() {
         const byDay = new Map<string, LedgerEntry[]>();
         for (const e of entries) {
             const day = getLocalDateInputValue(new Date(e.date));
-            byDay.set(day, [...(byDay.get(day) ?? []), e]);
+            const list = byDay.get(day);
+            if (list) list.push(e);
+            else byDay.set(day, [e]);
         }
-        return [...byDay].map(([day, list]) => ({ day, ...activityTotals(list) })).filter((d) => d.count).slice(0, 14).reverse()
+        return [...byDay].map(([day, list]) => ({ day, ...activityTotals(list, data?.currency, true) })).filter((d) => d.count).slice(0, 14).reverse()
             .map((d) => { const at = new Date(`${d.day}T00:00:00`); return { key: d.day, title: dayLabel(at), label: String(at.getDate()), credit: d.credit, payment: d.payment }; });
-    }, [entries]);
+    }, [entries, data?.currency]);
 
     const money = (n: number) => formatMoney(n, data?.currency);
     const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${money(Math.abs(n))}`;
     const compare = async () => {
+        const current = request.current;
         setComparing(true);
         try {
             const r = await api<{ comparison: Totals & { startDate: string; endDate: string } }>('/api/transactions/report', { method: 'POST', headers: getDeviceTimeHeaders(), json: { startDate: range.from, endDate: range.to, comparePrevious: true } });
+            if (request.current !== current) return;
             const c = r.comparison;
             setCompared({ key, text: `${formatDay(c.startDate)} – ${formatDay(c.endDate)}: ${money(c.totalCredit)} given, ${money(c.totalPayment)} collected` });
         } catch (e) {
-            if (e instanceof ApiError && e.status === 403) router.push('/dashboard/settings#billing');
+            if (request.current !== current) return;
+            if (e instanceof ApiError && e.status === 403) toast(<span>Period comparison requires Pro. <a className="underline" href="/dashboard/settings#billing">See plans</a></span>);
             else toast.error(e instanceof Error ? e.message : 'Could not compare the periods');
         } finally {
-            setComparing(false);
+            if (current === request.current) setComparing(false);
         }
     };
     const download = async () => {
@@ -123,7 +134,7 @@ export default function ReportsPage() {
             {error?.key === key ? <LoadError message={error.message} onRetry={load} /> : !data || !s ? <Spinner /> : (
                 <div className="grid gap-5 lg:grid-cols-2">
                     <div className="min-w-0 space-y-5">
-                        <Hero label="Net change in receivables" value={signed(s.netBalance)} pill={<HeroPill>{s.count} {s.count === 1 ? 'entry' : 'entries'}</HeroPill>}
+                        <Hero label="Credit less collections" value={signed(s.netBalance)} pill={<HeroPill>{s.count} {s.count === 1 ? 'entry' : 'entries'}</HeroPill>}
                             figures={[{ label: 'Credit given', value: money(s.totalCredit), tone: HERO_CREDIT }, { label: 'Collected', value: money(s.totalPayment), tone: HERO_PAYMENT }]} />
                         <ul className="panel rows">
                             <Row href="/dashboard/expenses" chevron leading={<IconTile icon={Wallet} />} title="Expenses" sub={data.expenses ? `${data.expenses.summary.count} in this period` : 'Could not load'}
@@ -135,11 +146,12 @@ export default function ReportsPage() {
                             </li>
                         </ul>
                         {days.length > 0 && range.from !== range.to && <section>
-                            <SectionHeader title="By day" />
+                            <SectionHeader title="By day · Up to 14 active days" />
                             <div className="panel space-y-5 p-5"><Legend items={[{ label: 'Credit given', kind: 'credit' }, { label: 'Collected', kind: 'payment' }]} /><DayBars days={days} money={money} /></div>
                         </section>}
                     </div>
                     <div className="min-w-0">
+                        {entries.length !== s.count && <p className="mb-3 text-sm text-slate-600">Undone entries and their reversals stay in history. Both are excluded from activity totals.</p>}
                         {entries.length ? <DayGroups entries={entries}>{(e) => <EntryRow key={e.id} entry={e} money={money} onOpen={(id) => router.push(`/dashboard/customers/${encodeURIComponent(id)}`)} />}</DayGroups>
                             : <div className="panel"><EmptyState icon={BarChart3} title="No entries in this period" body="Pick a different date range." /></div>}
                     </div>

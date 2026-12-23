@@ -1,4 +1,5 @@
 'use client';
+import { formatMoney } from '@/lib/client/reminder';
 
 import { useConfirm } from '@/contexts/confirm-context';
 import { useEffect, useRef, useState } from 'react';
@@ -67,9 +68,9 @@ function restoreBody(text: string, name: string): unknown {
     return { csv: text };
 }
 
-const fmtMoney = (n: number) => `₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
-function describe(s: RestoreSummary): string {
+
+function describe(s: RestoreSummary & { currency?: string }): string {
     const lines = [
         `• ${s.customersAdded} customer(s) will be added back`,
         `• ${s.entriesAdded} entr${s.entriesAdded === 1 ? 'y' : 'ies'} will be added`,
@@ -77,7 +78,7 @@ function describe(s: RestoreSummary): string {
     ];
     const other = Object.entries(s.otherAdded).filter(([, n]) => n > 0);
     if (other.length) lines.push(`• Other records added: ${other.map(([k, n]) => `${n} ${k.replace(/_/g, ' ')}`).join(', ')}`);
-    if (s.balanceChange) lines.push(`• Total outstanding will ${s.balanceChange > 0 ? 'increase' : 'decrease'} by ${fmtMoney(s.balanceChange)}`);
+    if (s.balanceChange) lines.push(`• Total outstanding will ${s.balanceChange > 0 ? 'increase' : 'decrease'} by ${formatMoney(Math.abs(s.balanceChange), s.currency || 'INR')}`);
     return lines.join('\n');
 }
 

@@ -85,7 +85,15 @@ class ApiClient {
         data = null;
       }
     }
-    if (res.statusCode >= 200 && res.statusCode < 300) return data;
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      if (res.statusCode != 204 && data == null) {
+        throw ApiException(
+          'No confirmation received. Check the ledger before trying again.',
+          retryable: true,
+        );
+      }
+      return data;
+    }
 
     final serverMessage = data is Map
         ? (data['error'] ?? data['message'])?.toString()

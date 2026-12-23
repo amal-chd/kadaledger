@@ -27,7 +27,7 @@ class DateRangeSel {
       RangePreset.today => DateRangeSel(p, today, today),
       RangePreset.week => DateRangeSel(
         p,
-        today.subtract(const Duration(days: 6)),
+        DateTime(today.year, today.month, today.day - 6),
         today,
       ),
       RangePreset.month => DateRangeSel(p, DateTime(n.year, n.month, 1), today),
@@ -66,14 +66,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       final comparison = await ref
           .read(repositoryProvider)
           .compareReport(range.from, range.to);
-      if (mounted) {
+      if (mounted && range == _range) {
         setState(() {
           _comparedReport = report;
           _comparison = comparison;
         });
       }
     } on ApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || range != _range) return;
       if (error.status == 403) {
         context.push('/settings/subscription');
       } else {
@@ -185,7 +185,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Net change in receivables',
+                                      'Credit less collections',
                                       style: t.textTheme.bodyLarge?.copyWith(
                                         color: InkHero.muted,
                                       ),
@@ -240,9 +240,17 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                 ),
                               ],
                             ),
-                            if (r.entries.isNotEmpty &&
-                                _range.from != _range.to) ...[
-                              const SectionHeader('By day'),
+                            if (r.count != r.entries.length)
+                              const Padding(
+                                padding: EdgeInsets.all(Space.l),
+                                child: Text(
+                                  'Undone entries and their reversals stay in history. Both are excluded from activity totals.',
+                                ),
+                              ),
+                            if (r.count > 0 && _range.from != _range.to) ...[
+                              const SectionHeader(
+                                'By day · Up to 14 active days',
+                              ),
                               _DailyBars(r),
                             ],
                           ],
@@ -261,8 +269,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                 [...r.entries]
                                   ..sort((a, b) => b.date.compareTo(a.date)),
                                 showCustomer: true,
-                                onTap: (e) =>
-                                    context.push('/customers/${e.customerId}'),
+                                onTap: (e) {
+                                  if (e.customerId.isNotEmpty) {
+                                    context.push('/customers/${e.customerId}');
+                                  }
+                                },
                               ),
                           ],
                         ),
@@ -323,6 +334,7 @@ class _DailyBars extends StatelessWidget {
     final s = Theme.of(context).colorScheme;
     final byDay = <DateTime, (int, int)>{};
     for (final e in r.entries) {
+      if (!e.countsAsActivity) continue;
       final d = DateTime(e.date.year, e.date.month, e.date.day);
       final (c, p) = byDay[d] ?? (0, 0);
       byDay[d] = e.type == EntryType.credit

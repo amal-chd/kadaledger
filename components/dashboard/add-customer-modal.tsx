@@ -63,7 +63,7 @@ export default function AddCustomerModal({ isOpen, onClose, onSuccess, customer 
                 </div>
                 <div>
                     <label className={labelCls} htmlFor="c-limit">Credit limit (optional)</label>
-                    <input id="c-limit" inputMode="decimal" autoComplete="off" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} placeholder="5000" className={fieldCls} />
+                    <input id="c-limit" inputMode="decimal" autoComplete="off" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="5000" className={fieldCls} />
                     <p className="mt-1.5 text-xs text-slate-500">You will see a warning once they owe more than this.</p>
                 </div>
                 {customer && <div>

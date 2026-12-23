@@ -51,3 +51,14 @@ export function withoutUndefined<T>(v: T): T {
     }
     return v;
 }
+
+/**
+ * Key-order-independent JSON for comparing a stored document with a freshly
+ * built one. Prototypes, undefined fields and -0 are ignored, as Firestore does.
+ */
+export function stableJson(v: unknown): string {
+    return JSON.stringify(withoutUndefined(v), (_key, value) =>
+        value && typeof value === 'object' && !Array.isArray(value)
+            ? Object.fromEntries(Object.keys(value).sort().map(k => [k, (value as Record<string, unknown>)[k]]))
+            : value);
+}

@@ -107,7 +107,7 @@ export function getClientTimeContext(req: Request): ClientTimeContext {
     const offsetHeader = req.headers.get('x-timezone-offset')?.trim();
 
     const offsetMinutes = Number(offsetHeader);
-    const safeOffset = Number.isFinite(offsetMinutes) ? offsetMinutes : 0;
+    const safeOffset = Number.isInteger(offsetMinutes) && Math.abs(offsetMinutes) <= 840 ? offsetMinutes : 0;
 
     if (timezoneHeader && isValidTimeZone(timezoneHeader)) {
         return { timeZone: timezoneHeader, offsetMinutes: safeOffset };
@@ -163,4 +163,21 @@ export function getUtcRangeForLocalDates(
         Date.UTC(endParts.year, endParts.month - 1, endParts.day, 23, 59, 59, 999) - offsetMs
     );
     return { start, end };
+}
+
+/** The browser's time zone sent at sign-up, if it is a real IANA zone. */
+export function signupTimeZone(body: unknown): string | null {
+    const zone = (body as { timezone?: unknown } | null)?.timezone;
+    if (typeof zone !== 'string') return null;
+    const trimmed = zone.trim();
+    return trimmed && trimmed.length <= 64 && isValidTimeZone(trimmed) ? trimmed : null;
+}
+
+/**
+ * The business day follows the shop's own time zone, the one entries are
+ * posted in. Older shops without one fall back to the device's headers.
+ */
+export function businessTimeContext(req: Request, shopTimeZone?: string | null): ClientTimeContext {
+    if (shopTimeZone && isValidTimeZone(shopTimeZone)) return { timeZone: shopTimeZone, offsetMinutes: 0 };
+    return getClientTimeContext(req);
 }

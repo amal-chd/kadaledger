@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import BrandLockup from '@/components/brand/BrandLockup';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Smartphone } from 'lucide-react';
 
 // Real destinations only.
 const linkGroups: { title: string; links: [string, string][] }[] = [
@@ -53,10 +53,15 @@ export default function Footer() {
                             <a href="mailto:support@thekada.in" className="block font-medium text-white hover:text-sun">support@thekada.in</a>
                             <a href="tel:+919496491654" className="block text-slate-400 hover:text-sun">+91 94964 91654</a>
                         </div>
-                        <Link href="/register" className="group mt-7 inline-flex h-11 items-center gap-2.5 rounded-full bg-sun pl-5 pr-1.5 text-sm font-semibold text-ink hover:bg-[#ffc824]">
+                        <div className="mt-7 flex flex-wrap items-center gap-3">
+                        <Link href="/register" className="group inline-flex h-11 items-center gap-2.5 rounded-full bg-sun pl-5 pr-1.5 text-sm font-semibold text-ink hover:bg-[#ffc824]">
                             Start free
                             <span className="grid h-8 w-8 place-items-center rounded-full bg-ink text-sun transition-transform group-hover:translate-x-0.5" aria-hidden="true"><ArrowRight className="h-4 w-4" strokeWidth={2.5} /></span>
                         </Link>
+                        <a href="https://play.google.com/store/apps/details?id=com.thekadaledger.app" className="inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold text-white ring-1 ring-inset ring-white/20 transition hover:bg-white/5 hover:ring-white/40">
+                            <Smartphone className="h-4 w-4" aria-hidden="true" /> Android app
+                        </a>
+                        </div>
                     </div>
 
                     <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3">
@@ -82,6 +87,7 @@ export default function Footer() {
                     </div>
                 </div>
             </div>
+            <p aria-hidden="true" className="kada-wordmark pointer-events-none -mb-[0.22em] select-none overflow-hidden whitespace-nowrap text-center -mt-4 text-[17vw] leading-[0.8] text-white/[0.04] xl:text-[13rem]">kadaledger</p>
         </footer>
     );
 }

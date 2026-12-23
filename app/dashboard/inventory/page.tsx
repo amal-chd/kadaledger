@@ -86,7 +86,7 @@ function Items() {
                 </label>
                 <button type="button" onClick={() => setAdding(true)} aria-label="Add item" title="Add item" className={`${inkBtn} w-11 !px-0`}><Plus className="h-5 w-5" /></button>
             </div>
-            <Pills label="Filter items" value={filter} onChange={setFilter} options={[{ id: 'all', label: 'All' }, { id: 'low', label: 'Low stock', count: lowCount || undefined }, { id: 'services', label: 'Services' }]} />
+            {items?.length !== 0 && <Pills label="Filter items" value={filter} onChange={setFilter} options={[{ id: 'all', label: 'All' }, { id: 'low', label: 'Low stock', count: lowCount || undefined }, { id: 'services', label: 'Services' }]} />}
             {error ? <LoadError message={error} onRetry={load} /> : !items ? <Spinner /> : shown.length ? (
                 <div className="panel flex min-h-0 flex-1 flex-col overflow-hidden p-1.5">
                     <ul className="min-h-0 flex-1 overflow-y-auto">{shown.map((i) => (
@@ -241,7 +241,7 @@ function ItemDetail({ item, currency, onChanged }: { item: Item; currency: strin
                         <option value="ADJUST_OUT">Take out (damaged, expired, lost)</option>
                         <option value="ADJUST_IN">Add (count correction)</option>
                     </select></Field>}
-                    <Field label={`Quantity (${d.unit})`}><input required inputMode="decimal" autoComplete="off" value={move.quantity} onChange={(e) => setMove({ ...move, quantity: e.target.value.replace(/[^\d.]/g, '') })} className={input} /></Field>
+                    <Field label={`Quantity (${d.unit})`}><input required inputMode="decimal" autoComplete="off" value={move.quantity} onChange={(e) => setMove({ ...move, quantity: e.target.value })} className={input} /></Field>
                     <Field label={move.type === 'PURCHASE' ? 'Note (optional)' : 'Reason'}><input required={move.type !== 'PURCHASE'} maxLength={200} value={move.note} onChange={(e) => setMove({ ...move, note: e.target.value })} className={input} /></Field>
                     <button disabled={busy} className={`${brandBtn} w-full`}>{busy ? 'Saving…' : 'Save'}</button>
                 </form>}

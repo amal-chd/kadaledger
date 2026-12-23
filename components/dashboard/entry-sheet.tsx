@@ -1,5 +1,7 @@
 'use client';
 
+import { legacyMoney, validPositiveAmount } from '@/lib/ledger/balances';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Search } from 'lucide-react';
@@ -20,7 +22,7 @@ export default function EntrySheet({ type: initialType, customer: initial, onClo
     const [customer, setCustomer] = useState(initial);
     const [customers, setCustomers] = useState<EntryCustomer[] | null>(null);
     const [loadError, setLoadError] = useState(false);
-    const [currency, setCurrency] = useState('INR');
+    const [currency, setCurrency] = useState('');
     const [query, setQuery] = useState('');
     const [amount, setAmount] = useState('');
     const [note, setNote] = useState('');
@@ -28,11 +30,11 @@ export default function EntrySheet({ type: initialType, customer: initial, onClo
     const amountRef = useRef<HTMLInputElement>(null);
     // One key per entry attempt: reused on retry, reset when the entry changes or succeeds.
     const key = useRef<string | null>(null);
-    useEffect(() => { key.current = null; }, [amount, type, customer?.id]);
+    useEffect(() => { key.current = null; }, [amount, type, customer?.id, note]);
     useEffect(() => { if (customer) amountRef.current?.focus(); }, [customer]);
 
     useEffect(() => {
-        api<{ currency?: string }>('/api/vendor/profile').then((p) => p.currency && setCurrency(p.currency)).catch(() => undefined);
+        api<{ currency?: string }>('/api/vendor/profile').then((p) => setCurrency(p.currency || 'INR')).catch(() => setLoadError(true));
         if (!initial) api<EntryCustomer[]>('/api/customers').then(setCustomers).catch(() => setLoadError(true));
     }, [initial]);
 
@@ -47,7 +49,8 @@ export default function EntrySheet({ type: initialType, customer: initial, onClo
 
     const save = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (busy || !customer) return;
+        if (busy || !customer || !currency) return;
+        if (!validPositiveAmount(amount, currency)) return toast.error(`Enter a positive amount in ${currency} with no commas.`);
         setBusy(true);
         key.current ??= newIdempotencyKey();
         try {
@@ -99,7 +102,7 @@ export default function EntrySheet({ type: initialType, customer: initial, onClo
                         <Avatar name={customer.name} />
                         <div className="min-w-0 flex-1">
                             <p className="truncate font-semibold text-ink dark:text-white">{customer.name || 'Customer'}</p>
-                            {customer.balance !== undefined && <p className="text-[13px] text-slate-500">{Math.round(customer.balance * 100) === 0 ? 'Settled' : `${customer.balance > 0 ? 'Owes you' : 'Advance of'} ${formatMoney(Math.abs(customer.balance), currency)}`}</p>}
+                            {currency && customer.balance !== undefined && <p className="text-[13px] text-slate-500">{legacyMoney(customer.balance, currency).amount === 0n ? 'Settled' : `${customer.balance > 0 ? 'Owes you' : 'Advance of'} ${formatMoney(Math.abs(customer.balance), currency)}`}</p>}
                         </div>
                         {!initial && <button type="button" onClick={() => setCustomer(undefined)} className="rounded-xl px-3 text-sm font-semibold text-brand-strong hover:bg-brand-soft">Change</button>}
                     </div>
@@ -110,15 +113,15 @@ export default function EntrySheet({ type: initialType, customer: initial, onClo
                         ))}
                     </div>
                     <div>
-                        <label className={labelCls} htmlFor="e-amount">Amount ({currency})</label>
-                        <input id="e-amount" ref={amountRef} required inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} placeholder="0"
+                        <label className={labelCls} htmlFor="e-amount">{loadError ? 'Could not load shop details. Close and retry.' : currency ? `Amount (${currency})` : 'Loading currency…'}</label>
+                        <input id="e-amount" ref={amountRef} required inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0"
                             className={`${fieldCls} !h-16 font-display !text-3xl font-bold tabular-nums`} />
                     </div>
                     <div>
                         <label className={labelCls} htmlFor="e-note">Note (optional)</label>
                         <input id="e-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder={type === 'CREDIT' ? 'Rice, sugar…' : 'UPI, cash…'} className={fieldCls} />
                     </div>
-                    <button disabled={busy} className={`${type === 'CREDIT' ? 'fill-credit' : 'fill-payment'} h-12 w-full rounded-2xl text-[15px] font-semibold transition disabled:opacity-60`}>
+                    <button disabled={busy || !currency} className={`${type === 'CREDIT' ? 'fill-credit' : 'fill-payment'} h-12 w-full rounded-2xl text-[15px] font-semibold transition disabled:opacity-60`}>
                         {busy ? 'Saving…' : type === 'CREDIT' ? 'Save credit' : 'Save payment'}
                     </button>
                 </form>

@@ -1,5 +1,7 @@
+import { issueVendorToken, suspended } from '@/lib/vendor-session';
 import { newTrial } from '@/lib/payments/access';
 import { NextResponse } from 'next/server';
+import { signupTimeZone } from '@/lib/time-context';
 import jwt from 'jsonwebtoken';
 import { AuthInputError, validateBusinessName } from '@/lib/auth-validation';
 import { databaseUnavailableBody, firebaseAdmin, isDatabaseConfigured } from '@/lib/firebase-admin';
@@ -54,6 +56,7 @@ export async function POST(req: Request) {
             phoneSearchKey: null,
             signInProviders: { [provider]: subject },
             language: 'English',
+            ...(signupTimeZone(body) ? { timezone: signupTimeZone(body) } : {}),
             createdAt: now,
             updatedAt: now,
             plan: 'FREE',
@@ -84,9 +87,9 @@ export async function POST(req: Request) {
 }
 
 function session(id: string, vendor: FirebaseFirestore.DocumentData, created = false) {
-    const phone = vendor.phoneNumber ?? '';
+    if (suspended(vendor)) return NextResponse.json({ error: 'This account is suspended. Contact support.' }, { status: 403 });
     return NextResponse.json({
-        access_token: jwt.sign({ sub: id, phone, role: 'VENDOR' }, getJwtSecret(), { expiresIn: '7d' }),
+        access_token: issueVendorToken(id, vendor),
         role: 'VENDOR',
         created,
         vendor: { id, phone: vendor.phoneNumber ?? null, businessName: vendor.businessName },

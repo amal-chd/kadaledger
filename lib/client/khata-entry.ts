@@ -38,6 +38,7 @@ export async function postKhataEntry(
     try {
         res = await doFetch('/api/transactions', {
             method: 'POST',
+            signal: AbortSignal.timeout(30000),
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${opts.token ?? ''}`,
@@ -57,7 +58,9 @@ export async function postKhataEntry(
     }
 
     if (res.ok) {
-        return { ok: true, transaction: await res.json().catch(() => null), replayed: res.status === 200 };
+        const transaction = await res.json().catch(() => null);
+        if (!transaction?.id) return { ok: false, error: 'Entry not confirmed. Retry this same entry to check it.', retryable: true };
+        return { ok: true, transaction, replayed: res.status === 200 };
     }
     const message = await res.json().then((b: { error?: string }) => b?.error).catch(() => undefined);
     if (res.status === 400 || res.status === 404 || res.status === 409) {

@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -90,6 +91,9 @@ class CustomerDetailScreen extends ConsumerWidget {
                           !d.customer.balance.isPositive
                       ? null
                       : () => _remind(context, ref, d.customer),
+                  onInvoice: () => context.push(
+                    '/invoices/new?customer=${Uri.encodeComponent(d.customer.id)}',
+                  ),
                   onStatement: () => shareStatement(
                     context,
                     ref,
@@ -315,7 +319,7 @@ class CustomerDetailScreen extends ConsumerWidget {
       builder: (ctx) => AlertDialog(
         title: Text('Delete ${c.name}?'),
         content: const Text(
-          'The balance is settled. This removes the customer and their entry history from this list.',
+          'The balance is settled. The contact will be removed. Entries and notes stay in reports under Removed customer.',
         ),
         actions: [
           TextButton(
@@ -379,11 +383,13 @@ class _BalanceCard extends StatelessWidget {
     required this.onCall,
     required this.onRemind,
     required this.onStatement,
+    required this.onInvoice,
   });
   final Customer c;
   final VoidCallback? onCall;
   final VoidCallback? onRemind;
   final VoidCallback onStatement;
+  final VoidCallback onInvoice;
 
   @override
   Widget build(BuildContext context) {
@@ -459,6 +465,15 @@ class _BalanceCard extends StatelessWidget {
                   icon: Icons.chat_rounded,
                   label: 'Remind',
                   onTap: onRemind,
+                ),
+              ),
+              Expanded(
+                child: RoundAction(
+                  key: const Key('detail.invoice'),
+                  onInk: true,
+                  icon: Icons.receipt_long_rounded,
+                  label: 'Invoice',
+                  onTap: onInvoice,
                 ),
               ),
               Expanded(

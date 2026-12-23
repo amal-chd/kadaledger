@@ -104,6 +104,7 @@ Future<T?> showGlassSheet<T>({
         backgroundColor: Colors.transparent,
         elevation: 0,
         insetPadding: const EdgeInsets.all(24),
+        constraints: const BoxConstraints(maxWidth: 520),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: _SheetSurface(

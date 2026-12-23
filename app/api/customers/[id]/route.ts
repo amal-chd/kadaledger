@@ -2,7 +2,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { GstInputError, parseTaxIdentity } from '@/lib/gst/gst';
 import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
-import { vendorLedgerLocked } from '@/lib/ledger/outbox';
+import { partyMoney } from '@/lib/ledger/balances';
 import { parseCreditLimit, parseDueDate, TransactionInputError } from '@/lib/ledger/party-entries';
 import { getJwtPayload } from '@/lib/auth';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
@@ -16,6 +16,7 @@ export async function GET(
 ) {
     try {
         const { id } = await params;
+        if (!id || id.includes('/')) return NextResponse.json({ error: 'Invalid customer' }, { status: 400 });
         const user = await getJwtPayload();
         if (!user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -64,12 +65,14 @@ export async function PATCH(
 ) {
     try {
         const { id } = await params;
+        if (!id || id.includes('/')) return NextResponse.json({ error: 'Invalid customer' }, { status: 400 });
         const user = await getJwtPayload();
         if (!user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const body = await req.json();
+        const body = await req.json().catch(() => null);
+        if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
         const name = typeof body?.name === 'string' ? body.name.trim() : undefined;
         const rawPhoneNumber = typeof body?.phoneNumber === 'string' ? body.phoneNumber.trim() : undefined;
         const phoneNumber = rawPhoneNumber !== undefined ? normalizePhone(rawPhoneNumber) : undefined;
@@ -88,21 +91,7 @@ export async function PATCH(
 
         if (name !== undefined) updateData.name = name || null;
         if (phoneNumber !== undefined) {
-            if (phoneNumber) {
-                const duplicateSnapshot = await db
-                    .collection('vendors')
-                    .doc(user.sub)
-                    .collection('customers')
-                    .where('phoneSearchKey', '==', phoneNumber)
-                    .limit(2)
-                    .get();
-
-                const duplicateFound = duplicateSnapshot.docs.some((doc) => doc.id !== id);
-                if (duplicateFound) {
-                    return NextResponse.json({ error: 'Customer with this phone number already exists' }, { status: 400 });
-                }
-            }
-
+            if (rawPhoneNumber && !phoneNumber) return NextResponse.json({ error: 'Enter a valid phone number' }, { status: 400 });
             updateData.phoneNumber = phoneNumber || null;
             updateData.phoneSearchKey = phoneNumber || null;
         }
@@ -119,10 +108,23 @@ export async function PATCH(
             throw e;
         }
 
-        await customerRef.update(updateData);
-
-        const updatedDoc = await customerRef.get();
-        return NextResponse.json(updatedDoc.data());
+        if (name && name.length > 120) return NextResponse.json({ error: 'Name must be at most 120 characters' }, { status: 400 });
+        const result = await db.runTransaction(async t => {
+            const current = await t.get(customerRef);
+            if (!current.exists) return { error: 'Customer not found', status: 404 };
+            if ((name !== undefined || phoneNumber !== undefined) &&
+                !(name ?? current.get('name')) && !(phoneNumber === undefined ? current.get('phoneNumber') : phoneNumber)) {
+                return { error: 'Keep a name or a phone number', status: 400 };
+            }
+            if (phoneNumber) {
+                const matches = await t.get(customerRef.parent.where('phoneSearchKey', '==', phoneNumber).limit(2));
+                if (matches.docs.some(doc => doc.id !== id)) return { error: 'Customer with this phone number already exists', status: 409 };
+            }
+            t.update(customerRef, updateData);
+            return { data: { ...current.data(), ...updateData } };
+        });
+        if ('error' in result) return NextResponse.json({ error: result.error }, { status: result.status });
+        return NextResponse.json(serializeFirestoreData(result.data));
     } catch (error) {
         console.error('Update customer error:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -135,6 +137,7 @@ export async function DELETE(
 ) {
     try {
         const { id } = await params;
+        if (!id || id.includes('/')) return NextResponse.json({ error: 'Invalid customer' }, { status: 400 });
         const user = await getJwtPayload();
         if (!user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -144,68 +147,40 @@ export async function DELETE(
         const vendorRef = db.collection('vendors').doc(user.sub);
         const customerRef = vendorRef.collection('customers').doc(id);
 
-        // Ledger vendors: the ledger keeps the customer's history forever, so a
-        // customer may only be removed once they owe nothing. Check and delete
-        // the customer doc in one transaction so a credit can't land in between.
-        const vendorSnap = await vendorRef.get();
-        if (vendorLedgerLocked(vendorSnap.data())) {
-            const outcome = await db.runTransaction(async (t) => {
-                const [v, c] = await Promise.all([t.get(vendorRef), t.get(customerRef)]);
-                if (!c.exists) return 'NOT_FOUND' as const;
-                if (vendorLedgerLocked(v.data()) && Number(c.get('balance') || 0) !== 0) return 'HAS_BALANCE' as const;
-                t.delete(customerRef);
-                t.update(vendorRef, { totalCustomers: FieldValue.increment(-1) });
-                return 'DELETED' as const;
-            });
-            if (outcome === 'NOT_FOUND') {
-                return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
+        // Keep the business history used by reports and the outbox. Remove only the
+        // party and redundant display copies, under the same lock as the zero check.
+        const vendor = await vendorRef.get();
+        if (!vendor.exists) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        const currency = vendor.get('currency') || 'INR';
+        const outcome = await db.runTransaction(async t => {
+            const customer = await t.get(customerRef);
+            if (!customer.exists) return { status: 404, error: 'Customer not found' };
+            if (!partyMoney(customer.data()!, currency).isZero()) {
+                return { status: 409, error: 'Settle the outstanding balance or advance before removing this customer.' };
             }
-            if (outcome === 'HAS_BALANCE') {
-                return NextResponse.json(
-                    { error: 'This customer still has a balance. Record a payment or settle it before deleting.' },
-                    { status: 409 }
-                );
+            const [own, copies] = await Promise.all([
+                t.get(customerRef.collection('transactions').limit(221)),
+                t.get(vendorRef.collection('transactions').where('customerId', '==', id).limit(221)),
+            ]);
+            if (own.size > 220 || copies.size > 220) {
+                return { status: 409, error: 'This customer has a long history. Contact support for a safe archive.' };
             }
-            // Transaction docs are display copies; the ledger holds the record.
-            const txs = await customerRef.collection('transactions').listDocuments();
-            for (let i = 0; i < txs.length; i += 400) {
-                const b = db.batch();
-                txs.slice(i, i + 400).forEach(r => b.delete(r));
-                await b.commit();
-            }
-            return new NextResponse(null, { status: 204 });
-        }
+            const mirror = new Map(copies.docs.map(doc => [doc.id, doc]));
+            if (own.size !== copies.size || own.docs.some(doc => {
+                const copy = mirror.get(doc.id);
+                return !copy || copy.get('type') !== doc.get('type') || copy.get('amount') !== doc.get('amount') ||
+                    copy.get('amountMinor') !== doc.get('amountMinor') || copy.get('reversedBy') !== doc.get('reversedBy') ||
+                    copy.get('reversalOf') !== doc.get('reversalOf');
+            })) return { status: 409, error: 'Reconcile this customer’s history before removing them.' };
 
-        // Same rule as ledger vendors: never silently drop money someone owes (or has paid in advance).
-        const customerSnap = await customerRef.get();
-        if (!customerSnap.exists) {
-            return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
-        }
-        if (Math.round(Number(customerSnap.get('balance') || 0) * 100) !== 0) {
-            return NextResponse.json(
-                { error: 'This customer still has a balance. Record a payment or settle it before deleting.' },
-                { status: 409 }
-            );
-        }
-
-        // Their entries live in two places: under the customer and the vendor-wide copy.
-        const [own, mirror] = await Promise.all([
-            customerRef.collection('transactions').listDocuments(),
-            vendorRef.collection('transactions').where('customerId', '==', id).get(),
-        ]);
-        const refs = [...own, ...mirror.docs.map((d) => d.ref)];
-        for (let i = 0; i < refs.length; i += 400) {
-            const b = db.batch();
-            refs.slice(i, i + 400).forEach((r) => b.delete(r));
-            await b.commit();
-        }
-        await db.runTransaction(async (t) => {
-            const c = await t.get(customerRef);
-            if (!c.exists) return;
+            const removedAt = new Date();
+            for (const copy of copies.docs) t.update(copy.ref, { customer: null, customerRemoved: true, customerRemovedAt: removedAt });
+            for (const entry of own.docs) t.delete(entry.ref);
             t.delete(customerRef);
             t.update(vendorRef, { totalCustomers: FieldValue.increment(-1) });
+            return null;
         });
-
+        if (outcome) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
         return new NextResponse(null, { status: 204 });
     } catch (error) {
         console.error('Delete customer error:', error);

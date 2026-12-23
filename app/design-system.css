@@ -46,6 +46,11 @@
 .marketing-body > main:has([data-hero]) { padding-top: 0; }
 [data-hero] { padding-top: var(--header-h); }
 
+/* The marketing site is always light: headings that don't set a colour stay ink, even in dark mode. */
+.marketing { --color-foreground: var(--color-ink); }
+/* In-page links land below the floating header (and the features page's section bar). */
+.marketing [id] { scroll-margin-top: 9rem; }
+
 .font-display, .marketing h1, .marketing h2, .marketing h3, .marketing h4 {
   font-family: var(--font-display);
   text-wrap: balance;

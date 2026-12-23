@@ -1,5 +1,5 @@
 import { BookOpen, HelpCircle, KeyRound, LifeBuoy, ReceiptText, Rocket } from 'lucide-react';
-import { ClosingCta, FeatureCard, PageHero, Section, SectionHeader } from '@/components/marketing/ui';
+import { ClosingCta, FaqList, FeatureCard, PageHero, Section, SectionHeader, Steps } from '@/components/marketing/ui';
 
 export const metadata = {
     title: 'Help centre',
@@ -11,6 +11,13 @@ const steps: [string, string][] = [
     ['Add your business details', 'Settings → business name, UPI ID for pay links, and your GSTIN and address if you bill with GST.'],
     ['Add customers, suppliers and items', 'Add the people you give credit to, your wholesalers, and the items you sell with opening stock.'],
     ['Record and collect', 'Record credit and payments, issue invoices, and send WhatsApp reminders with a UPI link.'],
+];
+
+const answers: [string, string][] = [
+    ['How do I send a reminder with a UPI link?', 'Add your UPI ID in Settings once. Then open a customer who owes you and tap Remind; the message includes a link for the exact balance.'],
+    ['How do I start issuing GST invoices?', 'Add your GSTIN and business address in Settings. Every new invoice after that is a tax invoice with CGST and SGST, or IGST for another state.'],
+    ['I entered a wrong amount. How do I fix it?', 'Undo the entry from the customer’s history and record it again. The original stays visible, marked as undone.'],
+    ['How do I get a backup of my records?', 'On the web dashboard, open Settings to download your records as JSON or CSV, or save a backup to your Google Drive. You can also share a PDF statement for any customer.'],
 ];
 
 export default function ResourcesPage() {
@@ -31,15 +38,13 @@ export default function ResourcesPage() {
             </Section>
             <Section tone="muted">
                 <SectionHeader eyebrow="Quick start" title="Your first ten minutes" />
-                <ol className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                    {steps.map(([title, body], i) => (
-                        <li key={title} className="rounded-[28px] border border-slate-200 bg-white p-6">
-                            <span className="grid h-10 w-10 place-items-center rounded-full bg-ink font-display text-lg font-bold text-sun">{i + 1}</span>
-                            <h3 className="mt-5 font-display text-lg font-bold text-ink">{title}</h3>
-                            <p className="mt-2 text-[15px] leading-7 text-slate-600">{body}</p>
-                        </li>
-                    ))}
-                </ol>
+                <Steps className="mt-12" items={steps.map(([title, body]) => ({ title, body }))} />
+            </Section>
+            <Section>
+                <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+                    <SectionHeader eyebrow="Quick answers" title="Common questions" lead="The answers we give most often at support." />
+                    <FaqList items={answers} />
+                </div>
             </Section>
             <ClosingCta />
         </>
