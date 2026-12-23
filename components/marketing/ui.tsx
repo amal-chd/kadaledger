@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
-import { ArrowRight, Check, ChevronRight, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, ChevronRight, Plus, type LucideIcon } from 'lucide-react';
 
 /**
  * Kada product-family marketing system (same API as Sellix's components/marketing/ui.tsx).
@@ -124,7 +124,7 @@ export function buttonClasses(variant: ButtonVariant = 'primary', size: 'sm' | '
         ? cx('h-14 text-base', bubble ? 'pl-7 pr-2.5' : 'px-7')
         : size === 'sm' ? cx('h-10 text-sm', bubble ? 'pl-4 pr-1.5' : 'px-4') : cx('h-12 text-[15px]', bubble ? 'pl-6 pr-2' : 'px-6');
     return cx(
-        'group inline-flex items-center justify-center gap-3 rounded-full font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong focus-visible:ring-offset-2 disabled:opacity-50',
+        'group inline-flex items-center justify-center gap-3 whitespace-nowrap rounded-full font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong focus-visible:ring-offset-2 disabled:opacity-50',
         variant !== 'link' && sizing,
         variant === 'link' && 'gap-1.5 text-[15px]',
         buttonClass[variant],
@@ -373,6 +373,41 @@ export function LegalPage({ title, updated, children }: { title: string; updated
             </header>
             <Container className="py-14 sm:py-16"><div className="prose-kada mx-auto max-w-3xl">{children}</div></Container>
         </div>
+    );
+}
+
+/** Questions that open in place, with a + that turns into ×. Native <details>, so no JS. */
+export function FaqList({ items, className }: { items: [string, ReactNode][]; className?: string }) {
+    return (
+        <div className={cx('divide-y divide-slate-200/80 rounded-[28px] border border-slate-200/80 bg-white', className)}>
+            {items.map(([question, answer]) => (
+                <details key={question} className="group px-6 py-1 sm:px-7 [&_summary::-webkit-details-marker]:hidden">
+                    <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 py-4 font-display text-lg font-semibold text-ink">
+                        {question}
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-strong transition-transform duration-200 group-open:rotate-45" aria-hidden="true">
+                            <Plus className="h-4 w-4" strokeWidth={2.5} />
+                        </span>
+                    </summary>
+                    <div className="-mt-1 pb-5 pr-12 text-[15px] leading-7 text-slate-600">{answer}</div>
+                </details>
+            ))}
+        </div>
+    );
+}
+
+/** Numbered steps joined by a line on wide screens. */
+export function Steps({ items, dark, className }: { items: { title: string; body: ReactNode }[]; dark?: boolean; className?: string }) {
+    return (
+        <ol className={cx('relative grid gap-8 md:gap-6', items.length === 4 ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3', className)}>
+            <span aria-hidden="true" className={cx('absolute left-6 right-6 top-6 hidden h-px md:block', items.length === 4 && 'md:hidden lg:block', dark ? 'bg-white/15' : 'bg-gradient-to-r from-brand-wash via-brand-wash to-transparent')} />
+            {items.map(({ title, body }, i) => (
+                <li key={title} className="relative">
+                    <span className={cx('relative grid h-12 w-12 place-items-center rounded-full font-display text-lg font-bold ring-8', dark ? 'bg-sun text-ink ring-ink' : 'bg-ink text-sun ring-white')}>{i + 1}</span>
+                    <h3 className={cx('mt-5 font-display text-xl font-bold tracking-tight', dark ? 'text-white' : 'text-ink')}>{title}</h3>
+                    <p className={cx('mt-2 text-[15px] leading-7', dark ? 'text-slate-300' : 'text-slate-600')}>{body}</p>
+                </li>
+            ))}
+        </ol>
     );
 }
 

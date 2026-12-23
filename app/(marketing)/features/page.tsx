@@ -1,9 +1,10 @@
+import Image from 'next/image';
 import {
     BarChart3, BookOpenCheck, Boxes, CalendarClock, Camera, Globe2, KeyRound, Lock, QrCode, Receipt,
     ReceiptText, Smartphone, Truck, Undo2, Users,
 } from 'lucide-react';
 import {
-    ClosingCta, CtaPair, Eyebrow, FeatureCard, JsonLd, MediaPanel, PageHero, Screenshot, Section, SectionHeader, ShowcaseRow,
+    CheckList, ClosingCta, CtaPair, Eyebrow, FeatureCard, JsonLd, MediaPanel, PageHero, Screenshot, Section, SectionHeader, ShowcaseRow,
 } from '@/components/marketing/ui';
 
 export const metadata = {
@@ -36,6 +37,11 @@ const more = [
     { icon: Globe2, title: 'International-ready money', body: 'Amounts are kept in exact minor units with each currency’s decimal rules (INR, AED, KWD…).' },
 ];
 
+const jump: [string, string][] = [
+    ['Customers', 'customers'], ['Suppliers', 'suppliers'], ['Reminders', 'reminders'], ['Statements', 'statements'],
+    ['GST invoices', 'invoices'], ['Inventory', 'inventory'], ['Security', 'security'], ['Phone and web', 'apps'],
+];
+
 const comingNext = ['Works offline', 'Hindi, Malayalam, Tamil and Arabic', 'Automatic reminders on the due date', 'Credit notes and e-invoicing (IRN)', 'Staff accounts with permissions'];
 
 export default function FeaturesPage() {
@@ -50,6 +56,14 @@ export default function FeaturesPage() {
                 actions={<CtaPair primaryLabel="Start free" secondaryLabel="See pricing" secondaryHref="/pricing" />}
                 media={<MediaPanel><Screenshot src="/screens/app-home.webp" alt="Kada Ledger home screen with balances and overdue customers" width={660} height={1434} chrome="phone" priority /></MediaPanel>}
             />
+
+            <nav aria-label="On this page" className="sticky top-[4.75rem] z-20 border-y border-slate-200/70 bg-white/85 backdrop-blur-md">
+                <ul className="mx-auto flex max-w-7xl gap-2 overflow-x-auto px-5 py-3 [scrollbar-width:none] sm:px-8">
+                    {jump.map(([label, id]) => (
+                        <li key={id}><a href={`#${id}`} className="block whitespace-nowrap rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold text-ink transition hover:bg-brand-soft hover:text-brand-deep">{label}</a></li>
+                    ))}
+                </ul>
+            </nav>
 
             <Section>
                 <div className="space-y-24 sm:space-y-32">
@@ -103,20 +117,22 @@ export default function FeaturesPage() {
             </Section>
 
             <Section id="apps">
-                <div className="grid items-center gap-12 lg:grid-cols-2">
-                    <SectionHeader eyebrow="Phone and web" title="One account, the same numbers everywhere"
-                        lead="Use the app at the counter and the web dashboard at your desk. Balances, invoices and stock are the same on both." />
-                    <div className="grid grid-cols-3 gap-4">
-                        {[
-                            { icon: Smartphone, label: 'iPhone' }, { icon: Smartphone, label: 'Android' }, { icon: Globe2, label: 'Web' },
-                            { icon: Users, label: 'Customers' }, { icon: Truck, label: 'Suppliers' }, { icon: ReceiptText, label: 'Invoices' },
-                            { icon: Boxes, label: 'Stock' }, { icon: CalendarClock, label: 'Due dates' }, { icon: QrCode, label: 'UPI' },
-                        ].map(({ icon: Icon, label }) => (
-                            <div key={label} className="flex flex-col items-center gap-2 rounded-[24px] border border-slate-200 bg-white p-5 text-center">
-                                <Icon className="h-6 w-6 text-brand" aria-hidden="true" />
-                                <span className="text-sm font-medium text-ink">{label}</span>
-                            </div>
-                        ))}
+                <div className="grid items-center gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
+                    <div>
+                        <SectionHeader eyebrow="Phone and web" title="One account, the same numbers everywhere"
+                            lead="Use the app at the counter and the web dashboard at your desk. Balances, invoices and stock are the same on both." />
+                        <CheckList className="mt-8" items={[
+                            'Sign in with the same phone number on both',
+                            'Record at the counter, bill and report on the web',
+                            'Changes show on the other device as soon as you’re online',
+                        ]} />
+                        <CtaPair className="mt-9" primaryLabel="Start free on web" secondaryLabel="Get the Android app" secondaryHref="https://play.google.com/store/apps/details?id=com.thekadaledger.app" />
+                    </div>
+                    <div className="relative pb-8">
+                        <Screenshot src="/screens/web-inventory.webp" alt="Kada Ledger web dashboard with inventory" width={2000} height={1250} url="ledger.thekada.in/dashboard" sizes="(min-width: 1024px) 620px, 94vw" />
+                        <div className="absolute -bottom-2 right-4 w-[26%] min-w-[5rem] overflow-hidden rounded-[13%] border-[4px] border-ink bg-ink shadow-2xl sm:right-8">
+                            <Image src="/screens/app-home.webp" alt="Kada Ledger app home screen" width={660} height={1434} sizes="180px" />
+                        </div>
                     </div>
                 </div>
             </Section>
