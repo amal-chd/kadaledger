@@ -31,9 +31,9 @@ class InkHero extends StatelessWidget {
         borderRadius: shape,
         boxShadow: [
           BoxShadow(
-            color: KadaColors.ink.withValues(alpha: 0.22),
-            blurRadius: 28,
-            offset: const Offset(0, 14),
+            color: KadaColors.ink.withValues(alpha: 0.12),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
           ),
         ],
       ),

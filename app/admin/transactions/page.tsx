@@ -1,5 +1,7 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { formatMoney } from '@/lib/client/reminder';
+import { toCsv } from '@/lib/backup/format';
+import { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, ArrowUpRight, ArrowDownLeft, Search } from 'lucide-react';
 import { safeFormatDate } from '@/lib/safe-date';
 
@@ -10,13 +12,18 @@ export default function TransactionsPage() {
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
 
+    const [error, setError] = useState('');
+    const request = useRef(0);
     const fetchTransactions = async () => {
+        const current = ++request.current;
+        setError('');
         setLoading(true);
         try {
             const token = localStorage.getItem('admin_token');
             if (!token) {
                 setTransactions([]);
                 setTotalPages(1);
+                setError('Sign in to view transactions.');
                 return;
             }
             const res = await fetch(`/api/admin/transactions?page=${page}&limit=15`, {
@@ -25,17 +32,16 @@ export default function TransactionsPage() {
 
             if (res.ok) {
                 const data = await res.json();
+                if (current !== request.current) return;
                 setTransactions(data.data);
-                setTotalPages(data.meta.pages);
-            } else {
-                console.error('Failed to fetch transactions status:', res.status);
-                setTransactions([]);
-            }
-        } catch (error) {
-            console.error('Failed to fetch transactions', error);
+                setTotalPages(Math.max(1, data.meta.pages));
+            } else throw new Error('Request failed');
+        } catch {
+            if (current !== request.current) return;
+            setError('Could not load transactions.');
             setTransactions([]);
         } finally {
-            setLoading(false);
+            if (current === request.current) setLoading(false);
         }
     };
 
@@ -55,15 +61,9 @@ export default function TransactionsPage() {
 
     const exportTransactions = () => {
         if (!filteredTransactions.length) return;
-        const header = ['Date', 'Vendor', 'Customer', 'Type', 'Amount'];
-        const rows = filteredTransactions.map((t) => [
-            `"${new Date(t.date).toLocaleString()}"`,
-            `"${String(t.vendor?.businessName || '').replaceAll('"', '""')}"`,
-            `"${String(t.customer?.name || '').replaceAll('"', '""')}"`,
-            `"${String(t.type || '')}"`,
-            Number(t.amount || 0),
-        ]);
-        const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+        const csv = toCsv(['Date', 'Business', 'Customer', 'Type', 'Currency', 'Amount', 'Reversal of', 'Undone by'],
+            filteredTransactions.map(t => [t.date, t.vendor?.businessName, t.customerRemoved ? 'Removed customer' : t.customer?.name,
+                t.type, t.vendor?.currency || 'INR', t.amount, t.reversalOf, t.reversedBy]));
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -81,20 +81,23 @@ export default function TransactionsPage() {
                     <p className="text-slate-400">View all credit and payment records across the platform.</p>
                 </div>
                 <button
+                    disabled={loading || !!error || !filteredTransactions.length}
                     onClick={exportTransactions}
                     className="px-4 py-2 border border-white/10 text-slate-300 rounded-xl hover:bg-white/5 transition-colors"
                 >
-                    Export CSV
+                    Export filtered page
                 </button>
             </div>
 
+            {error && <p role="alert">{error} <button className="underline" onClick={fetchTransactions}>Retry</button></p>}
             <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
                 <input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     className="w-full bg-[#0B0F19] border border-white/10 rounded-xl pl-10 pr-3 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                    placeholder="Search by vendor, customer, or type..."
+                    aria-label="Filter this page by vendor, customer or type"
+                    placeholder="Filter this page by vendor, customer or type"
                 />
             </div>
 
@@ -144,12 +147,12 @@ export default function TransactionsPage() {
                                                 }
                                             `}>
                                                 {t.type === 'CREDIT' ? <ArrowUpRight size={14} /> : <ArrowDownLeft size={14} />}
-                                                {t.type === 'CREDIT' ? 'Credit Given' : 'Payment Received'}
+                                                {t.reversalOf ? 'Reversal' : t.reversedBy ? 'Undone' : t.type === 'CREDIT' ? 'Credit given' : 'Payment received'}
                                             </span>
                                         </td>
                                         <td className={`px-6 py-4 text-right font-mono font-bold ${t.type === 'CREDIT' ? 'text-red-400' : 'text-emerald-400'
                                             }`}>
-                                            ₹{t.amount?.toLocaleString()}
+                                            {formatMoney(t.amount, t.vendor?.currency)}
                                         </td>
                                     </tr>
                                 ))

@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { SUPPORTED_CURRENCIES } from '@/lib/accounting/money';
+import { isValidTimeZone } from '@/lib/time-context';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { getJwtPayload } from '@/lib/auth';
 import { parseUpiId } from '@/lib/ledger/party-entries';
@@ -116,8 +118,32 @@ export async function PATCH(req: Request) {
             updateData.invoicePrefix = prefix;
         }
         if (body?.invoiceRoundOff !== undefined) updateData.invoiceRoundOff = body.invoiceRoundOff === true;
+        if (body?.timezone !== undefined) {
+            const zone = typeof body.timezone === 'string' ? body.timezone.trim() : '';
+            if (!zone || zone.length > 64 || !isValidTimeZone(zone)) return NextResponse.json({ error: 'Choose a valid time zone', field: 'timezone' }, { status: 400 });
+            updateData.timezone = zone;
+        }
 
         const db = firebaseAdmin.firestore();
+        if (body?.currency !== undefined) {
+            const code = typeof body.currency === 'string' ? body.currency.trim().toUpperCase() : '';
+            if (!SUPPORTED_CURRENCIES[code]) return NextResponse.json({ error: 'Choose a supported currency', field: 'currency' }, { status: 400 });
+            const vendorRef = db.collection('vendors').doc(user.sub);
+            // Amounts are stored in the business currency. Changing it after
+            // anything is recorded would silently restate those amounts.
+            const blocked = await db.runTransaction(async t => {
+                const current = await t.get(vendorRef);
+                if (String(current.get('currency') || 'INR').toUpperCase() === code) return false;
+                const used = await Promise.all(['transactions', 'invoices', 'suppliers', 'expenses', 'items', 'supplier_bills']
+                    .map(name => t.get(vendorRef.collection(name).limit(1))));
+                if (used.some(result => !result.empty)) return true;
+                t.update(vendorRef, { currency: code, updatedAt: new Date() });
+                return false;
+            });
+            if (blocked) {
+                return NextResponse.json({ error: 'The currency can only be changed before you record anything.', field: 'currency' }, { status: 409 });
+            }
+        }
         await db.collection('vendors').doc(user.sub).update(updateData);
         const v = (await db.collection('vendors').doc(user.sub).get()).data() || {};
 

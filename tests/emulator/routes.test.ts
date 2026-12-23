@@ -298,7 +298,7 @@ describe('DELETE /api/customers/:id (non-ledger vendors)', () => {
         expect(await customer(v, 'c1')).toBeDefined();
     });
 
-    test('a settled customer is deleted with every copy of their entries', async () => {
+    test('a settled customer is removed but the business retains both financial entries without the contact snapshot', async () => {
         const v = await seedVendor();
         await postTransaction(txReq({ customerId: 'c1', type: 'CREDIT', amount: 30 }));
         await postTransaction(txReq({ customerId: 'c1', type: 'PAYMENT', amount: 30 }));
@@ -306,6 +306,11 @@ describe('DELETE /api/customers/:id (non-ledger vendors)', () => {
         expect((await del()).status).toBe(204);
         expect(await customer(v, 'c1')).toBeUndefined();
         expect(await count(`vendors/${v}/customers/c1/transactions`)).toBe(0);
-        expect(await count(`vendors/${v}/transactions`)).toBe(0);
+        const history = await db().collection(`vendors/${v}/transactions`).get();
+        expect(history.size).toBe(2);
+        expect(history.docs.map(d => d.get('type')).sort()).toEqual(['CREDIT', 'PAYMENT']);
+        for (const row of history.docs) expect(row.data()).toMatchObject({
+            amountMinor: '3000', customerId: 'c1', customer: null, customerRemoved: true,
+        });
     });
 });

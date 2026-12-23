@@ -132,6 +132,7 @@ class _GstFormState extends ConsumerState<_GstForm> {
           decoration: InputDecoration(
             labelText: 'State',
             helperText: fromGstin != null ? 'Taken from your GSTIN' : null,
+            helperMaxLines: 2,
           ),
           items: [
             for (final e in gstStates.entries)
@@ -166,6 +167,7 @@ class _GstFormState extends ConsumerState<_GstForm> {
           decoration: InputDecoration(
             labelText: 'Invoice number prefix',
             counterText: '',
+            helperMaxLines: 3,
             helperText:
                 'Numbers look like ${_prefix.text.isEmpty ? 'INV' : _prefix.text.toUpperCase()}/26-27/0001 and restart each April',
           ),

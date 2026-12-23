@@ -46,89 +46,114 @@ class ItemDetailScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.only(bottom: Space.xxl),
               children: [
-                Container(
-                  margin: const EdgeInsets.all(Space.l),
-                  padding: const EdgeInsets.all(Space.xl),
-                  decoration: BoxDecoration(
-                    color: i.lowStock
-                        ? t.colorScheme.warningColor.withValues(alpha: 0.1)
-                        : t.colorScheme.panel,
-                    borderRadius: BorderRadius.circular(Corner.hero),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.l,
+                    Space.xs,
+                    Space.l,
+                    0,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        i.trackStock ? 'In stock' : 'Service',
-                        style: t.textTheme.titleSmall?.copyWith(
-                          color: t.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      if (i.trackStock) ...[
+                  child: InkHero(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          '${fmtQty(i.stock)} ${i.unit}',
-                          key: const Key('item.stock'),
-                          style: t.textTheme.displaySmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -1.2,
+                          i.trackStock ? 'In stock' : 'Service',
+                          style: t.textTheme.bodyLarge?.copyWith(
+                            color: InkHero.muted,
                           ),
                         ),
-                        if (i.lowStock)
+                        if (i.trackStock)
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              '${fmtQty(i.stock)} ${i.unit}',
+                              key: const Key('item.stock'),
+                              maxLines: 1,
+                              style: t.textTheme.displaySmall?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -1.2,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          )
+                        else
                           Text(
-                            'Low — alert at ${fmtQty(i.lowStockAlert ?? 0)}',
-                            style: TextStyle(
-                              color: t.colorScheme.warningColor,
-                              fontWeight: FontWeight.w600,
+                            'No stock is tracked for services.',
+                            style: t.textTheme.titleMedium?.copyWith(
+                              color: Colors.white,
                             ),
                           ),
-                      ] else
-                        const Text('No stock is tracked for services.'),
-                      const SizedBox(height: Space.m),
-                      Wrap(
-                        spacing: Space.l,
-                        runSpacing: Space.xs,
-                        children: [
-                          if (i.hsn != null) Text('HSN ${i.hsn}'),
-                          Text('GST ${fmtQty(i.gstRate)}%'),
-                          if (i.salePrice != null)
-                            Text('Sells at ${i.salePrice!.format()}'),
-                          if (i.purchasePrice != null)
-                            Text('Buys at ${i.purchasePrice!.format()}'),
-                        ],
-                      ),
-                      if (i.trackStock) ...[
-                        const SizedBox(height: Space.l),
-                        Row(
+                        const SizedBox(height: Space.s),
+                        Wrap(
+                          spacing: Space.s,
+                          runSpacing: Space.xs,
                           children: [
-                            Expanded(
-                              child: FilledButton.icon(
-                                key: const Key('item.stockIn'),
-                                onPressed: () => _move(context, i, 'PURCHASE'),
-                                icon: const Icon(Icons.add_rounded),
-                                label: const Text('Stock in'),
+                            if (i.lowStock)
+                              HeroPill(
+                                'Low · alert at ${fmtQty(i.lowStockAlert ?? 0)}',
+                                icon: Icons.warning_amber_rounded,
+                                color: InkHero.warning,
                               ),
-                            ),
-                            const SizedBox(width: Space.m),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                key: const Key('item.adjust'),
-                                onPressed: () =>
-                                    _move(context, i, 'ADJUST_OUT'),
-                                icon: const Icon(Icons.tune_rounded),
-                                label: const Text('Adjust'),
-                              ),
-                            ),
+                            if (i.hsn != null) HeroPill('HSN ${i.hsn}'),
+                            HeroPill('GST ${fmtQty(i.gstRate)}%'),
                           ],
                         ),
+                        if (i.salePrice != null || i.purchasePrice != null) ...[
+                          const SizedBox(height: Space.l),
+                          HeroFigures([
+                            ('Sale price', Text(i.salePrice?.format() ?? '—')),
+                            (
+                              'Purchase price',
+                              Text(i.purchasePrice?.format() ?? '—'),
+                            ),
+                          ]),
+                        ],
+                        if (i.trackStock) ...[
+                          const SizedBox(height: 18),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: RoundAction(
+                                  key: const Key('item.stockIn'),
+                                  onInk: true,
+                                  icon: Icons.add_rounded,
+                                  label: 'Stock in',
+                                  onTap: () => _move(context, i, 'PURCHASE'),
+                                ),
+                              ),
+                              Expanded(
+                                child: RoundAction(
+                                  key: const Key('item.adjust'),
+                                  onInk: true,
+                                  icon: Icons.tune_rounded,
+                                  label: 'Adjust',
+                                  onTap: () => _move(context, i, 'ADJUST_OUT'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
                 const SectionHeader('Stock history'),
                 if (d.movements.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(Space.l),
-                    child: Text('No movements yet.'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.l),
+                    child: Text(
+                      i.trackStock
+                          ? 'No stock movements yet. Stock in, adjustments and sales on invoices show here.'
+                          : 'Services have no stock movements.',
+                      style: t.textTheme.bodyMedium?.copyWith(
+                        color: t.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   )
                 else
                   Panel(

@@ -1,3 +1,7 @@
+import { Money } from '@/lib/accounting/money';
+import { partyMoney } from '@/lib/ledger/balances';
+import { periodEntries } from '@/lib/ledger/period';
+import { activityMinor } from '@/lib/ledger/activity';
 import { NextResponse } from 'next/server';
 import { getJwtSecret } from '@/lib/jwt-secret';
 import { databaseUnavailableBody, firebaseAdmin, isDatabaseConfigured, isUsingFirestoreEmulator } from '@/lib/firebase-admin';
@@ -41,22 +45,35 @@ export async function GET(req: Request) {
         const now = new Date();
         const todayKey = getLocalDateKey(now, timeContext);
         const { start, end } = getUtcRangeForLocalDates(todayKey, todayKey, timeContext);
-        let totalCustomers = 0, totalPending = 0, todaysCount = 0, todaysVolume = 0;
+        let totalCustomers = 0, todaysCount = 0, withCustomers = 0, activeLedgersToday = 0;
+        const totals = new Map<string, { pending: bigint; volume: bigint }>();
         let activeTrials = 0, activePaid = 0, activeFree = 0, newVendors = 0, converted = 0;
         const vendors = vendorsSnapshot.docs;
         for (let offset = 0; offset < vendors.length; offset += 12) {
             await Promise.all(vendors.slice(offset, offset + 12).map(async doc => {
-                const [customers, transactions, legacy] = await Promise.all([
-                    doc.ref.collection('customers').select('balance').get(),
-                    doc.ref.collection('transactions').where('date', '>=', start).where('date', '<=', end).select('amount').get(),
-                    doc.ref.collection('transactions').where('date', '>=', start.toISOString()).where('date', '<=', end.toISOString()).select('amount').get(),
+                const currency = String(doc.get('currency') || 'INR').toUpperCase();
+                const [customers, transactions] = await Promise.all([
+                    doc.ref.collection('customers').select('balance', 'balanceMinor', 'currentBalance').get(),
+                    periodEntries(doc.ref.collection('transactions').select('date', 'type', 'amount', 'amountMinor', 'reversedBy', 'reversalOf'), start, end),
                 ]);
                 totalCustomers += customers.size;
-                for (const row of customers.docs) totalPending += Number(row.get('balance')) || 0;
-                todaysCount += transactions.size + legacy.size;
-                for (const row of [...transactions.docs, ...legacy.docs]) todaysVolume += Number(row.get('amount')) || 0;
+                if (customers.size) withCustomers++;
+                const sums = totals.get(currency) ?? { pending: 0n, volume: 0n };
+                for (const row of customers.docs) sums.pending += partyMoney(row.data(), currency).amount;
+                const activity = activityMinor(transactions, currency);
+                todaysCount += activity.count;
+                if (activity.count) activeLedgersToday++;
+                sums.volume += activity.credit + activity.payment;
+                totals.set(currency, sums);
             }));
         }
+        const byCurrency = [...totals].sort(([a], [b]) => a.localeCompare(b)).map(([currency, sums]) => ({
+            currency,
+            totalPending: new Money(sums.pending, currency).toMajor(),
+            todaysVolume: new Money(sums.volume, currency).toMajor(),
+        }));
+        const totalPending = byCurrency.length > 1 ? null : byCurrency[0]?.totalPending ?? 0;
+        const todaysVolume = byCurrency.length > 1 ? null : byCurrency[0]?.todaysVolume ?? 0;
         const recentVendors = vendors.map(doc => {
             const v = doc.data();
             const createdAt = billingDate(v.createdAt);
@@ -76,7 +93,7 @@ export async function GET(req: Request) {
             .orderBy('createdAt', 'desc')
             .limit(50)
             .get();
-        const devicesSnapshot = await db.collection('devices').get();
+        const devicesSnapshot = await db.collection('devices').count().get();
         const campaigns = campaignsSnapshot.docs.map((doc) => doc.data() as any);
         const pushSent = campaigns.reduce((sum: number, c: any) => sum + Number(c.sentCount || 0), 0);
         const pushFailed = campaigns.reduce((sum: number, c: any) => sum + Number(c.failureCount || 0), 0);
@@ -86,7 +103,7 @@ export async function GET(req: Request) {
             overview: {
                 totalVendors,
                 totalCustomers,
-                totalPending,
+                withCustomers, activeLedgersToday, byCurrency, totalPending,
                 todaysVolume,
                 todaysCount,
                 activeTrials, activeFree, newVendors, converted,
@@ -96,7 +113,7 @@ export async function GET(req: Request) {
                 totalCampaigns: campaignsSnapshot.size,
                 sentCount: pushSent,
                 failedCount: pushFailed,
-                activeDevices: devicesSnapshot.size
+                activeDevices: devicesSnapshot.data().count
             },
             recentVendors,
         }));

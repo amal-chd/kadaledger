@@ -262,12 +262,38 @@ class _EntrySheetState extends ConsumerState<EntrySheet> {
                 errorText: problem,
               ),
             ),
+            // Settling up is the most common payment: one tap fills it in.
+            if (!isCredit && widget.party.balance.isPositive)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: Space.s),
+                  child: ActionChip(
+                    key: const Key('entry.fullBalance'),
+                    avatar: const Icon(Icons.done_all_rounded, size: 18),
+                    label: Text(
+                      'Full balance ${widget.party.balance.format()}',
+                    ),
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            _amount.text = widget.party.balance
+                                .toDecimalString();
+                            _changed();
+                          },
+                  ),
+                ),
+              ),
             const SizedBox(height: Space.m),
             TextField(
               controller: _note,
               enabled: !_busy,
               maxLength: 200,
               textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) {
+                if (_parsed != null && _amountProblem() == null) _save();
+              },
               onChanged: (_) => setState(() => _error = null),
               decoration: const InputDecoration(
                 labelText: 'Note (optional)',

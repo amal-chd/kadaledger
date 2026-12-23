@@ -36,7 +36,7 @@ export function RecordEntry({ entry: e, payment, icon: Icon, title, amount, onUn
                 {children}
             </div>
             <div className="flex shrink-0 flex-col items-end">
-                <EntryAmount payment={payment} undone={!!e.reversedBy}>{amount}</EntryAmount>
+                <EntryAmount payment={payment} undone={!!e.reversedBy || !!e.reversalOf}>{amount}</EntryAmount>
                 {onUndo && !e.reversedBy && !e.reversalOf && <button type="button" onClick={onUndo} className="-mr-2 !min-h-8 rounded-lg px-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10">Undo</button>}
             </div>
         </li>

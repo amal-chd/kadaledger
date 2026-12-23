@@ -1,5 +1,7 @@
 'use client';
 
+import { legacyMoney, partyMoney } from '@/lib/ledger/balances';
+
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -31,11 +33,10 @@ export default function CustomerDetail({ id, back, onDeleted }: { id: string; ba
     const { addEntry } = useQuickAdd();
     const [profile, setProfile] = useState<{ businessName?: string; upiId?: string | null; currency?: string }>({});
 
-    const load = useCallback(() => api(`/api/customers/${encodeURIComponent(id)}`)
-        .then((customer) => { setLoaded({ id, customer }); setError(null); })
+    const load = useCallback(() => Promise.all([api(`/api/customers/${encodeURIComponent(id)}`), api('/api/vendor/profile')])
+        .then(([customer, profile]) => { setProfile(profile); setLoaded({ id, customer }); setError(null); })
         .catch((e) => setError(e.message)), [id]);
     useEffect(() => { load(); }, [load, refreshTrigger]);
-    useEffect(() => { api('/api/vendor/profile').then(setProfile).catch(() => undefined); }, []);
 
     // A record still loading must not show the one that was open before it.
     const customer = loaded?.id === id ? loaded.customer : null;
@@ -45,10 +46,10 @@ export default function CustomerDetail({ id, back, onDeleted }: { id: string; ba
     const currency = profile.currency || 'INR';
     const money = (n: number) => formatMoney(n, currency);
     const name = customer.name || 'Unnamed customer';
-    const balance = Math.round(Number(customer.balance || 0) * 100);
+    const balance = partyMoney(customer, currency).toMajor();
     const phone = String(customer.phoneNumber || '').trim();
     const due = balance > 0 ? dueStatus(customer.dueDate) : null;
-    const limit = Math.round(Number(customer.creditLimit || 0) * 100);
+    const limit = legacyMoney(customer.creditLimit, currency).toMajor();
     const over = limit > 0 && balance > limit;
     const used = limit > 0 && balance > 0 ? Math.min(1, balance / limit) : 0;
     const entries: any[] = customer.transactions ?? [];
@@ -65,8 +66,8 @@ export default function CustomerDetail({ id, back, onDeleted }: { id: string; ba
         }
     };
     const remove = async () => {
-        if (balance !== 0) return toast.error(balance > 0 ? `${name} still owes ${money(balance / 100)}. Record the payment first, then delete.` : `${name} has an advance of ${money(-balance / 100)}. Settle it first, then delete.`);
-        if (!await confirm({ title: `Delete ${name}?`, body: 'Their entry history goes too. This cannot be undone.', action: 'Delete', danger: true })) return;
+        if (balance !== 0) return toast.error(balance > 0 ? `${name} still owes ${money(balance)}. Record the payment first, then delete.` : `${name} has an advance of ${money(-balance)}. Settle it first, then delete.`);
+        if (!await confirm({ title: `Delete ${name}?`, body: 'The contact will be removed. Entries and notes stay in reports under Removed customer.', action: 'Delete', danger: true })) return;
         try {
             await api(`/api/customers/${encodeURIComponent(id)}`, { method: 'DELETE' });
             markRemoved(id);
@@ -84,7 +85,7 @@ export default function CustomerDetail({ id, back, onDeleted }: { id: string; ba
                 method: 'POST', headers: getDeviceTimeHeaders(), json: { customerId: id, startDate: '2000-01-01', endDate: getLocalDateInputValue() },
             });
             await downloadStatement({
-                title: 'Customer statement', name, phone, balance: balance / 100, currency,
+                title: 'Customer statement', name, phone, balance: balance, currency,
                 status: balance > 0 ? 'to collect' : balance < 0 ? 'advance received' : 'settled',
                 lines: (report.transactions ?? []).map((tx) => ({ date: tx.date, amount: tx.amount, type: isPayment(tx.type) ? 'Payment' : 'Credit', description: `${tx.description || (isPayment(tx.type) ? 'Payment received' : 'Credit given')}${tx.reversedBy ? ' (undone)' : ''}` })),
             });
@@ -107,16 +108,17 @@ export default function CustomerDetail({ id, back, onDeleted }: { id: string; ba
             </GlassSheet>
 
             <RecordBar kind="customer" back={back} onEdit={() => setEditing(true)} onDelete={remove} />
-            <Hero party={{ name, phone }} label={balance > 0 ? 'To collect' : balance < 0 ? 'Advance received' : 'All settled'} value={money(Math.abs(balance) / 100)}
+            <Hero party={{ name, phone }} label={balance > 0 ? 'To collect' : balance < 0 ? 'Advance received' : 'All settled'} value={money(Math.abs(balance))}
                 pill={due && <HeroPill tone={due.overdue ? HERO_CREDIT : WARN}><Clock3 className="h-3.5 w-3.5" aria-hidden="true" />{due.label}</HeroPill>}
                 actions={<>
                     {phone && <RoundAction onInk icon={Phone} label="Call" href={`tel:${phone}`} />}
                     {phone && <RoundAction onInk icon={MessageCircle} label="Remind" onClick={() => setReminding(true)} />}
+                    <RoundAction onInk icon={ReceiptText} label="Invoice" href={`/dashboard/invoices/new?customer=${encodeURIComponent(id)}`} />
                     <RoundAction onInk icon={FileText} label="Statement" onClick={statement} />
                 </>}>
                 {limit > 0 && <div className="mt-4">
                     <div className="h-1.5 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-label="Credit limit used" aria-valuenow={Math.round(used * 100)} aria-valuemin={0} aria-valuemax={100}><div className={`h-full rounded-full ${over ? 'bg-[#f2b95f]' : 'bg-white'}`} style={{ width: `${used * 100}%` }} /></div>
-                    <p className={`mt-2 text-[13px] ${over ? WARN : 'text-white/75'}`}>{over ? `Over the ${money(limit / 100)} credit limit by ${money((balance - limit) / 100)}` : `${Math.round(used * 100)}% of ${money(limit / 100)} credit limit used`}</p>
+                    <p className={`mt-2 text-[13px] ${over ? WARN : 'text-white/75'}`}>{over ? `Over the ${money(limit)} credit limit by ${money(partyMoney(customer, currency).subtract(legacyMoney(limit, currency)).toMajor())}` : `${Math.round(used * 100)}% of ${money(limit)} credit limit used`}</p>
                 </div>}
             </Hero>
 

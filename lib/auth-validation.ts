@@ -1,3 +1,4 @@
+import { normalizePhone } from './phone';
 /**
  * Account rules shared by register, change-password and the clients.
  */
@@ -9,10 +10,9 @@ export class AuthInputError extends Error {
     }
 }
 
-/** Digits-only search key, compatible with existing accounts (last 10 digits). */
+/** Digits-only search key. Indian numbers keep their last 10 digits; see lib/phone.ts. */
 export function phoneSearchKey(input: string): string {
-    const digits = String(input ?? '').replace(/\D/g, '');
-    return digits.length > 10 ? digits.slice(-10) : digits;
+    return normalizePhone(input);
 }
 
 export function validatePhone(input: unknown): { phoneNumber: string; searchKey: string } {

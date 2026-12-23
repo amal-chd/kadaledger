@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/barcode_scan.dart';
 import '../../core/widgets/glass.dart';
+import '../../core/widgets/premium.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
@@ -11,26 +13,34 @@ import '../../core/widgets/states.dart';
 import '../../data/billing_models.dart';
 import '../../core/input_formatters.dart';
 
-Future<String?> showItemForm(BuildContext context, {Item? item}) =>
-    showGlassSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => ItemFormSheet(item: item),
-    );
+Future<String?> showItemForm(
+  BuildContext context, {
+  Item? item,
+  String name = '',
+}) => showGlassSheet<String>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  showDragHandle: true,
+  builder: (_) => ItemFormSheet(item: item, name: name),
+);
 
 /// Add / edit an item. Amounts and quantities are sent exactly as typed; the server
 /// validates them and points at the field when something is wrong.
 class ItemFormSheet extends ConsumerStatefulWidget {
-  const ItemFormSheet({super.key, this.item});
+  const ItemFormSheet({super.key, this.item, this.name = ''});
   final Item? item;
+
+  /// What the shop already typed while searching, for a new item.
+  final String name;
   @override
   ConsumerState<ItemFormSheet> createState() => _ItemFormSheetState();
 }
 
 class _ItemFormSheetState extends ConsumerState<ItemFormSheet> {
-  late final _name = TextEditingController(text: widget.item?.name ?? '');
+  late final _name = TextEditingController(
+    text: widget.item?.name ?? widget.name,
+  );
   late final _hsn = TextEditingController(text: widget.item?.hsn ?? '');
   late final _sku = TextEditingController(text: widget.item?.sku ?? '');
   late final _sale = TextEditingController(
@@ -99,18 +109,67 @@ class _ItemFormSheetState extends ConsumerState<ItemFormSheet> {
     }
   }
 
-  InputDecoration _dec(String label, {String? hint, IconData? icon}) =>
-      InputDecoration(
-        labelText: label,
-        hintText: hint,
-        prefixIcon: icon == null ? null : Icon(icon),
-      );
+  Widget _field(
+    TextEditingController c,
+    String label, {
+    Key? key,
+    String? hint,
+    String? prefix,
+    String? helper,
+    bool decimal = false,
+    bool digits = false,
+    Widget? suffix,
+  }) => TextField(
+    key: key,
+    controller: c,
+    keyboardType: decimal
+        ? const TextInputType.numberWithOptions(decimal: true)
+        : digits
+        ? TextInputType.number
+        : null,
+    inputFormatters: decimal
+        ? amountInputFormatters
+        : digits
+        ? digitInputFormatters
+        : null,
+    textInputAction: TextInputAction.next,
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixText: prefix,
+      helperText: helper,
+      helperMaxLines: 2,
+      suffixIcon: suffix,
+    ),
+  );
+
+  Widget _pair(Widget a, Widget b) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(child: a),
+      const SizedBox(width: Space.m),
+      Expanded(child: b),
+    ],
+  );
+
+  Widget _heading(ThemeData t, String text) => Padding(
+    padding: const EdgeInsets.only(top: Space.l, bottom: Space.s),
+    child: Text(
+      text,
+      style: t.textTheme.titleSmall?.copyWith(
+        fontWeight: FontWeight.w700,
+        color: t.colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final currency = ref.read(repositoryProvider).currency;
-    const decimalKb = TextInputType.numberWithOptions(decimal: true);
+    final symbol =
+        '${NumberFormat.simpleCurrency(name: currency).currencySymbol} ';
+    final isNew = widget.item == null;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
@@ -120,7 +179,7 @@ class _ItemFormSheetState extends ConsumerState<ItemFormSheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              widget.item == null ? 'New item' : 'Edit item',
+              isNew ? 'New item' : 'Edit item',
               style: t.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
@@ -129,132 +188,123 @@ class _ItemFormSheetState extends ConsumerState<ItemFormSheet> {
             TextField(
               key: const Key('item.name'),
               controller: _name,
-              autofocus: widget.item == null,
+              autofocus: isNew && _name.text.isEmpty,
               textCapitalization: TextCapitalization.sentences,
-              decoration: _dec('Name', icon: Icons.inventory_2_outlined),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('This is a service'),
-              subtitle: const Text(
-                'No stock is tracked (e.g. delivery, repair)',
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Name',
+                hintText: 'e.g. Matta rice 5 kg',
+                prefixIcon: Icon(Icons.inventory_2_outlined),
               ),
-              value: _service,
+            ),
+            const SizedBox(height: Space.m),
+            PillSegments<bool>(
+              key: const Key('item.kind'),
+              options: const [
+                (
+                  value: false,
+                  label: 'Product',
+                  icon: Icons.inventory_2_rounded,
+                ),
+                (value: true, label: 'Service', icon: Icons.handyman_rounded),
+              ],
+              selected: _service,
               onChanged: (v) => setState(() => _service = v),
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('item.hsn'),
-                    controller: _hsn,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: digitInputFormatters,
-                    decoration: _dec('HSN / SAC', hint: '4, 6 or 8 digits'),
-                  ),
+            Padding(
+              padding: const EdgeInsets.only(top: Space.xs, left: 4),
+              child: Text(
+                _service
+                    ? 'No stock is kept, e.g. delivery or repair.'
+                    : 'Stock goes down with every invoice.',
+                style: t.textTheme.bodySmall?.copyWith(
+                  color: t.colorScheme.onSurfaceVariant,
                 ),
-                const SizedBox(width: Space.m),
-                Expanded(
-                  child: DropdownButtonFormField<num>(
-                    borderRadius: BorderRadius.circular(18),
-                    key: const Key('item.gst'),
-                    initialValue: gstRates.contains(_rate) ? _rate : 18,
-                    decoration: _dec('GST'),
-                    items: [
-                      for (final r in gstRates)
-                        DropdownMenuItem(
-                          value: r,
-                          child: Text('${fmtQty(r)}%'),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => _rate = v ?? _rate),
-                  ),
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: Space.m),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('item.sale'),
-                    controller: _sale,
-                    keyboardType: decimalKb,
-                    inputFormatters: amountInputFormatters,
-                    decoration: _dec('Sale price ($currency)'),
-                  ),
-                ),
-                const SizedBox(width: Space.m),
-                Expanded(
-                  child: TextField(
-                    controller: _buy,
-                    keyboardType: decimalKb,
-                    inputFormatters: amountInputFormatters,
-                    decoration: _dec('Purchase price'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: Space.m),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    borderRadius: BorderRadius.circular(18),
-                    initialValue: _unit,
-                    isExpanded: true,
-                    decoration: _dec('Unit'),
-                    items: [
-                      for (final e in gstUnits.entries)
-                        DropdownMenuItem(
-                          value: e.key,
-                          child: Text(
-                            '${e.key} · ${e.value}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => _unit = v ?? _unit),
-                  ),
-                ),
-                const SizedBox(width: Space.m),
-                Expanded(
-                  child: TextField(
-                    controller: _sku,
-                    decoration: _dec(
-                      'SKU / barcode',
-                    ).copyWith(suffixIcon: ScanFieldButton(controller: _sku)),
-                  ),
-                ),
-              ],
+            _heading(t, 'Price'),
+            _pair(
+              _field(
+                _sale,
+                'Sale price',
+                key: const Key('item.sale'),
+                prefix: symbol,
+                decimal: true,
+              ),
+              _field(_buy, 'Purchase price', prefix: symbol, decimal: true),
             ),
             if (!_service) ...[
-              const SizedBox(height: Space.m),
-              Row(
-                children: [
-                  if (widget.item == null) ...[
-                    Expanded(
-                      child: TextField(
+              _heading(t, 'Stock'),
+              _pair(
+                isNew
+                    ? _field(
+                        _opening,
+                        'Opening stock',
                         key: const Key('item.opening'),
-                        controller: _opening,
-                        keyboardType: decimalKb,
-                        inputFormatters: amountInputFormatters,
-                        decoration: _dec('Opening stock'),
-                      ),
-                    ),
-                    const SizedBox(width: Space.m),
+                        hint: '0',
+                        decimal: true,
+                      )
+                    : _field(_low, 'Low-stock alert at', decimal: true),
+                DropdownButtonFormField<String>(
+                  borderRadius: BorderRadius.circular(18),
+                  initialValue: _unit,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Unit'),
+                  selectedItemBuilder: (_) => [
+                    for (final e in gstUnits.entries)
+                      Text(e.key, overflow: TextOverflow.ellipsis),
                   ],
-                  Expanded(
-                    child: TextField(
-                      controller: _low,
-                      keyboardType: decimalKb,
-                      inputFormatters: amountInputFormatters,
-                      decoration: _dec('Low-stock alert at'),
-                    ),
-                  ),
-                ],
+                  items: [
+                    for (final e in gstUnits.entries)
+                      DropdownMenuItem(
+                        value: e.key,
+                        child: Text(
+                          '${e.key} · ${e.value}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _unit = v ?? _unit),
+                ),
               ),
+              if (isNew) ...[
+                const SizedBox(height: Space.m),
+                _field(
+                  _low,
+                  'Low-stock alert at (optional)',
+                  helper: 'We flag the item when stock falls to this.',
+                  decimal: true,
+                ),
+              ],
             ],
+            _heading(t, 'Tax and code'),
+            _pair(
+              _field(
+                _hsn,
+                _service ? 'SAC' : 'HSN',
+                key: const Key('item.hsn'),
+                hint: '4, 6 or 8 digits',
+                digits: true,
+              ),
+              DropdownButtonFormField<num>(
+                borderRadius: BorderRadius.circular(18),
+                key: const Key('item.gst'),
+                initialValue: gstRates.contains(_rate) ? _rate : 18,
+                decoration: const InputDecoration(labelText: 'GST'),
+                items: [
+                  for (final r in gstRates)
+                    DropdownMenuItem(value: r, child: Text('${fmtQty(r)}%')),
+                ],
+                onChanged: (v) => setState(() => _rate = v ?? _rate),
+              ),
+            ),
+            const SizedBox(height: Space.m),
+            _field(
+              _sku,
+              'SKU or barcode (optional)',
+              helper: 'Scan it on a new invoice to add this item.',
+              suffix: ScanFieldButton(controller: _sku),
+            ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: Space.m),
@@ -263,7 +313,7 @@ class _ItemFormSheetState extends ConsumerState<ItemFormSheet> {
                   style: TextStyle(color: t.colorScheme.error),
                 ),
               ),
-            const SizedBox(height: Space.l),
+            const SizedBox(height: Space.xl),
             FilledButton(
               key: const Key('item.save'),
               onPressed: _busy ? null : _save,
@@ -273,7 +323,7 @@ class _ItemFormSheetState extends ConsumerState<ItemFormSheet> {
                       height: 22,
                       child: CircularProgressIndicator(strokeWidth: 2.5),
                     )
-                  : Text(widget.item == null ? 'Add item' : 'Save changes'),
+                  : Text(isNew ? 'Add item' : 'Save changes'),
             ),
           ],
         ),

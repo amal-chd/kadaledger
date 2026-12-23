@@ -74,6 +74,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 ),
                 child: Column(
                   children: [
+                    const _Brand(),
                     Expanded(
                       child: PageView(
                         controller: _pages,
@@ -149,6 +150,54 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       ),
     );
   }
+}
+
+/// The app's name over the pictures, as on the website: mark and wordmark.
+class _Brand extends StatelessWidget {
+  const _Brand();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(Space.xl, Space.m, Space.xl, 0),
+    child: Semantics(
+      header: true,
+      label: 'Kada Ledger',
+      excludeSemantics: true,
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: Image.asset('assets/brand/logo.png', width: 34, height: 34),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text.rich(
+                const TextSpan(
+                  text: 'kada',
+                  children: [
+                    TextSpan(
+                      text: 'ledger',
+                      style: TextStyle(color: Color(0xFFF3CFBE)),
+                    ),
+                  ],
+                ),
+                // A logo, not body text: its name reaches screen readers above.
+                textScaler: TextScaler.noScaling,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Dot extends StatelessWidget {

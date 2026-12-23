@@ -15,7 +15,8 @@ async function handle(res: Response, fallback: string) {
     } catch {
         /* non-JSON (e.g. a proxy error page) */
     }
-    if (res.ok) return data;
+    if (res.ok && data && typeof data === 'object') return data;
+    if (res.ok) throw new Error('The server did not confirm your request. Try again.');
     if (res.status === 429) throw new Error('Too many attempts. Please wait a few minutes and try again.');
     if (res.status === 503) {
         // In development the server explains what is misconfigured.
@@ -27,7 +28,7 @@ async function handle(res: Response, fallback: string) {
 async function post(path: string, body: unknown, token?: string) {
     try {
         return await fetch(`${API_URL}${path}`, {
-            method: 'POST',
+            method: 'POST', signal: AbortSignal.timeout(30000),
             headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
             body: JSON.stringify(body),
         });
@@ -38,6 +39,11 @@ async function post(path: string, body: unknown, token?: string) {
 
 export const PASSWORD_MIN = 8;
 
+/** Sent at sign-up so the ledger's business day matches where the shop is. */
+function browserTimeZone(): string | undefined {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; }
+}
+
 type SocialBody = { provider: 'google' | 'apple'; idToken: string; nonce: string };
 
 export const authApi = {
@@ -45,11 +51,11 @@ export const authApi = {
         handle(await post('/login', credentials), 'Login failed'),
 
     register: async (credentials: { businessName: string; phoneNumber: string; password?: string }) =>
-        handle(await post('/register', credentials), 'Registration failed'),
+        handle(await post('/register', { ...credentials, timezone: browserTimeZone() }), 'Registration failed'),
 
     /** Throws an AuthRequestError with status 404 when no ledger uses the account and no name was given. */
     social: async (body: SocialBody & { businessName?: string }) =>
-        handle(await post('/social', body), 'Sign-in failed'),
+        handle(await post('/social', { ...body, timezone: browserTimeZone() }), 'Sign-in failed'),
 
     connectSocial: async (token: string, body: SocialBody) =>
         handle(await post('/social/link', body, token), 'Could not connect the account'),

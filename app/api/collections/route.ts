@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
 import { getJwtPayload } from '@/lib/auth';
-import { collectionsOverview, customerBalanceMinor, followUpNoteLimit, readFollowUp, validCollectionDate } from '@/lib/collections/overview';
+import { partyMoney } from '@/lib/ledger/balances';
+import { collectionsOverview, followUpNoteLimit, readFollowUp, validCollectionDate } from '@/lib/collections/overview';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { billingAccess } from '@/lib/payments/access';
 import { getClientTimeContext, getLocalDateKey, isValidTimeZone } from '@/lib/time-context';
@@ -17,7 +18,7 @@ export async function GET(req: Request) {
         const vendor = firebaseAdmin.firestore().collection('vendors').doc(user.sub);
         const data = (await vendor.get()).data();
         if (!data) return NextResponse.json({ error: 'Business not found' }, { status: 404 });
-        const customers = await vendor.collection('customers').select('name', 'balance', 'currentBalance', 'dueDate', 'collectionFollowUp').get();
+        const customers = await vendor.collection('customers').select('name', 'balance', 'balanceMinor', 'currentBalance', 'dueDate', 'collectionFollowUp').get();
         const time = getClientTimeContext(req);
         const timezone = data.timezone || data.timeZone;
         const now = new Date();
@@ -60,7 +61,7 @@ export async function PATCH(req: Request) {
             if (billingAccess(vendorData).planType === 'FREE') return { status: 403, body: { error: 'Editing collection follow-ups requires Kada Ledger Pro' } };
             const data = (await tx.get(customer)).data();
             if (!data) return { status: 404, body: { error: 'Customer not found' } };
-            if (customerBalanceMinor(data.balance ?? data.currentBalance, vendorData.currency || 'INR') <= 0n) {
+            if (partyMoney(data, vendorData.currency || 'INR').amount <= 0n) {
                 return { status: 409, body: { error: 'This customer no longer has an outstanding balance. Refresh collections to continue.' } };
             }
             const current = readFollowUp(data.collectionFollowUp);

@@ -48,13 +48,16 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const body = await req.json();
+        const body = await req.json().catch(() => null);
         const name = typeof body?.name === 'string' ? body.name.trim() : '';
         const rawPhone = typeof body?.phoneNumber === 'string' ? body.phoneNumber.trim() : '';
         const phoneNumber = normalizePhone(rawPhone);
         const creditLimit = body?.creditLimit;
 
         // Validation
+        if (name.length > 120 || (rawPhone && !phoneNumber)) {
+            return NextResponse.json({ error: 'Use a name up to 120 characters and a valid phone number' }, { status: 400 });
+        }
         if (!name && !phoneNumber) {
             return NextResponse.json({ error: 'Either Name or Phone Number is required' }, { status: 400 });
         }
@@ -75,21 +78,6 @@ export async function POST(req: Request) {
             throw e;
         }
 
-        // Check for duplicates
-        if (phoneNumber) {
-            const bySearchKey = await db
-                .collection('vendors')
-                .doc(user.sub)
-                .collection('customers')
-                .where('phoneSearchKey', '==', phoneNumber)
-                .limit(1)
-                .get();
-
-            if (!bySearchKey.empty) {
-                return NextResponse.json({ error: 'Customer with this phone number already exists' }, { status: 400 });
-            }
-        }
-
         // Create new customer
         const customerRef = db.collection('vendors').doc(user.sub).collection('customers').doc();
         const now = new Date();
@@ -98,7 +86,7 @@ export async function POST(req: Request) {
             name: name || null,
             phoneNumber: phoneNumber || null,
             phoneSearchKey: phoneNumber || null,
-            balance: 0,
+            balance: 0, balanceMinor: '0',
             creditLimit: limit,
             ...taxIdentity,
             vendorId: user.sub,
@@ -112,12 +100,18 @@ export async function POST(req: Request) {
         const vendorRef = db.collection('vendors').doc(user.sub);
         const created = await db.runTransaction(async (t) => {
             const vendorSnap = await t.get(vendorRef);
+            if (!vendorSnap.exists) return null;
+            if (phoneNumber) {
+                const duplicate = await t.get(customerRef.parent.where('phoneSearchKey', '==', phoneNumber).limit(1));
+                if (!duplicate.empty) return null;
+            }
             const doc = vendorLedgerLocked(vendorSnap.data()) ? { ...newCustomer, ledgerTracked: true } : newCustomer;
-            t.set(customerRef, doc);
+            t.create(customerRef, doc);
             t.update(vendorRef, { totalCustomers: FieldValue.increment(1) });
             return doc;
         });
 
+        if (!created) return NextResponse.json({ error: 'Customer with this phone number already exists' }, { status: 400 });
         return NextResponse.json(created);
     } catch (error) {
         console.error('Add customer error:', error);

@@ -44,7 +44,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             if (!item.exists) return { status: 404 as const, error: 'Item not found' };
             if (existing.exists) {
                 const m = existing.data()!;
-                return m.itemId === id && m.type === type && Math.abs(m.qtyMilli) === Number(qty)
+                return m.itemId === id && m.type === type && Math.abs(m.qtyMilli) === Number(qty) && (!note || m.note === note)
                     ? { status: 200 as const, item: item.data()!, movement: m }
                     : { status: 409 as const, error: 'Idempotency key was already used for a different stock change' };
             }
@@ -52,6 +52,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             const current = BigInt(item.get('stockMilli') ?? 0);
             const delta = isOutward(type) ? -qty : qty;
             const next = current + delta;
+            if (next > BigInt(Number.MAX_SAFE_INTEGER)) return { status: 400 as const, error: 'Stock exceeds the supported range' };
             if (next < 0n) return { status: 409 as const, error: `Only ${qtyNumber(current)} ${item.get('unit') || ''} in stock`.trim() };
             const now = new Date();
             const movement = { id: moveRef.id, itemId: id, type, qtyMilli: Number(delta), balanceMilli: Number(next), note: note || null, date: now, createdAt: now };

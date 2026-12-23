@@ -55,7 +55,9 @@ class _EntriesScreenState extends ConsumerState<EntriesScreen> {
                       )
                       .toList()
                     ..sort((a, b) => b.date.compareTo(a.date));
-              if (_q.isEmpty && list.isNotEmpty) {
+              if (_q.isEmpty &&
+                  list.isNotEmpty &&
+                  list.first.customerId.isNotEmpty) {
                 RecordPane.suggest(
                   context,
                   '/customers',
@@ -129,8 +131,11 @@ class _EntriesScreenState extends ConsumerState<EntriesScreen> {
                       ...groupedEntries(
                         list,
                         showCustomer: true,
-                        onTap: (e) =>
-                            openRecord(context, '/customers/${e.customerId}'),
+                        onTap: (e) {
+                          if (e.customerId.isNotEmpty) {
+                            openRecord(context, '/customers/${e.customerId}');
+                          }
+                        },
                       ),
                     if (all.length >= 100)
                       Padding(

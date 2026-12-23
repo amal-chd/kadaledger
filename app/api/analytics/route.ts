@@ -2,8 +2,11 @@ import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { getJwtPayload } from '@/lib/auth';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
-import { getClientTimeContext, getLocalDateKey } from '@/lib/time-context';
-import { activityTotals, isUndonePair } from '@/lib/ledger/activity';
+import { businessTimeContext, getLocalDateKey, getUtcRangeForLocalDates } from '@/lib/time-context';
+import { partyMoney } from '@/lib/ledger/balances';
+import { periodEntries } from '@/lib/ledger/period';
+import { Money } from '@/lib/accounting/money';
+import { activityTotals, type ActivityEntry } from '@/lib/ledger/activity';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -17,7 +20,7 @@ export async function GET(req: Request) {
 
         const vendorId = user.sub;
         const db = firebaseAdmin.firestore();
-        const timeContext = getClientTimeContext(req);
+        const timeContext = businessTimeContext(req, user.timeZone);
 
         // Fetch all customers
         const [vendorDoc, customersSnapshot] = await Promise.all([
@@ -27,40 +30,21 @@ export async function GET(req: Request) {
         const vendorCurrency = vendorDoc.get('currency') || 'INR';
         const totalCustomers = customersSnapshot.size;
 
-        // Calculate total outstanding
-        // Paise-exact: what customers owe (positive balances) and advances they've paid (negative).
-        let owedCents = 0;
-        let advanceCents = 0;
-        customersSnapshot.docs.forEach(doc => {
-            const c = Math.round(Number(doc.data().balance || 0) * 100) || 0;
-            if (c > 0) owedCents += c; else advanceCents -= c;
-        });
-        const totalOutstanding = (owedCents - advanceCents) / 100;
-        const toCollect = owedCents / 100;
-        const advances = advanceCents / 100;
+        let owed = 0n, advance = 0n;
+        for (const doc of customersSnapshot.docs) {
+            const minor = partyMoney(doc.data(), vendorCurrency).amount;
+            if (minor > 0n) owed += minor;
+            else advance -= minor;
+        }
+        const totalOutstanding = new Money(owed - advance, vendorCurrency).toMajor();
+        const toCollect = new Money(owed, vendorCurrency).toMajor();
+        const advances = new Money(advance, vendorCurrency).toMajor();
 
-        // Fetch all transactions
-        // Calculate date range for chart (last 30 days) + buffer for timezone differences
-        const today = new Date();
-        const thirtyTwoDaysAgo = new Date(today);
-        thirtyTwoDaysAgo.setDate(today.getDate() - 32);
-
-        // Fetch ONLY recent transactions for chart & today's stats
-        const transactionsSnapshot = await db.collection('vendors')
-            .doc(vendorId)
-            .collection('transactions')
-            .where('date', '>=', thirtyTwoDaysAgo)
-            .get();
-
-        // Today's stats in device local timezone
         const todayKey = getLocalDateKey(new Date(), timeContext);
-
-        const todays = activityTotals(transactionsSnapshot.docs.map(doc => doc.data()).filter(tx => {
-            const txDate = tx.date?.toDate ? tx.date.toDate() : new Date(tx.date);
-            return getLocalDateKey(txDate, timeContext) === todayKey;
-        }));
-        const todaysCredit = todays.credit;
-        const todaysPayment = todays.payment;
+        const first = new Date(Date.parse(todayKey) - 29 * 86400000).toISOString().slice(0, 10);
+        const { start, end } = getUtcRangeForLocalDates(first, todayKey, timeContext);
+        const transactions = await periodEntries(vendorDoc.ref.collection('transactions')
+            .select('date', 'type', 'amount', 'amountMinor', 'reversedBy', 'reversalOf'), start, end);
 
         // Recent Transactions (top 5)
         const recentTransactionsSnapshot = await db.collection('vendors')
@@ -73,7 +57,7 @@ export async function GET(req: Request) {
         const customerById = new Map(customersSnapshot.docs.map(doc => [doc.id, doc.data()]));
         const recentTransactions = recentTransactionsSnapshot.docs.map(doc => {
             const tx = doc.data();
-            const c = tx.customerId ? customerById.get(tx.customerId) : undefined;
+            const c = !tx.customerRemoved && tx.customerId ? customerById.get(tx.customerId) : undefined;
             return { ...tx, id: tx.id || doc.id, customer: c ? { id: tx.customerId, name: c.name, phoneNumber: c.phoneNumber } : null };
         });
 
@@ -91,43 +75,22 @@ export async function GET(req: Request) {
             }));
 
         // Chart Data - Last 30 Days in device local timezone
-        const dailyStats = new Map<string, { credit: number, payment: number }>();
+        const dailyStats = new Map<string, ActivityEntry[]>();
 
         const [todayYear, todayMonth, todayDay] = todayKey.split('-').map(Number);
         for (let i = 29; i >= 0; i--) {
             const day = new Date(Date.UTC(todayYear, todayMonth - 1, todayDay - i));
             const key = `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`;
-            dailyStats.set(key, { credit: 0, payment: 0 });
+            dailyStats.set(key, []);
         }
 
-        // Aggregate transactions
-        transactionsSnapshot.docs.forEach(doc => {
-            const tx = doc.data();
-            if (isUndonePair(tx)) return;
-            const txDate = tx.date?.toDate ? tx.date.toDate() : new Date(tx.date);
-            const dateKey = getLocalDateKey(txDate, timeContext);
-            if (dailyStats.has(dateKey)) {
-                const entry = dailyStats.get(dateKey)!;
-                if (tx.type === 'CREDIT') {
-                    entry.credit = Math.round((entry.credit + Number(tx.amount || 0)) * 100) / 100;
-                } else if (tx.type === 'PAYMENT' || tx.type === 'DEBIT') {
-                    entry.payment = Math.round((entry.payment + Number(tx.amount || 0)) * 100) / 100;
-                }
-            }
-        });
-
-        const chartData = Array.from(dailyStats.entries())
-            .map(([date, stats]) => ({
-                date,
-                name: new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
-                    day: 'numeric',
-                    month: 'short',
-                    timeZone: 'UTC'
-                }),
-                credit: stats.credit,
-                payment: stats.payment
-            }))
-            .sort((a, b) => a.date.localeCompare(b.date));
+        for (const tx of transactions) dailyStats.get(getLocalDateKey(tx.date, timeContext))?.push(tx);
+        const chartData = [...dailyStats].map(([date, rows]) => ({
+            date,
+            name: new Date(date).toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+            ...activityTotals(rows, vendorCurrency, true),
+        }));
+        const { credit: todaysCredit, payment: todaysPayment } = chartData[chartData.length - 1];
 
         const analyticsData = {
             totalCustomers,

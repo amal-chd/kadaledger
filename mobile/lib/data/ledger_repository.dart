@@ -15,7 +15,7 @@ class LedgerRepository {
   final String currency;
 
   Future<Dashboard> dashboard() async => Dashboard.fromJson(
-    (await _api.get('/api/vendor/dashboard?view=home') as Map)
+    (await _api.get('/api/vendor/dashboard?view=home&week=1') as Map)
         .cast<String, dynamic>(),
     currency,
   );
@@ -312,18 +312,26 @@ class LedgerRepository {
   Future<void> removeAttachment(String id) =>
       _api.delete('/api/attachments/${Uri.encodeComponent(id)}');
 
-  Future<void> changePassword(String current, String next) => _api.post(
-    '/api/auth/change-password',
-    {'currentPassword': current, 'newPassword': next},
-  );
+  Future<String?> changePassword(String current, String next) async {
+    final result = await _api.post('/api/auth/change-password', {
+      'currentPassword': current,
+      'newPassword': next,
+    });
+    return result is Map ? result['access_token'] as String? : null;
+  }
 
   static String _ymd(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
 
   Future<void> deleteCustomer(String id) =>
       _api.delete('/api/customers/${Uri.encodeComponent(id)}');
 
-  Future<List<Entry>> recentEntries() async {
-    final list = (await _api.get('/api/transactions') as List?) ?? const [];
+  Future<List<Entry>> recentEntries({bool home = false}) async {
+    final list =
+        (await _api.get(
+              home ? '/api/transactions?limit=6' : '/api/transactions',
+            )
+            as List?) ??
+        const [];
     return list
         .whereType<Map>()
         .map((m) => Entry.fromJson(m.cast<String, dynamic>(), currency))
@@ -398,26 +406,32 @@ class LedgerRepository {
                 })
                 as Map)
             .cast<String, dynamic>();
-    final entries = ((j['transactions'] as List?) ?? const [])
+    final rows = j['transactions'];
+    if (rows is! List || (j['currency'] != null && j['currency'] != currency)) {
+      throw ApiException('Check the shop currency and reload this report.');
+    }
+    final entries = rows
         .whereType<Map>()
         .map((m) => Entry.fromJson(m.cast<String, dynamic>(), currency))
         .whereType<Entry>()
         .toList();
-    // Totals summed in minor units on the device — exact, unlike float sums.
-    var credit = Money.zero(currency), payment = Money.zero(currency);
-    for (final e in entries) {
-      if (e.type == EntryType.credit) {
-        credit += e.amount;
-      } else {
-        payment += e.amount;
-      }
+    if (rows.length != entries.length) {
+      throw ApiException(
+        'Some entries could not be read. Check the ledger before using these totals.',
+      );
     }
-    return Report(
-      entries: entries,
-      credit: credit,
-      payment: payment,
-      count: entries.length,
-    );
+    final report = Report.fromEntries(entries, currency);
+    final summary = j['summary'];
+    if (summary is Map &&
+        summary.containsKey('totalCreditMinor') &&
+        (summary['totalCreditMinor'] != report.credit.minor.toString() ||
+            summary['totalPaymentMinor'] != report.payment.minor.toString() ||
+            summary['count'] != report.count)) {
+      throw ApiException(
+        'The report totals do not match the entries. Reload the ledger.',
+      );
+    }
+    return report;
   }
 
   Future<Profile> updateBusinessName(Profile p, String name) async {

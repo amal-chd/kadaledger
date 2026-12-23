@@ -1,0 +1,64 @@
+import 'dart:io';
+import 'dart:async';
+import 'package:test_api/src/backend/declarer.dart';
+import 'package:test_api/src/backend/group.dart';
+import 'package:test_api/src/backend/test.dart';
+import 'package:test_api/src/backend/suite.dart';
+import 'package:test_api/src/backend/runtime.dart';
+import 'package:test_api/src/backend/suite_platform.dart';
+import 'package:flutter_test/flutter_test.dart' show TestWidgetsFlutterBinding;
+import 'FILE_PATH' as cases;
+
+Future<void> main() async {
+  try {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final declarer = Declarer();
+    await declarer.declare(() => Future.sync(cases.main));
+    final suite = Suite(declarer.build(), SuitePlatform(Runtime.vm));
+    var passed = 0, failed = 0, skipped = 0;
+    Future<void> runTest(
+      Test t,
+      List<Group> parents, {
+      bool fixture = false,
+    }) async {
+      if (t.metadata.skip) {
+        skipped++;
+        return;
+      }
+      final live = t.load(suite, groups: parents);
+      await live.run();
+      if (live.errors.isNotEmpty) {
+        failed++;
+        print(
+          'FAILED ${t.name} ${live.errors.first.error} ${live.errors.first.stackTrace}',
+        );
+      } else if (!fixture) {
+        passed++;
+        print('PASS ${t.name}');
+      }
+      await live.close();
+    }
+
+    Future<void> run(Group g, List<Group> parents) async {
+      final stack = [...parents, g];
+      if (g.setUpAll != null) await runTest(g.setUpAll!, stack, fixture: true);
+      for (final child in g.entries) {
+        if (child is Group) {
+          await run(child, stack);
+        }
+        if (child is Test) {
+          await runTest(child, stack);
+        }
+      }
+      if (g.tearDownAll != null)
+        await runTest(g.tearDownAll!, stack, fixture: true);
+    }
+
+    await run(suite.group, []);
+    print('RESULT $passed passed, $failed failed, $skipped skipped');
+    exit(failed == 0 ? 0 : 1);
+  } catch (e, s) {
+    print('ERROR $e $s');
+    exit(2);
+  }
+}

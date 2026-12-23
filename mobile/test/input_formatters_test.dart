@@ -26,6 +26,22 @@ void main() {
     expect(_apply(phoneInputFormatters, '900', '900a').text, '900');
   });
 
+  test('money paste never converts invalid strings into different amounts', () {
+    for (final bad in [
+      '-50',
+      '−25.50',
+      '1,25',
+      '(100)',
+      '1e4',
+      '4x5',
+      '12 40',
+    ]) {
+      expect(_apply(amountInputFormatters, '', bad).text, isEmpty);
+    }
+    expect(_apply(amountInputFormatters, '', '1,23,456.78').text, '123456.78');
+    expect(_apply(amountInputFormatters, '', '12,340.00').text, '12340.00');
+  });
+
   test('amount fields allow one decimal point', () {
     expect(_apply(amountInputFormatters, '', '१२५०.५').text, '1250.5');
     expect(_apply(amountInputFormatters, '12.5', '12.5.').text, '12.5');

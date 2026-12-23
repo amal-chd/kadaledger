@@ -1,4 +1,4 @@
-import { InvalidAmountError, Money } from '@/lib/accounting/money';
+import { partyMoney } from '@/lib/ledger/balances';
 
 const dayMs = 86_400_000;
 export const followUpNoteLimit = 300;
@@ -44,17 +44,7 @@ export function readFollowUp(data: unknown): FollowUp | null {
     };
 }
 
-export function customerBalanceMinor(balance: unknown, currency: string): bigint {
-    if (typeof balance !== 'number' && typeof balance !== 'string') return 0n;
-    try {
-        return Money.fromMajor(balance, currency).amount;
-    } catch (error) {
-        if (error instanceof InvalidAmountError) return 0n;
-        throw error;
-    }
-}
-
-type CustomerRecord = { id: string; name?: unknown; balance?: unknown; currentBalance?: unknown; dueDate?: unknown; collectionFollowUp?: unknown };
+type CustomerRecord = { id: string; name?: unknown; balance?: unknown; balanceMinor?: unknown; currentBalance?: unknown; dueDate?: unknown; collectionFollowUp?: unknown };
 
 export function collectionsOverview(records: CustomerRecord[], currency: string, today: string, isPro: boolean): CollectionsOverview {
     const customers = [];
@@ -66,7 +56,7 @@ export function collectionsOverview(records: CustomerRecord[], currency: string,
     const todayTime = Date.parse(today);
 
     for (const record of records) {
-        const minor = customerBalanceMinor(record.balance ?? record.currentBalance, currency);
+        const minor = partyMoney(record, currency).amount;
         if (minor <= 0n) continue;
         const dueDate = validCollectionDate(record.dueDate) ? record.dueDate : null;
         const daysOverdue = dueDate ? Math.max(0, (todayTime - Date.parse(dueDate)) / dayMs) : 0;

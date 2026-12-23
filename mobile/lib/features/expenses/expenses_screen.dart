@@ -143,13 +143,18 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                   children: [
                     _Summary(list),
                     if (list.expenses.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.only(top: Space.xxl),
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.xxl),
                         child: EmptyState(
                           icon: Icons.receipt_long_outlined,
                           title: 'No expenses this month',
                           body:
                               'Add rent, salaries and bills to see where the money goes.',
+                          action: FilledButton.icon(
+                            onPressed: _add,
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('Add an expense'),
+                          ),
                         ),
                       )
                     else ...[
@@ -433,8 +438,19 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
                       },
                     ),
                     const SizedBox(height: Space.l),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: Space.s),
+                      child: Text(
+                        'Category',
+                        style: t.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: t.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                     Wrap(
                       spacing: Space.s,
+                      runSpacing: Space.s,
                       children: [
                         for (final c in ExpenseCategory.all)
                           ChoiceChip(
@@ -463,12 +479,26 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.event_outlined),
-                      title: Text(DateFormat.yMMMd().format(_date)),
+                      title: Text(
+                        DateUtils.isSameDay(_date, DateTime.now())
+                            ? 'Today'
+                            : DateFormat.yMMMEd().format(_date),
+                      ),
                       subtitle: const Text('Date'),
                       trailing: const Icon(Icons.edit_calendar_outlined),
                       onTap: _pickDate,
                     ),
                     const SizedBox(height: Space.s),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: Space.s),
+                      child: Text(
+                        'Paid by',
+                        style: t.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: t.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                     PillSegments<String>(
                       options: [
                         for (final m in paymentModes.entries)
@@ -481,8 +511,10 @@ class _ExpenseSheetState extends ConsumerState<ExpenseSheet> {
                     TextField(
                       controller: _note,
                       maxLength: 200,
+                      textCapitalization: TextCapitalization.sentences,
                       decoration: const InputDecoration(
                         labelText: 'Note (optional)',
+                        hintText: 'e.g. December shop rent',
                         counterText: '',
                       ),
                     ),

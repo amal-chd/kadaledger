@@ -1,3 +1,7 @@
+import { closeVendor } from '@/lib/vendor-closure';
+import { validatePhone, validateBusinessName, AuthInputError } from '@/lib/auth-validation';
+import { suspended } from '@/lib/vendor-session';
+import { sumMoney } from '@/lib/ledger/balances';
 import { billingAccess } from '@/lib/payments/access';
 import { NextResponse } from 'next/server';
 import { getJwtSecret } from '@/lib/jwt-secret';
@@ -33,6 +37,7 @@ export async function GET(
 
 
         const { id: vendorId } = await params;
+        if (!vendorId || vendorId.includes('/') || vendorId === 'admin') return NextResponse.json({ error: 'Invalid vendor' }, { status: 400 });
         const db = firebaseAdmin.firestore();
 
         const vendorDoc = await db.collection('vendors').doc(vendorId).get();
@@ -43,7 +48,7 @@ export async function GET(
 
         const vendor = vendorDoc.data();
         const normalizedPlanType = billingAccess(vendor!).planType;
-        const normalizedStatus = String(vendor?.subscription?.status || vendor?.planStatus || 'ACTIVE').toUpperCase() === 'SUSPENDED'
+        const normalizedStatus = suspended(vendor ?? {})
             ? 'SUSPENDED'
             : 'ACTIVE';
 
@@ -73,11 +78,7 @@ export async function GET(
         const transactionCount = allTransactionsSnapshot.data().count;
 
         // Calculate financial stats
-        let totalPending = 0;
-        allCustomersSnapshot.docs.forEach(doc => {
-            const customer = doc.data();
-            totalPending += Number(customer.balance || 0);
-        });
+        const totalPending = sumMoney(allCustomersSnapshot.docs.map(doc => doc.get('balance') ?? doc.get('currentBalance')), vendor?.currency || 'INR');
 
         // Never send password hashes to the client, admin console included.
         const { password: _password, storeAccountToken: _account, signInProviders: _providers, ...safeVendor } = vendor || {};
@@ -129,6 +130,7 @@ export async function PATCH(
 
 
         const { id: vendorId } = await params;
+        if (!vendorId || vendorId.includes('/') || vendorId === 'admin') return NextResponse.json({ error: 'Invalid vendor' }, { status: 400 });
         const body = await req.json();
         const { planType, status, businessName, phoneNumber, language } = body;
 
@@ -140,38 +142,59 @@ export async function PATCH(
             return NextResponse.json({ error: 'Vendor not found' }, { status: 404 });
         }
 
-        const updateData: any = {};
-
-        // Update Vendor Profile
-        if (businessName) updateData.businessName = businessName;
-        if (phoneNumber) {
-            updateData.phoneNumber = phoneNumber;
-            updateData.phoneSearchKey = normalizePhone(phoneNumber);
+        if (planType !== undefined && !ADMIN_PLAN_TYPES.includes(planType)) return NextResponse.json({ error: 'Unknown plan' }, { status: 400 });
+        if (status !== undefined && !['ACTIVE', 'SUSPENDED'].includes(status)) return NextResponse.json({ error: 'Unknown status' }, { status: 400 });
+        const name = businessName !== undefined ? validateBusinessName(businessName) : null;
+        const phone = phoneNumber !== undefined ? validatePhone(phoneNumber) : null;
+        if (language !== undefined && (typeof language !== 'string' || !language.trim() || language.length > 40)) {
+            return NextResponse.json({ error: 'Invalid language' }, { status: 400 });
         }
-        if (language) updateData.language = language;
-
-        // Update subscription fields (assuming subscription is embedded in vendor doc)
-        if (planType || status) {
+        if (!name && !phone && !language && !status && !planType) return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
+        const updated = await db.runTransaction(async tx => {
+            const account = await tx.get(vendorRef);
+            if (!account.exists) return false;
+            const now = new Date();
+            const changes: Record<string, unknown> = { updatedAt: now };
+            if (name) changes.businessName = name;
+            if (language) changes.language = language;
+            if (phone) {
+                const index = db.collection('phone_index');
+                const currentKey = normalizePhone(account.get('phoneSearchKey') || account.get('phoneNumber'));
+                const target = await tx.get(index.doc(phone.searchKey));
+                if (target.exists && target.get('vendorId') !== vendorId) return false;
+                for (const [field, value] of [['phoneSearchKey', phone.searchKey], ['phoneNumber', phone.phoneNumber]]) {
+                    const matches = await tx.get(db.collection('vendors').where(field, '==', value).limit(2));
+                    if (matches.docs.some(match => match.id !== vendorId)) return false;
+                }
+                const old = currentKey && currentKey !== phone.searchKey ? await tx.get(index.doc(currentKey)) : null;
+                if (old?.get('vendorId') === vendorId) tx.delete(old.ref);
+                if (!target.exists) tx.create(target.ref, { vendorId, createdAt: now });
+                changes.phoneNumber = phone.phoneNumber;
+                changes.phoneSearchKey = phone.searchKey;
+                if (currentKey !== phone.searchKey) changes.sessionVersion = (account.get('sessionVersion') ?? 0) + 1;
+            }
+            const state = status ?? (suspended(account.data()!) ? 'SUSPENDED' : 'ACTIVE');
             if (planType) {
-                if (!ADMIN_PLAN_TYPES.includes(planType)) return NextResponse.json({ error: 'Unknown plan' }, { status: 400 });
-                Object.assign(updateData, adminGrant(planType, new Date()));
+                const grant = adminGrant(planType, now);
+                Object.assign(changes, grant, { planStatus: state, subscription: { ...grant.subscription, status: state } });
+            } else if (status) {
+                changes.planStatus = status;
+                changes['subscription.status'] = status;
             }
-            if (status) {
-                if (!['ACTIVE', 'SUSPENDED'].includes(status)) return NextResponse.json({ error: 'Unknown status' }, { status: 400 });
-                updateData.planStatus = status;
-                if (planType) updateData.subscription.status = status;
-                else updateData['subscription.status'] = status;
-            }
-        }
-
-        if (Object.keys(updateData).length > 0) {
-            updateData.updatedAt = new Date();
-            await vendorRef.update(updateData);
-        }
-
+            if (status) changes.accessSuspended = status === 'SUSPENDED';
+            if (state === 'SUSPENDED') changes.sessionVersion = (account.get('sessionVersion') ?? 0) + 1;
+            tx.update(vendorRef, changes);
+            tx.create(db.collection('admin_audit').doc(), {
+                vendorId, action: 'UPDATE_VENDOR', createdAt: now, fields: Object.keys(changes),
+                status: status ?? null, planType: planType ?? null,
+            });
+            return true;
+        });
+        if (!updated) return NextResponse.json({ error: 'Vendor changed or phone already in use' }, { status: 409 });
         return NextResponse.json({ success: true });
 
     } catch (error) {
+        if (error instanceof AuthInputError) return NextResponse.json({ error: error.message }, { status: 400 });
         console.error('Update vendor error:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
     }
@@ -202,25 +225,13 @@ export async function DELETE(
 
 
         const { id: vendorId } = await params;
+        if (!vendorId || vendorId.includes('/') || vendorId === 'admin') return NextResponse.json({ error: 'Invalid vendor' }, { status: 400 });
         const db = firebaseAdmin.firestore();
 
-        // Delete subcollections (customers and transactions)
-        const customersSnapshot = await db.collection('vendors').doc(vendorId).collection('customers').get();
-        const customerDeletePromises = customersSnapshot.docs.map(doc => doc.ref.delete());
-        await Promise.all(customerDeletePromises);
-
-        const transactionsSnapshot = await db.collection('vendors').doc(vendorId).collection('transactions').get();
-        const transactionDeletePromises = transactionsSnapshot.docs.map(doc => doc.ref.delete());
-        await Promise.all(transactionDeletePromises);
-
-        // Google and Apple sign-ins that opened this ledger
-        const identities = await db.collection('auth_identities').where('vendorId', '==', vendorId).get();
-        await Promise.all(identities.docs.map(doc => doc.ref.delete()));
-
-        // Finally delete vendor document
-        await db.collection('vendors').doc(vendorId).delete();
-
-        return NextResponse.json({ success: true });
+        const status = await closeVendor(db, vendorId, 'ADMIN');
+        return NextResponse.json(status === 202
+            ? { success: true, retentionReview: 'PENDING' }
+            : { error: 'Could not close account. Check its status and linked devices.' }, { status });
 
     } catch (error) {
         console.error('Delete vendor error:', error);

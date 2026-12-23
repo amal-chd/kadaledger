@@ -3,7 +3,8 @@
 import { useId, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, Check, Eye, EyeOff } from 'lucide-react';
+import BrandLockup from '@/components/brand/BrandLockup';
 
 /**
  * One question per screen, as in the mobile app: the shop drawing on ink beside
@@ -17,8 +18,16 @@ export default function AuthShell({ title, lead, step, steps, back, trailing, ch
     const round = 'grid h-11 w-11 place-items-center rounded-full text-ink hover:bg-slate-200/60';
     return (
         <div className="kada-app kada-light flex min-h-dvh font-sans text-slate-700 [color-scheme:light]">
-            <div aria-hidden="true" className="ink-card sticky top-0 hidden h-dvh w-[46%] shrink-0 place-items-center !rounded-none p-12 min-[840px]:grid">
-                <Image src="/brand/shop-counter.webp" alt="" width={1000} height={1000} priority className="h-auto max-h-full w-full max-w-[540px] object-contain" />
+            <div className="ink-card sticky top-0 hidden h-dvh w-[46%] shrink-0 flex-col !rounded-none p-10 min-[840px]:flex">
+                <Link href="/" aria-label="Kada Ledger home" className="self-start rounded-xl"><BrandLockup variant="dark" size={34} /></Link>
+                <div aria-hidden="true" className="grid min-h-0 flex-1 place-items-center py-6">
+                    <Image src="/brand/shop-counter.webp" alt="" width={1000} height={1000} priority className="h-auto max-h-full w-full max-w-[500px] object-contain" />
+                </div>
+                <ul className="grid gap-2.5 text-[15px] text-white/85">
+                    {['Credit and payments for every customer, always balanced', 'GST invoices that update stock and the khata together', 'Reminders on WhatsApp, backed up to your Google Drive'].map((line) => (
+                        <li key={line} className="flex items-start gap-2.5"><Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-wash" aria-hidden="true" />{line}</li>
+                    ))}
+                </ul>
             </div>
             <main className="flex min-w-0 flex-1 flex-col">
                 <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-3">
@@ -28,6 +37,7 @@ export default function AuthShell({ title, lead, step, steps, back, trailing, ch
                     <div className="flex justify-end">{trailing}</div>
                 </header>
                 <div className="mx-auto flex w-full max-w-[508px] flex-1 flex-col px-6 pb-6 pt-2 md:justify-center md:pb-20">
+                    {!step && <BrandLockup size={28} className="mb-6 min-[840px]:hidden" />}
                     {title && <h1 className="font-display text-[30px] font-bold leading-tight tracking-tight text-ink">{title}</h1>}
                     {lead && <p className="mt-2 text-base text-slate-600">{lead}</p>}
                     {children}

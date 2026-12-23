@@ -1,3 +1,4 @@
+import { Money } from '@/lib/accounting/money';
 import { NextResponse } from 'next/server';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { getJwtPayload } from '@/lib/auth';
@@ -43,16 +44,22 @@ export async function POST(req: Request) {
         const name = String(accountName ?? '').trim().slice(0, 80);
         const bank = String(bankName ?? '').trim().slice(0, 80);
         const last4 = String(accountNumberLast4 ?? '').replace(/\D/g, '').slice(-4);
-        const balance = Number(statementBalance ?? 0);
+        const input = statementBalance ?? 0;
         if (!name || !bank) {
             return NextResponse.json({ error: 'Enter the account name and bank' }, { status: 400 });
         }
-        if (!Number.isFinite(balance) || Math.abs(balance) > 1e12) {
+        if ((typeof input !== 'number' && typeof input !== 'string') || Math.abs(Number(input)) > 1e12) {
             return NextResponse.json({ error: 'Enter a valid balance' }, { status: 400 });
         }
 
         const db = firebaseAdmin.firestore();
         const vendorCurrency = (await db.collection('vendors').doc(user.sub).get()).get('currency') || 'INR';
+        let balance: Money;
+        try {
+            balance = Money.parse(input, vendorCurrency);
+        } catch {
+            return NextResponse.json({ error: `Enter a valid balance in ${vendorCurrency}` }, { status: 400 });
+        }
         const ref = db.collection('vendors').doc(user.sub).collection('bank_accounts').doc();
 
         const newAccount = {
@@ -63,7 +70,8 @@ export async function POST(req: Request) {
             accountNumberLast4: last4 || null,
             glAccountCode: '1050',
             currency: vendorCurrency,
-            statementBalance: Math.round(balance * 100) / 100,
+            statementBalance: balance.toMajor(),
+            statementBalanceMinor: balance.amount.toString(),
             balanceAsOf: new Date(),
             ledgerBalance: 0,
             unreviewedCount: 0,

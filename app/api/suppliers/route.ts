@@ -20,7 +20,7 @@ export async function GET(req: Request) {
             .orderBy('updatedAt', 'desc')
             .get();
 
-        const suppliers = suppliersSnap.docs.map(doc => doc.data());
+        const suppliers = suppliersSnap.docs.filter(doc => !doc.get('archived')).map(doc => doc.data());
         return NextResponse.json(serializeFirestoreData(suppliers));
     } catch (error) {
         console.error('Fetch suppliers error:', error);
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
             phoneNumber,
             email,
             taxId,
-            currentPayable: 0,
+            currentPayable: 0, currentPayableMinor: '0',
             // The business's currency (was hardcoded 'USD').
             currency: String(vendorDoc.get('currency') || 'INR').toUpperCase(),
             createdAt: now,

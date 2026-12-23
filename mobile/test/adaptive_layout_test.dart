@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:kada_ledger/core/widgets/premium.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kada_ledger/app/app.dart';
@@ -27,6 +28,13 @@ final _shots = Platform.environment['SHOTS'];
 
 const _sizes = <String, Size>{
   'small phone': Size(320, 640),
+  'width 360': Size(360, 780),
+  'width 430': Size(430, 932),
+  'width 768': Size(768, 1024),
+  'width 1024': Size(1024, 768),
+  'width 1280': Size(1280, 800),
+  'width 1440': Size(1440, 900),
+  'width 1920': Size(1920, 1080),
   'phone': Size(390, 844),
   'phone on its side': Size(844, 390),
   'foldable, open': Size(673, 841),
@@ -51,6 +59,75 @@ const _pages = [
   '/items/item_rice',
 ];
 
+// Replay the recorded shop within the requested dates. An unfiltered
+// fixture made the report and the weekly card use the same lifetime totals.
+Object? _response(String key, http.Request req) {
+  final entries = (_shop['GET /api/transactions'] as List).cast<Map>();
+  String day(DateTime value) => value.toIso8601String().substring(0, 10);
+  String dateOf(Map row) =>
+      day(DateTime.parse(row['date'] as String).toLocal());
+  Map<String, dynamic> summary(String date) {
+    int credit = 0, payment = 0, count = 0;
+    for (final row in entries) {
+      if (dateOf(row) != date ||
+          row['reversedBy'] != null ||
+          row['reversalOf'] != null) {
+        continue;
+      }
+      final minor = int.parse(row['amountMinor'].toString());
+      if (row['type'] == 'CREDIT') {
+        credit += minor;
+      } else {
+        payment += minor;
+      }
+      count++;
+    }
+    return {
+      'date': date,
+      'creditMinor': '$credit',
+      'paymentMinor': '$payment',
+      'credit': credit / 100,
+      'payment': payment / 100,
+      'count': count,
+    };
+  }
+
+  if (key == 'GET /api/transactions') {
+    final n = int.tryParse(req.url.queryParameters['limit'] ?? '') ?? 100;
+    return entries.take(n).toList();
+  }
+  if (key == 'POST /api/transactions/report') {
+    final input = jsonDecode(req.body) as Map;
+    final first = input['startDate'] as String;
+    final last = input['endDate'] as String;
+    return {
+      'currency': 'INR',
+      'transactions': entries.where((row) {
+        final date = dateOf(row);
+        return date.compareTo(first) >= 0 && date.compareTo(last) <= 0;
+      }).toList(),
+    };
+  }
+  if (key == 'GET /api/vendor/dashboard' &&
+      req.url.queryParameters['week'] == '1') {
+    final now = DateTime.now();
+    final week = [
+      for (int i = 6; i >= 0; i--)
+        summary(day(DateTime(now.year, now.month, now.day - i))),
+    ];
+    return {
+      ...(_shop[key] as Map),
+      'week': week,
+      'todaysActivity': {
+        'credits': week.last['credit'],
+        'payments': week.last['payment'],
+        'count': week.last['count'],
+      },
+    };
+  }
+  return _shop[key];
+}
+
 final _boundary = GlobalKey();
 
 Future<GoRouter> _open(
@@ -73,9 +150,7 @@ Future<GoRouter> _open(
   });
   final client = MockClient((req) async {
     final key = '${req.method} ${req.url.path}';
-    final body = req.url.path == '/api/transactions/report'
-        ? {'transactions': _shop['GET /api/transactions']}
-        : _shop[key];
+    final body = _response(key, req);
     return http.Response.bytes(
       utf8.encode(jsonEncode(body ?? {'error': 'Not found'})),
       body == null ? 404 : 200,
@@ -270,5 +345,66 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byType(Dialog), findsOneWidget);
+  });
+
+  testWidgets('a screen reader can reach every section in the side bar', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await _open(tester, _sizes['tablet upright']!);
+    for (final label in [
+      'Home',
+      'Khata',
+      'Billing',
+      'Entries',
+      'Reports',
+      'Expenses',
+      'Settings',
+    ]) {
+      expect(find.bySemanticsLabel(label), findsWidgets, reason: label);
+    }
+    expect(find.bySemanticsLabel(RegExp(r'^Collections')), findsWidgets);
+    expect(find.bySemanticsLabel('New'), findsWidgets);
+    handle.dispose();
+  });
+
+  testWidgets('an invoice is built from a search, a tap and a total', (
+    tester,
+  ) async {
+    final router = await _open(tester, _sizes['phone']!);
+    router.go('/invoices/new');
+    await tester.pumpAndSettle();
+    int total() => tester
+        .widget<MoneyText>(find.byKey(const Key('invoice.total')))
+        .money
+        .minor;
+    expect(total(), 0);
+
+    // Without a customer, issuing says what is missing instead of failing.
+    await tester.tap(find.byKey(const Key('invoice.issue')));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose who this invoice is for'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('line0.item')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('picker.itemSearch')), 'matta');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Matta rice 5 kg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('One more'));
+    await tester.pumpAndSettle();
+
+    // Two bags at 325 with 5% GST: 650 taxable, 682.50 before any round off.
+    expect(total(), anyOf(68250, 68300));
+  });
+
+  testWidgets('an invoice started from a customer has them chosen', (
+    tester,
+  ) async {
+    final router = await _open(tester, _sizes['phone']!);
+    router.go('/invoices/new?customer=cust_ravi');
+    await tester.pumpAndSettle();
+    expect(find.text('Ravi Kumar'), findsOneWidget);
+    expect(find.text('Choose customer'), findsNothing);
   });
 }

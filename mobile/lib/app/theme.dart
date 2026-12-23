@@ -29,7 +29,7 @@ class Space {
 }
 
 class Corner {
-  static const control = 16.0, panel = 22.0, hero = 28.0;
+  static const control = 16.0, panel = 18.0, hero = 22.0;
 }
 
 extension LedgerColors on ColorScheme {
@@ -184,6 +184,8 @@ ThemeData buildTheme(Brightness b) {
     dialogTheme: DialogThemeData(
       backgroundColor: light ? Colors.white : const Color(0xFF2A221E),
       surfaceTintColor: Colors.transparent,
+      // Full-width buttons would otherwise stretch a dialog across a tablet.
+      constraints: const BoxConstraints(minWidth: 280, maxWidth: 480),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.hero),
       ),

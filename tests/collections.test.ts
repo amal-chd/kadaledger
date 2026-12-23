@@ -36,3 +36,9 @@ describe('collections overview', () => {
         expect(validCollectionDate('2026-12-04T00:00:00Z')).toBe(false);
     });
 });
+
+test('collections use exact balances and stop on inconsistent stored amounts', () => {
+    const row = { id: 'shop', balanceMinor: '7' };
+    expect(collectionsOverview([row], 'KWD', '2026-12-01', false).outstanding.amountMinor).toBe('7');
+    expect(() => collectionsOverview([{ ...row, balance: 1 }], 'KWD', '2026-12-01', false)).toThrow(/reconciliation/);
+});

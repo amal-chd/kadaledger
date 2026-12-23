@@ -16,8 +16,8 @@ import { SocialLogo } from '@/components/auth/SocialButtons';
 import { api } from '@/lib/client/api';
 import { SOCIAL_NAMES, socialOffered, startSocial, type SocialProvider } from '@/lib/client/social';
 
-type Profile = { businessName: string; phoneNumber?: string | null; currency: string; upiId?: string | null; signInMethods?: Record<'password' | SocialProvider, boolean>; subscription?: { planType?: string } };
-type Sheet = 'name' | 'upi' | 'gst' | 'password' | 'signout';
+type Profile = { businessName: string; phoneNumber?: string | null; currency: string; timezone?: string | null; upiId?: string | null; signInMethods?: Record<'password' | SocialProvider, boolean>; subscription?: { planType?: string } };
+type Sheet = 'name' | 'upi' | 'gst' | 'password' | 'signout' | 'region';
 const THEMES = [{ id: 'system', label: 'System', icon: Monitor }, { id: 'light', label: 'Light', icon: Sun }, { id: 'dark', label: 'Dark', icon: Moon }];
 
 /** Business details, appearance, plan, backup and account, laid out like the app's Settings. */
@@ -72,7 +72,7 @@ export default function SettingsPage() {
                 <ul className="panel rows">
                     <Row chevron onClick={() => setSheet('name')} leading={<IconTile icon={Store} />} title="Business name" sub={profile.businessName} />
                     <Row leading={<IconTile icon={Phone} />} title="Phone number" sub={profile.phoneNumber || 'Not added'} />
-                    <Row leading={<IconTile icon={Banknote} />} title="Currency" sub={`${profile.currency}${symbol && symbol !== profile.currency ? ` · ${symbol}` : ''}`} />
+                    <Row chevron onClick={() => setSheet('region')} leading={<IconTile icon={Banknote} />} title="Currency and time zone" sub={`${profile.currency}${symbol && symbol !== profile.currency ? ` · ${symbol}` : ''} · ${profile.timezone || 'Asia/Kolkata'}`} />
                     {profile.currency === 'INR' && <>
                         <Row chevron onClick={() => setSheet('upi')} leading={<IconTile icon={QrCode} />} title="UPI ID for payments" sub={profile.upiId || 'Not set. Add it to put a pay link in reminders'} />
                         <Row chevron onClick={() => setSheet('gst')} leading={<IconTile icon={Landmark} />} title="GST details" sub="GSTIN, address, invoice numbering" />
@@ -115,6 +115,18 @@ export default function SettingsPage() {
                 <TextForm key={String(sheet)} id="s-upi" label="UPI ID" placeholder="yourshop@okaxis" initial={profile.upiId || ''} noSpaces
                     save={(v) => api('/api/vendor/profile', { method: 'PATCH', json: { upiId: v || null } }).then(() => { saved({ upiId: v || null }); toast.success(v ? 'UPI ID saved' : 'UPI ID removed'); })} />
             </GlassSheet>
+            <GlassSheet open={sheet === 'region'} onClose={close} title="Currency and time zone">
+                <RegionForm key={String(sheet)} currency={profile.currency} timezone={profile.timezone || 'Asia/Kolkata'}
+                    save={async (next) => {
+                        const json: Record<string, string> = {};
+                        if (next.currency !== profile.currency) json.currency = next.currency;
+                        if (next.timezone !== (profile.timezone || 'Asia/Kolkata')) json.timezone = next.timezone;
+                        if (Object.keys(json).length) await api('/api/vendor/profile', { method: 'PATCH', json });
+                        saved(next);
+                        toast.success('Saved');
+                        window.dispatchEvent(new Event('kada:profile'));
+                    }} />
+            </GlassSheet>
             <GlassSheet open={sheet === 'gst'} onClose={close} title="GST details"><GstSettingsForm onSaved={close} /></GlassSheet>
             <GlassSheet open={sheet === 'password'} onClose={close} title="Change password"><ChangePasswordForm onSaved={close} /></GlassSheet>
             <GlassSheet open={sheet === 'signout'} onClose={close} title="Sign out?">
@@ -147,6 +159,42 @@ function TextForm({ id, label, initial, save, noSpaces, ...input }: { id: string
                 <input id={id} {...input} {...(noSpaces ? { autoCapitalize: 'none', spellCheck: false, inputMode: 'email' as const } : {})} value={value} onChange={(e) => setValue(noSpaces ? e.target.value.replace(/\s/g, '') : e.target.value)} className={fieldCls} />
                 {error && <p role="alert" className="mt-1.5 text-sm text-red-600">{error}</p>}
             </div>
+            <button type="submit" disabled={busy} className={`${brandBtn} w-full`}>{busy ? 'Saving…' : 'Save'}</button>
+        </form>
+    );
+}
+
+const CURRENCIES = ['INR', 'AED', 'SAR', 'KWD', 'BHD', 'OMR', 'USD', 'GBP', 'EUR', 'SGD', 'MYR', 'JPY'];
+
+function RegionForm({ currency, timezone, save }: { currency: string; timezone: string; save: (v: { currency: string; timezone: string }) => Promise<unknown> }) {
+    const [value, setValue] = useState({ currency, timezone });
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const zones = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return [timezone]; } })();
+    const currencies = CURRENCIES.includes(currency) ? CURRENCIES : [currency, ...CURRENCIES];
+    const submit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setBusy(true);
+        setError('');
+        try { await save(value); } catch (err) { setError(err instanceof Error ? err.message : 'Could not save it'); setBusy(false); }
+    };
+    return (
+        <form onSubmit={submit} className="space-y-4">
+            <div>
+                <label htmlFor="s-currency" className={labelCls}>Currency</label>
+                <select id="s-currency" value={value.currency} onChange={(e) => setValue({ ...value, currency: e.target.value })} className={fieldCls}>
+                    {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <p className="mt-1.5 text-sm text-slate-500">All amounts are kept in this currency. It can only be changed before you record anything.</p>
+            </div>
+            <div>
+                <label htmlFor="s-zone" className={labelCls}>Time zone</label>
+                <select id="s-zone" value={value.timezone} onChange={(e) => setValue({ ...value, timezone: e.target.value })} className={fieldCls}>
+                    {(zones.includes(value.timezone) ? zones : [value.timezone, ...zones]).map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+                </select>
+                <p className="mt-1.5 text-sm text-slate-500">Decides which day an entry belongs to in Today, reports and statements.</p>
+            </div>
+            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
             <button type="submit" disabled={busy} className={`${brandBtn} w-full`}>{busy ? 'Saving…' : 'Save'}</button>
         </form>
     );

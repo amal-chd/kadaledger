@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
 import { enforceRateLimits, clientIp, RATE_RULES } from '@/lib/rate-limit';
-import { getJwtSecret } from '@/lib/jwt-secret';
-import { firebaseAdmin, isDatabaseConfigured, databaseUnavailableBody, isUsingFirestoreEmulator } from '@/lib/firebase-admin';
+import { firebaseAdmin, isDatabaseConfigured, databaseUnavailableBody } from '@/lib/firebase-admin';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
+import { issueVendorToken, suspended } from '@/lib/vendor-session';
 import { normalizePhone } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
@@ -11,10 +10,10 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
     try {
-        const body = await req.json();
+        const body = await req.json().catch(() => null) ?? {};
         const { phoneNumber, password } = body;
 
-        if (!phoneNumber || !password) {
+        if (typeof phoneNumber !== 'string' || typeof password !== 'string' || !phoneNumber || !password) {
             return NextResponse.json({ error: 'Phone number and password are required' }, { status: 400 });
         }
         if (!isDatabaseConfigured()) {
@@ -28,30 +27,17 @@ export async function POST(req: Request) {
         ]);
         if (limited) return corsResponse(limited as NextResponse);
 
-        const envAdminPassword = process.env.ADMIN_PASSWORD || (isUsingFirestoreEmulator() ? 'admin123' : null);
-        if (phoneNumber === 'admin' && envAdminPassword && password === envAdminPassword) {
-            const adminToken = jwt.sign(
-                { sub: 'admin', role: 'ADMIN', phoneNumber: 'admin' },
-                getJwtSecret(),
-                { expiresIn: '7d' }
-            );
-            return corsResponse(NextResponse.json({
-                access_token: adminToken,
-                role: 'ADMIN',
-                message: 'Admin login successful'
-            }));
-        }
-
+        // Admins sign in at /api/admin/login, which has its own stricter limits.
         // Find Vendor in Firestore (supports formatted phone variants)
         const db = firebaseAdmin.firestore();
         const vendorDoc = await findVendorByPhone(db, phoneNumber);
 
-        if (!vendorDoc) {
+        const vendor = vendorDoc?.data();
+        if (!vendorDoc || !vendor) {
             return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
         }
 
-        const vendor = vendorDoc.data();
-        const vendorId = vendor?.id || vendorDoc.id;
+        const vendorId = vendorDoc.id;
 
         // Verify Password
         if (!vendor.password) {
@@ -64,12 +50,8 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
         }
 
-        // Generate JWT
-        const token = jwt.sign(
-            { sub: vendorId, phone: vendor.phoneNumber, role: 'VENDOR' },
-            getJwtSecret(),
-            { expiresIn: '7d' }
-        );
+        if (suspended(vendor)) return NextResponse.json({ error: 'This account is suspended. Contact support.' }, { status: 403 });
+        const token = issueVendorToken(vendorId, vendor);
 
         return corsResponse(NextResponse.json({
             access_token: token,
@@ -151,19 +133,21 @@ async function findVendorByPhone(
         }
     }
 
-    // Fallback for legacy mixed formats in existing data.
-    if (!normalizedInput) {
+    // Fallback for legacy mixed formats in existing data. It reads every account's
+    // phone field, so turn it off with DISABLE_LEGACY_PHONE_SCAN=true once
+    // scripts/firestore-bootstrap.js has backfilled phoneSearchKey everywhere.
+    if (!normalizedInput || process.env.DISABLE_LEGACY_PHONE_SCAN === 'true') {
         return null;
     }
 
-    const vendorsSnapshot = await db.collection('vendors').get();
-    return (
-        vendorsSnapshot.docs.find((doc) => {
+    const vendorsSnapshot = await db.collection('vendors').select('phoneNumber').get();
+    const match = vendorsSnapshot.docs.find((doc) => {
             const phone = doc.data()?.phoneNumber;
             const normalizedStored = normalizePhone(String(phone ?? ''));
             return normalizedStored !== '' && normalizedStored === normalizedInput;
-        }) ?? null
-    );
+        });
+    // The scan read only the phone field; load the whole account for the password check.
+    return match ? await match.ref.get() : null;
 }
 
 function buildPhoneCandidates(input: string) {

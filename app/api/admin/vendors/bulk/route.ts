@@ -1,3 +1,4 @@
+import { suspended } from '@/lib/vendor-session';
 import { NextResponse } from 'next/server';
 import { getJwtSecret } from '@/lib/jwt-secret';
 import { firebaseAdmin } from '@/lib/firebase-admin';
@@ -24,34 +25,37 @@ export async function PATCH(req: Request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const body = await req.json();
-        const vendorIds: string[] = Array.isArray(body.vendorIds) ? body.vendorIds : [];
-        const action = String(body.action || '').toUpperCase();
-        const value = body.value;
-
-        if (!vendorIds.length || !action) {
-            return NextResponse.json({ error: 'vendorIds and action are required' }, { status: 400 });
+        const body = await req.json().catch(() => null);
+        const vendorIds: string[] = Array.isArray(body?.vendorIds) ? body.vendorIds : [];
+        const action = String(body?.action || '').toUpperCase();
+        const value = body?.value;
+        if (!vendorIds.length || vendorIds.length > 400 || new Set(vendorIds).size !== vendorIds.length ||
+            vendorIds.some(id => typeof id !== 'string' || !id.trim() || id.includes('/') || id === 'admin')) {
+            return NextResponse.json({ error: 'Select 1 to 400 distinct vendors' }, { status: 400 });
         }
-
+        if (!(action === 'SET_PLAN' && ADMIN_PLAN_TYPES.includes(value)) &&
+            !(action === 'SET_STATUS' && ['ACTIVE', 'SUSPENDED'].includes(value))) {
+            return NextResponse.json({ error: 'Unknown action, plan or status' }, { status: 400 });
+        }
         const db = firebaseAdmin.firestore();
         const now = new Date();
-        const batch = db.batch();
-
-        for (const vendorId of vendorIds) {
-            const ref = db.collection('vendors').doc(vendorId);
-            if (action === 'SET_PLAN') {
-                const planType = normalizePlanType(value);
-                if (!ADMIN_PLAN_TYPES.includes(value)) return NextResponse.json({ error: 'Unknown plan' }, { status: 400 });
-                batch.update(ref, { ...adminGrant(planType, now), updatedAt: now });
-            } else if (action === 'SET_STATUS') {
-                const status = String(value || '').toUpperCase() === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
-                batch.update(ref, { planStatus: status, 'subscription.status': status, updatedAt: now });
-            } else {
-                return NextResponse.json({ error: `Unsupported action: ${action}` }, { status: 400 });
+        const saved = await db.runTransaction(async tx => {
+            const vendors = await tx.getAll(...vendorIds.map(id => db.collection('vendors').doc(id)));
+            if (vendors.some(v => !v.exists)) return false;
+            for (const v of vendors) {
+                if (action === 'SET_PLAN') {
+                    const grant = adminGrant(normalizePlanType(value), now);
+                    const status = suspended(v.data()!) ? 'SUSPENDED' : 'ACTIVE';
+                    tx.update(v.ref, { ...grant, planStatus: status, subscription: { ...grant.subscription, status }, updatedAt: now });
+                } else {
+                    tx.update(v.ref, { planStatus: value, 'subscription.status': value, accessSuspended: value === 'SUSPENDED',
+                        ...(value === 'SUSPENDED' ? { sessionVersion: (v.get('sessionVersion') ?? 0) + 1 } : {}), updatedAt: now });
+                }
             }
-        }
-
-        await batch.commit();
+            tx.create(db.collection('admin_audit').doc(), { vendorIds, action, value, createdAt: now });
+            return true;
+        });
+        if (!saved) return NextResponse.json({ error: 'Vendor list changed. Reload before updating.' }, { status: 409 });
         return NextResponse.json({
             success: true,
             updated: vendorIds.length,

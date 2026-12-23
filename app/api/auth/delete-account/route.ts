@@ -1,41 +1,19 @@
 import { NextResponse } from 'next/server';
-import { getJwtSecret } from '@/lib/jwt-secret';
+import { activeVendor } from '@/lib/auth';
+import { closeVendor } from '@/lib/vendor-closure';
 import { firebaseAdmin } from '@/lib/firebase-admin';
-import jwt from 'jsonwebtoken';
 
 export const dynamic = 'force-dynamic';
 
 
 export async function DELETE(req: Request) {
     try {
-        const authHeader = req.headers.get('Authorization');
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
-            return corsResponse(NextResponse.json({ error: 'Unauthorized' }, { status: 401 }));
-        }
-
-        const token = authHeader.split(' ')[1];
-        let decoded: any;
-        try {
-            decoded = jwt.verify(token, getJwtSecret());
-        } catch (e) {
-            return corsResponse(NextResponse.json({ error: 'Invalid token' }, { status: 401 }));
-        }
-
-        const vendorId = decoded.sub;
-        if (!vendorId || vendorId === 'admin') {
-            return corsResponse(NextResponse.json({ error: 'Invalid vendor context' }, { status: 403 }));
-        }
-
-        const db = firebaseAdmin.firestore();
-
-        // 1. Delete vendor document
-        await db.collection('vendors').doc(vendorId).delete();
-
-        // Note: In a complete system, we might also want to delete the vendor's associated data 
-        // (customers, orders) or trigger a Cloud Function to clean it up. For Apple compliance, 
-        // removing the user account doc is the minimum required step to "delete the account".
-
-        return corsResponse(NextResponse.json({ message: 'Account deleted successfully' }));
+        const user = await activeVendor(req.headers.get('authorization'));
+        if (!user) return corsResponse(NextResponse.json({ error: 'Unauthorized' }, { status: 401 }));
+        const status = await closeVendor(firebaseAdmin.firestore(), user.sub, 'VENDOR', user.sessionVersion);
+        return corsResponse(NextResponse.json(status === 202
+            ? { message: 'Account access closed. Stored records and files are pending retention review.' }
+            : { error: 'Could not close the account. Sign in again or contact support.' }, { status }));
 
     } catch (error) {
         console.error('Delete account error:', error);

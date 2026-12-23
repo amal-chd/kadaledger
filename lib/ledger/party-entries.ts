@@ -1,3 +1,6 @@
+import { moveBalance } from './balances';
+import { validCollectionDate } from '../collections/overview';
+import { businessDate } from './posting-rules';
 import type { Firestore, DocumentReference, Transaction } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import { currencyDecimals, minorToDecimalString, parseDecimalToMinor } from '../accounting/money';
@@ -18,7 +21,7 @@ export { TransactionInputError };
 /** YYYY-MM-DD or null; anything else is rejected. */
 export function parseDueDate(v: unknown): string | null {
     if (v === null || v === '' || v === undefined) return null;
-    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v))) {
+    if (!validCollectionDate(v)) {
         throw new TransactionInputError('dueDate must be YYYY-MM-DD');
     }
     return v;
@@ -73,6 +76,7 @@ interface ReverseArgs {
     entryId: string;
     reason?: string | null;
     currency: string;
+    timeZone?: string;
     now?: Date;
 }
 
@@ -106,14 +110,25 @@ export async function reversePartyEntry(a: ReverseArgs): Promise<ReverseOutcome>
         const [party, orig, existingRev, vendorOrig] = await Promise.all([
             t.get(partyRef), t.get(origRef), t.get(revRef), vendorCopyOrig ? t.get(vendorCopyOrig) : Promise.resolve(null),
         ]);
-        if (!party.exists) return { status: 404, error: `${isCustomer ? 'Customer' : 'Supplier'} not found` };
-        if (existingRev.exists) return { status: 200, entry: existingRev.data()! };
+        if (!party.exists || party.get('archived')) return { status: 404, error: `${isCustomer ? 'Customer' : 'Supplier'} not found` };
+        if (existingRev.exists) {
+            return existingRev.get('reversalOf') === a.entryId && orig.get('reversedBy') === revId
+                ? { status: 200, entry: existingRev.data()! }
+                : { status: 409, error: 'A different entry already uses this reversal ID' };
+        }
         if (!orig.exists) return { status: 404, error: 'Entry not found' };
         const o = orig.data()!;
         if (o.reversalOf) return { status: 409, error: 'This entry is itself a reversal and cannot be reversed' };
         if (o.reversedBy) return { status: 409, error: 'This entry has already been reversed' };
         if (o.source === 'INVOICE') return { status: 409, error: 'Invoices are corrected with a credit note, not by undoing the entry' };
 
+        if (!(isCustomer ? ['CREDIT', 'PAYMENT', 'DEBIT'] : ['PURCHASE', 'PAYMENT']).includes(o.type)) {
+            return { status: 409, error: 'This entry type cannot be reversed' };
+        }
+        if (isCustomer && (!vendorOrig?.exists || vendorOrig.get('customerId') !== a.partyId ||
+            ['amount', 'amountMinor', 'type', 'reversedBy', 'reversalOf'].some(k => vendorOrig.get(k) !== o[k]))) {
+            return { status: 409, error: 'The transaction copies do not match' };
+        }
         const decimals = currencyDecimals(a.currency);
         let amountMinor: bigint;
         try {
@@ -125,6 +140,9 @@ export async function reversePartyEntry(a: ReverseArgs): Promise<ReverseOutcome>
         }
         if (amountMinor <= 0n) return { status: 409, error: 'The original entry has no positive amount to reverse' };
         const amount = Number(minorToDecimalString(amountMinor, decimals));
+        if (o.amount != null && Number(o.amount) !== amount) {
+            return { status: 409, error: 'Reconcile the original amount before reversing' };
+        }
 
         const flipped = isCustomer
             ? (o.type === 'CREDIT' ? 'PAYMENT' : 'CREDIT')
@@ -133,6 +151,30 @@ export async function reversePartyEntry(a: ReverseArgs): Promise<ReverseOutcome>
         // Supplier: PURCHASE raised the payable, so its reversal lowers it.
         const raisesBalance = isCustomer ? flipped === 'CREDIT' : flipped === 'PURCHASE';
         const change = raisesBalance ? amount : -amount;
+        const balance = moveBalance(party.data()!, a.currency, raisesBalance ? amountMinor : -amountMinor, !isCustomer);
+        // A purchase created by a bill has a matching journal. Reverse both or neither.
+        if (!isCustomer && o.billId) {
+            const billRef = a.vendorRef.collection('supplier_bills').doc(o.billId);
+            const bill = await t.get(billRef);
+            if (!bill.exists || bill.get('supplierId') !== a.partyId || bill.get('status') !== 'PENDING' ||
+                !bill.get('journalEntryId') || Number(bill.get('paidAmount')) !== 0 || bill.get('totalAmount') !== amount) {
+                return { status: 409, error: 'This supplier bill needs reconciliation before it can be reversed' };
+            }
+            const journals = a.vendorRef.collection('journal_entries');
+            const original = await t.get(journals.doc(bill.get('journalEntryId')));
+            const lines = original.get('lines');
+            if (!original.exists || original.get('status') !== 'POSTED' || !Array.isArray(lines) || lines.length < 2 ||
+                original.get('totalAmount') !== amountMinor.toString()) {
+                return { status: 409, error: 'The bill journal is missing or inconsistent' };
+            }
+            const opposite = journals.doc('rev_' + original.id);
+            t.create(opposite, {
+                ...original.data(), id: opposite.id, entryNumber: 'REV-' + original.get('entryNumber'),
+                reversalOf: original.id, entryDate: businessDate(now, a.timeZone || 'Asia/Kolkata'),
+                lines: lines.map(line => ({ ...line, debit: line.credit, credit: line.debit })), postedAt: now,
+            });
+            t.update(billRef, { status: 'CANCELLED', cancelledAt: now, reversalJournalId: opposite.id });
+        }
         const label = String(o.description || (isCustomer ? (o.type === 'CREDIT' ? 'Credit given' : 'Payment received') : (o.type === 'PURCHASE' ? 'Purchase' : 'Payment made')));
 
         const rev: Record<string, unknown> = {
@@ -155,7 +197,7 @@ export async function reversePartyEntry(a: ReverseArgs): Promise<ReverseOutcome>
         if (isCustomer) {
             t.create(vendorCopyRev!, rev);
             if (vendorOrig?.exists) t.update(vendorCopyOrig!, { reversedBy: revId, reversedAt: now });
-            t.update(partyRef, { balance: FieldValue.increment(change), updatedAt: now });
+            t.update(partyRef, { ...balance, updatedAt: now });
             t.update(a.vendorRef, { totalPending: FieldValue.increment(change) });
             if (customerRequiresOutbox(party.data())) {
                 t.create(a.vendorRef.collection('ledger_outbox').doc(revId), buildKhataOutboxEvent({
@@ -165,11 +207,11 @@ export async function reversePartyEntry(a: ReverseArgs): Promise<ReverseOutcome>
                     type: flipped as 'CREDIT' | 'PAYMENT',
                     amountMinor,
                     currency: a.currency,
-                    date: now,
+                    date: now, timeZone: a.timeZone,
                 }));
             }
         } else {
-            t.update(partyRef, { currentPayable: FieldValue.increment(change), updatedAt: now });
+            t.update(partyRef, { ...balance, updatedAt: now });
             t.update(a.vendorRef, { totalPayable: FieldValue.increment(change) });
         }
         return { status: 201, entry: rev };

@@ -13,7 +13,9 @@
  * - Any other record (suppliers, invoices, items, …) is added only if its
  *   document is missing, together with everything under it.
  */
-import { BackupDoc, BackupV2, LegacyImport, phoneKey } from './format';
+import { Money } from '../accounting/money';
+import { partyMoney } from '../ledger/balances';
+import { BackupInputError, BackupDoc, BackupV2, LegacyImport, phoneKey } from './format';
 
 export interface LiveState {
     customers: Map<string, Record<string, any>>;
@@ -60,14 +62,19 @@ export interface RestorePlan {
 
 const KHATA = new Set(['customers', 'transactions']);
 
-const cents = (n: unknown) => Math.round(Number(n || 0) * 100);
-const fromCents = (c: number) => c / 100;
+function entryMinor(tx: Record<string, unknown>, currency: string): bigint {
+    const amount = Money.parse(tx.amount as string | number, currency);
+    if (!amount.isPositive() || (tx.amountMinor != null && String(tx.amountMinor) !== String(amount.amount))) {
+        throw new BackupInputError('An entry has an invalid or inconsistent amount.');
+    }
+    return amount.amount;
+}
 
-function deltaCents(tx: Record<string, any>): number {
-    const t = String(tx.type ?? '').toUpperCase();
-    if (t === 'CREDIT') return cents(tx.amount);
-    if (t === 'PAYMENT' || t === 'DEBIT') return -cents(tx.amount);
-    return 0;
+function deltaMinor(tx: Record<string, unknown>, currency: string): bigint {
+    const type = String(tx.type ?? '').toUpperCase();
+    if (type === 'CREDIT') return entryMinor(tx, currency);
+    if (type === 'PAYMENT' || type === 'DEBIT') return -entryMinor(tx, currency);
+    throw new BackupInputError('A customer entry has an unknown transaction type.');
 }
 
 function dateMs(v: unknown): number {
@@ -77,9 +84,9 @@ function dateMs(v: unknown): number {
     return Number.isNaN(d.getTime()) ? 0 : d.getTime();
 }
 
-function signature(tx: Record<string, any>): string {
+function signature(tx: Record<string, any>, currency: string): string {
     const t = String(tx.type ?? '').toUpperCase() === 'DEBIT' ? 'PAYMENT' : String(tx.type ?? '').toUpperCase();
-    return `${dateMs(tx.date)}|${t}|${cents(tx.amount)}|${String(tx.description ?? '').trim()}`;
+    return `${dateMs(tx.date)}|${t}|${entryMinor(tx, currency)}|${String(tx.description ?? '').trim()}`;
 }
 
 /** Small deterministic hash for ids of rows that came without one (legacy CSV). */
@@ -116,22 +123,22 @@ function phoneIndex(live: LiveState): Map<string, string> {
 class Seen {
     private ids: Set<string>;
     private sigs = new Map<string, number>();
-    constructor(live: Map<string, Record<string, any>> | undefined) {
+    constructor(live: Map<string, Record<string, any>> | undefined, private currency: string) {
         this.ids = new Set(live?.keys() ?? []);
         for (const tx of live?.values() ?? []) {
-            const s = signature(tx);
+            const s = signature(tx, this.currency);
             this.sigs.set(s, (this.sigs.get(s) ?? 0) + 1);
         }
     }
     /** true if this backup entry is already live (and records it as matched). */
     has(id: string, tx: Record<string, any>): boolean {
         if (this.ids.has(id)) {
-            const s = signature(tx);
+            const s = signature(tx, this.currency);
             const n = this.sigs.get(s) ?? 0;
             if (n > 0) this.sigs.set(s, n - 1);
             return true;
         }
-        const s = signature(tx);
+        const s = signature(tx, this.currency);
         const n = this.sigs.get(s) ?? 0;
         if (n > 0) { this.sigs.set(s, n - 1); return true; }
         return false;
@@ -147,28 +154,28 @@ function subtree(base: string, doc: BackupDoc, vendorId: string, out: PlannedWri
     return out;
 }
 
-function finish(groups: WriteGroup[], summary: RestoreSummary): RestorePlan {
-    let c = 0;
+function finish(groups: WriteGroup[], summary: RestoreSummary, currency: string): RestorePlan {
+    let c = 0n;
     for (const g of groups) {
-        if (g.balance) c += cents(g.balance.delta);
-        if (g.vendor) c += cents(g.vendor.totalPending);
+        if (g.balance) c += Money.parse(g.balance.delta, currency).amount;
+        if (g.vendor) c += Money.parse(g.vendor.totalPending, currency).amount;
     }
-    summary.balanceChange = fromCents(c);
+    summary.balanceChange = new Money(c, currency).toMajor();
     return { groups, summary };
 }
 
 /** Entry write group: the customer's copy, the vendor-wide copy if missing, and the balance move. */
-function entryGroup(customerId: string, id: string, data: Record<string, unknown>, vendorTxIds: Set<string>): WriteGroup {
+function entryGroup(customerId: string, id: string, data: Record<string, unknown>, vendorTxIds: Set<string>, currency: string): WriteGroup {
     const writes: PlannedWrite[] = [{ path: `customers/${customerId}/transactions/${id}`, data }];
     if (!vendorTxIds.has(id)) {
         writes.push({ path: `transactions/${id}`, data });
         vendorTxIds.add(id);
     }
-    const delta = fromCents(deltaCents(data as Record<string, any>));
+    const delta = new Money(deltaMinor(data, currency), currency).toMajor();
     return delta ? { writes, balance: { customerId, delta } } : { writes };
 }
 
-export function planRestoreV2(backup: BackupV2, live: LiveState, vendorId: string): RestorePlan {
+export function planRestoreV2(backup: BackupV2, live: LiveState, vendorId: string, currency = 'INR'): RestorePlan {
     const groups: WriteGroup[] = [];
     const summary = emptySummary();
     const byPhone = phoneIndex(live);
@@ -194,16 +201,17 @@ export function planRestoreV2(backup: BackupV2, live: LiveState, vendorId: strin
 
         const pk = phoneKey(bc.data.phoneNumber ?? bc.data.phoneSearchKey);
         let targetId = live.customers.has(bc.id) ? bc.id : (pk && byPhone.get(pk)) || null;
-        let seen = targetId ? restored.get(targetId) ?? new Seen(live.customerTx.get(targetId)) : null;
+        let seen = targetId ? restored.get(targetId) ?? new Seen(live.customerTx.get(targetId), currency) : null;
 
         if (!targetId) {
             // Customer is gone: bring it back. Its document starts at the backup
             // balance minus its entries; each entry then adds its own amount, so
             // the final balance equals the backup's even if the restore is resumed.
             const { ledgerTracked: _lt, ...rest } = bc.data as Record<string, unknown>;
-            const entriesCents = entries.reduce((s, e) => s + deltaCents(e.data), 0);
-            const base = fromCents(cents(bc.data.balance) - entriesCents);
-            const writes = [{ path: `customers/${bc.id}`, data: own({ ...rest, id: bc.id, balance: base }, vendorId) }];
+            const entriesMinor = entries.reduce((s, e) => s + deltaMinor(e.data, currency), 0n);
+            const opening = new Money(partyMoney(bc.data, currency).amount - entriesMinor, currency);
+            const base = opening.toMajor();
+            const writes = [{ path: `customers/${bc.id}`, data: own({ ...rest, id: bc.id, balance: base, balanceMinor: opening.amount.toString() }, vendorId) }];
             for (const [sub, docs] of Object.entries(bc.collections ?? {})) {
                 if (sub === 'transactions') continue;
                 for (const d of docs) subtree(`customers/${bc.id}/${sub}`, d, vendorId, writes);
@@ -211,7 +219,7 @@ export function planRestoreV2(backup: BackupV2, live: LiveState, vendorId: strin
             groups.push({ writes, vendor: { totalPending: base, totalCustomers: 1 } });
             summary.customersAdded++;
             targetId = bc.id;
-            seen = new Seen(undefined);
+            seen = new Seen(undefined, currency);
             restored.set(bc.id, seen);
             if (pk) byPhone.set(pk, bc.id);
         } else if (!restored.has(targetId)) {
@@ -226,7 +234,7 @@ export function planRestoreV2(backup: BackupV2, live: LiveState, vendorId: strin
                 targetId === bc.id ? e.data : { ...e.data, customerId: targetId, customer: { ...((e.data.customer as object) ?? {}), id: targetId } },
                 vendorId
             );
-            groups.push(entryGroup(targetId, e.id, data, vendorTxIds));
+            groups.push(entryGroup(targetId, e.id, data, vendorTxIds, currency));
             summary.entriesAdded++;
         }
     }
@@ -254,11 +262,17 @@ export function planRestoreV2(backup: BackupV2, live: LiveState, vendorId: strin
         }
     }
 
-    return finish(groups, summary);
+    return finish(groups, summary, currency);
+}
+
+function checkImportId(id: string) {
+    if (typeof id !== 'string' || id.includes('/') || id === '.' || id === '..' || /^__.*__$/.test(id) || id.length > 700) {
+        throw new BackupInputError('Invalid record ID in backup.');
+    }
 }
 
 /** Old CSV backups (and the old JSON import body): rows of Khata entries with customer name/phone. */
-export function planRestoreLegacy(input: LegacyImport, live: LiveState, vendorId: string, now: Date): RestorePlan {
+export function planRestoreLegacy(input: LegacyImport, live: LiveState, vendorId: string, now: Date, currency = 'INR'): RestorePlan {
     const groups: WriteGroup[] = [];
     const summary = emptySummary();
     const byPhone = phoneIndex(live);
@@ -278,7 +292,8 @@ export function planRestoreLegacy(input: LegacyImport, live: LiveState, vendorId
     const keyOf = (name: string, phone: string) => (phoneKey(phone) ? `p:${phoneKey(phone)}` : `n:${name.trim().toLowerCase()}`);
 
     const resolve = (name: string, phone: string, hintId?: string): Target => {
-        const key = keyOf(name, phone);
+        if (hintId) checkImportId(hintId);
+        const key = hintId ? 'id:' + hintId : keyOf(name, phone);
         const known = targets.get(key);
         if (known) return known;
         let id: string | null = null;
@@ -287,11 +302,11 @@ export function planRestoreLegacy(input: LegacyImport, live: LiveState, vendorId
         else id = byNameNoPhone.get(name.trim().toLowerCase()) ?? null;
         let t: Target;
         if (id) {
-            t = { id, name, phone, seen: new Seen(live.customerTx.get(id)) };
+            t = { id, name, phone, seen: new Seen(live.customerTx.get(id), currency) };
             summary.customersMatched++;
         } else {
             const newId = hintId || stableId('imp_', key);
-            t = { id: newId, name, phone, seen: new Seen(undefined) };
+            t = { id: newId, name, phone, seen: new Seen(undefined, currency) };
             groups.push({
                 writes: [{
                     path: `customers/${newId}`,
@@ -314,21 +329,24 @@ export function planRestoreLegacy(input: LegacyImport, live: LiveState, vendorId
     for (const r of input.rows) {
         const t = resolve(r.customerName, r.customerPhone, r.customerId);
         const tx = { type: r.type, amount: r.amount, date: r.date, description: r.description };
-        const sig = `${t.id}|${signature(tx)}`;
+        const sig = `${t.id}|${signature(tx, currency)}`;
         const n = (occurrences.get(sig) ?? 0) + 1;
         occurrences.set(sig, n);
+        if (r.transactionId) checkImportId(r.transactionId);
         const id = r.transactionId || stableId('imp_', `${sig}#${n}`);
         if (t.seen.has(id, tx)) { summary.entriesAlreadyPresent++; continue; }
         t.seen.add(id, tx);
         const data = {
-            id, vendorId, customerId: t.id, type: r.type, amount: r.amount, amountMinor: String(cents(r.amount)),
+            id, vendorId, customerId: t.id, type: r.type, amount: r.amount, amountMinor: String(entryMinor(tx, currency)),
             description: r.description, date: r.date, createdAt: r.date, recordedAt: now,
             source: 'IMPORT',
+            ...(r.reversalOf ? { reversalOf: r.reversalOf } : {}),
+            ...(r.reversedBy ? { reversedBy: r.reversedBy } : {}),
             customer: { id: t.id, name: t.name || null, phoneNumber: t.phone || null },
         };
-        groups.push(entryGroup(t.id, id, data, vendorTxIds));
+        groups.push(entryGroup(t.id, id, data, vendorTxIds, currency));
         summary.entriesAdded++;
     }
 
-    return finish(groups, summary);
+    return finish(groups, summary, currency);
 }

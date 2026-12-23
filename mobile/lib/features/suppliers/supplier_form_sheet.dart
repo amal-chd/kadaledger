@@ -115,8 +115,10 @@ class _SupplierFormSheetState extends ConsumerState<SupplierFormSheet> {
                 controller: _name,
                 autofocus: widget.supplier == null,
                 textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: 'Supplier name',
+                  hintText: 'e.g. Milma dairy agent',
                   prefixIcon: Icon(Icons.local_shipping_outlined),
                 ),
                 validator: (v) =>
@@ -127,8 +129,11 @@ class _SupplierFormSheetState extends ConsumerState<SupplierFormSheet> {
                 controller: _phone,
                 keyboardType: TextInputType.phone,
                 inputFormatters: phoneInputFormatters,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _save(),
                 decoration: InputDecoration(
                   labelText: 'Phone (optional)',
+                  helperText: 'For calls and payment reminders',
                   prefixIcon: const Icon(Icons.phone_outlined),
                   suffixIcon: ContactPickButton(name: _name, phone: _phone),
                 ),
@@ -140,7 +145,13 @@ class _SupplierFormSheetState extends ConsumerState<SupplierFormSheet> {
                 onChanged: (d) => setState(() => _due = d),
               ),
               if (_error != null)
-                Text(_error!, style: TextStyle(color: t.colorScheme.error)),
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.m),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(color: t.colorScheme.error),
+                  ),
+                ),
               const SizedBox(height: Space.l),
               FilledButton(
                 key: const Key('supplier.save'),

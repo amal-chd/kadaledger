@@ -1,12 +1,11 @@
 import { newTrial } from '@/lib/payments/access';
 import { NextResponse } from 'next/server';
+import { signupTimeZone } from '@/lib/time-context';
 import { enforceRateLimits, clientIp, RATE_RULES } from '@/lib/rate-limit';
-import { getJwtSecret } from '@/lib/jwt-secret';
+import { issueVendorToken } from '@/lib/vendor-session';
 import { firebaseAdmin, isDatabaseConfigured, databaseUnavailableBody } from '@/lib/firebase-admin';
 import { AuthInputError, validateBusinessName, validatePassword, validatePhone } from '@/lib/auth-validation';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import { normalizePhone } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,6 +70,7 @@ export async function POST(req: Request) {
                 phoneSearchKey: searchKey,
                 password: hashedPassword,
                 language: 'English',
+            ...(signupTimeZone(body) ? { timezone: signupTimeZone(body) } : {}),
                 createdAt: now,
                 updatedAt: now,
                 plan: 'FREE',
@@ -86,7 +86,7 @@ export async function POST(req: Request) {
             return corsResponse(NextResponse.json({ error: 'This phone number is already registered. Sign in instead.', field: 'phoneNumber' }, { status: 409 }));
         }
 
-        const token = jwt.sign({ sub: vendorRef.id, phone: phoneNumber, role: 'VENDOR' }, getJwtSecret(), { expiresIn: '7d' });
+        const token = issueVendorToken(vendorRef.id, { phoneNumber });
         return corsResponse(NextResponse.json({
             access_token: token,
             role: 'VENDOR',

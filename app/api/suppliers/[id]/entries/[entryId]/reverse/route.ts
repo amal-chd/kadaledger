@@ -20,7 +20,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         if (!vendor.exists) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         const out = await reversePartyEntry({
             db, vendorRef, kind: 'supplier', partyId: id, entryId,
-            reason: body?.reason, currency: String(vendor.get('currency') || 'INR').toUpperCase(),
+            reason: body?.reason, timeZone: vendor.get('timezone') || vendor.get('timeZone'),
+            currency: String(vendor.get('currency') || 'INR').toUpperCase(),
         });
         if ('error' in out) return NextResponse.json({ error: out.error }, { status: out.status });
         return NextResponse.json(serializeFirestoreData(out.entry), { status: out.status });

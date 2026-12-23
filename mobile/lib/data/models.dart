@@ -163,7 +163,11 @@ class Customer {
       id: (j['id'] ?? '') as String,
       name: _str(j['name']) ?? _str(j['phoneNumber']) ?? 'Unnamed customer',
       phoneNumber: _str(j['phoneNumber']),
-      balance: Money.fromApi(j['balance'] ?? j['currentBalance'], currency),
+      balance: Money.fromApi(
+        j['balance'] ?? j['currentBalance'],
+        currency,
+        minor: j['balanceMinor'],
+      ),
       creditLimit: limit == null || limit == 0
           ? null
           : Money.fromApi(limit, currency),
@@ -199,7 +203,11 @@ class Supplier {
         id: (j['id'] ?? '') as String,
         name: _str(j['name']) ?? 'Unnamed supplier',
         phoneNumber: _str(j['phoneNumber']),
-        payable: Money.fromApi(j['currentPayable'], currency),
+        payable: Money.fromApi(
+          j['currentPayable'],
+          currency,
+          minor: j['currentPayableMinor'],
+        ),
         dueDate: _ymd(j['dueDate']),
       );
 }
@@ -265,7 +273,8 @@ class Entry {
 
   bool get isReversal => reversalOf != null;
   bool get isReversed => reversedBy != null;
-  bool get canUndo => !isReversal && !isReversed && !isInvoice;
+  bool get countsAsActivity => !isReversal && !isReversed;
+  bool get canUndo => customerId.isNotEmpty && countsAsActivity && !isInvoice;
 
   /// Plain-language label for this entry's direction.
   String get typeLabel => switch ((kind, type)) {
@@ -288,9 +297,12 @@ class Entry {
     final cust = (j['customer'] as Map?)?.cast<String, dynamic>();
     return Entry(
       id: (j['id'] ?? '') as String,
-      customerId: (j['customerId'] ?? cust?['id'] ?? '') as String,
-      customerName:
-          _str(cust?['name']) ?? _str(cust?['phoneNumber']) ?? 'Customer',
+      customerId: j['customerRemoved'] == true
+          ? ''
+          : (j['customerId'] ?? cust?['id'] ?? '') as String,
+      customerName: j['customerRemoved'] == true
+          ? 'Removed customer'
+          : _str(cust?['name']) ?? _str(cust?['phoneNumber']) ?? 'Customer',
       type: type,
       amount: Money.fromApi(j['amount'], currency, minor: j['amountMinor']),
       date: _date(j['date']) ?? _date(j['createdAt']) ?? DateTime.now(),
@@ -378,6 +390,58 @@ class DashboardCustomerSummary {
   }
 }
 
+/// The home endpoint returns daily totals, without downloading or caching
+/// the customer history of every entry in the last week.
+class WeekSummary {
+  WeekSummary(this.byDay, this.credit, this.payment);
+  final Map<DateTime, (int, int)> byDay;
+  final Money credit;
+  final Money payment;
+
+  static WeekSummary? fromApi(Object? raw, String currency) {
+    if (raw is! List || raw.length != 7) return null;
+    final byDay = <DateTime, (int, int)>{};
+    var given = Money.zero(currency), received = Money.zero(currency);
+    for (final row in raw) {
+      if (row is! Map ||
+          row['date'] is! String ||
+          row['credit'] is! num ||
+          row['payment'] is! num) {
+        return null;
+      }
+      final date = DateTime.tryParse(row['date'] as String);
+      if (date == null || byDay.containsKey(date)) return null;
+      final credit = Money.fromApi(
+        row['credit'],
+        currency,
+        minor: row['creditMinor'],
+      );
+      final payment = Money.fromApi(
+        row['payment'],
+        currency,
+        minor: row['paymentMinor'],
+      );
+      byDay[date] = (credit.minor, payment.minor);
+      given += credit;
+      received += payment;
+    }
+    return WeekSummary(byDay, given, received);
+  }
+
+  factory WeekSummary.fromReport(Report report) {
+    final byDay = <DateTime, (int, int)>{};
+    for (final e in report.entries) {
+      if (!e.countsAsActivity) continue;
+      final k = DateTime(e.date.year, e.date.month, e.date.day);
+      final (c, p) = byDay[k] ?? (0, 0);
+      byDay[k] = e.type == EntryType.credit
+          ? (c + e.amount.minor, p)
+          : (c, p + e.amount.minor);
+    }
+    return WeekSummary(byDay, report.credit, report.payment);
+  }
+}
+
 class Dashboard {
   const Dashboard({
     required this.totalCustomers,
@@ -390,6 +454,7 @@ class Dashboard {
     required this.todayCount,
     required this.atRisk,
     this.customerSummary,
+    this.week,
   });
 
   final int totalCustomers;
@@ -402,6 +467,7 @@ class Dashboard {
   final int todayCount;
   final List<Customer> atRisk;
   final DashboardCustomerSummary? customerSummary;
+  final WeekSummary? week;
 
   factory Dashboard.fromJson(Map<String, dynamic> j, String c) {
     final today =
@@ -416,6 +482,7 @@ class Dashboard {
       todayCredit: Money.fromApi(today['credits'], c),
       todayPayment: Money.fromApi(today['payments'], c),
       todayCount: (today['count'] as num?)?.toInt() ?? 0,
+      week: WeekSummary.fromApi(j['week'], c),
       customerSummary: summary is Map
           ? DashboardCustomerSummary.fromJson(
               summary.cast<String, dynamic>(),
@@ -442,4 +509,25 @@ class Report {
   final Money payment;
   final int count;
   Money get net => credit - payment;
+
+  /// Restate activity after corrections but keep the complete statement.
+  factory Report.fromEntries(List<Entry> entries, String currency) {
+    var credit = Money.zero(currency), payment = Money.zero(currency);
+    var count = 0;
+    for (final entry in entries) {
+      if (!entry.countsAsActivity) continue;
+      count++;
+      if (entry.type == EntryType.credit) {
+        credit += entry.amount;
+      } else {
+        payment += entry.amount;
+      }
+    }
+    return Report(
+      entries: entries,
+      credit: credit,
+      payment: payment,
+      count: count,
+    );
+  }
 }

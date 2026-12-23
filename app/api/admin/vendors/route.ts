@@ -1,3 +1,5 @@
+import { sumMoney } from '@/lib/ledger/balances';
+import { suspended } from '@/lib/vendor-session';
 import { billingAccess } from '@/lib/payments/access';
 import { NextResponse } from 'next/server';
 import { getJwtSecret } from '@/lib/jwt-secret';
@@ -26,11 +28,11 @@ async function inBatches<T, Result>(items: T[], read: (item: T) => Promise<Resul
     return results;
 }
 
-async function readCustomerStats(vendor: DocumentReference) {
-    const customers = await vendor.collection('customers').select('balance').get();
+async function readCustomerStats(vendor: DocumentReference, currency = 'INR') {
+    const customers = await vendor.collection('customers').select('balance', 'currentBalance').get();
     return {
         customerCount: customers.size,
-        totalPending: customers.docs.reduce((sum, doc) => sum + (Number(doc.get('balance')) || 0), 0),
+        totalPending: sumMoney(customers.docs.map(doc => doc.get('balance') ?? doc.get('currentBalance')), currency),
     };
 }
 
@@ -74,7 +76,7 @@ export async function GET(req: Request) {
         const vendors = vendorsSnapshot.docs.map<VendorRow>((doc) => {
             const { password: _password, storeAccountToken: _account, signInProviders: _providers, ...vendor } = doc.data();
             const { planType: effective, endDate } = billingAccess(vendor);
-            const normalizedStatus = String(vendor.subscription?.status || vendor.planStatus || 'ACTIVE').toUpperCase();
+            const normalizedStatus = suspended(vendor) ? 'SUSPENDED' : 'ACTIVE';
             const createdAt = vendor.createdAt?.toDate ? vendor.createdAt.toDate() : new Date(vendor.createdAt ?? NaN);
             return {
                 ref: doc.ref,
@@ -102,7 +104,7 @@ export async function GET(req: Request) {
         if (sortBy === 'pending' || sortBy === 'customers' || sortBy === 'transactions') {
             await inBatches(vendors, async (vendor) => {
                 if (sortBy === 'pending') {
-                    vendor.customerStats = await readCustomerStats(vendor.ref);
+                    vendor.customerStats = await readCustomerStats(vendor.ref, vendor.data.currency);
                     vendor.sortValue = vendor.customerStats.totalPending;
                 } else if (sortBy === 'transactions') {
                     vendor.transactionCount = await countRecords(vendor.ref, 'transactions');
@@ -114,11 +116,17 @@ export async function GET(req: Request) {
         }
 
         const direction = sortOrder === 'asc' ? 1 : -1;
-        vendors.sort((a, b) => (a.sortValue - b.sortValue) * direction);
+        vendors.sort((a, b) => {
+            if (sortBy === 'pending') {
+                const group = String(a.data.currency || 'INR').localeCompare(b.data.currency || 'INR');
+                if (group) return group;
+            }
+            return (a.sortValue - b.sortValue) * direction;
+        });
         const skip = (page - 1) * limit;
         const paginatedVendors = await inBatches(vendors.slice(skip, skip + limit), async (vendor) => {
             const [customerStats, transactionCount] = await Promise.all([
-                vendor.customerStats ?? readCustomerStats(vendor.ref),
+                vendor.customerStats ?? readCustomerStats(vendor.ref, vendor.data.currency),
                 vendor.transactionCount ?? countRecords(vendor.ref, 'transactions'),
             ]);
             return { ...vendor.data, ...customerStats, transactionCount };

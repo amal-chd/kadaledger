@@ -40,11 +40,7 @@ class Statement {
     required String currency,
   }) {
     final sorted = [...entries]..sort((a, b) => a.date.compareTo(b.date));
-    final endExclusive = DateTime(
-      to.year,
-      to.month,
-      to.day,
-    ).add(const Duration(days: 1));
+    final endExclusive = DateTime(to.year, to.month, to.day + 1);
     final start = from == null
         ? null
         : DateTime(from.year, from.month, from.day);

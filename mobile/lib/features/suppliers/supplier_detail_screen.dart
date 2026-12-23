@@ -154,6 +154,13 @@ class SupplierDetailScreen extends ConsumerWidget {
                   body: 'Record a purchase on credit or a payment you made.',
                 )
               else ...[
+                SectionHeader(
+                  'Recent entries',
+                  trailing: Text(
+                    '${d.entries.length}',
+                    style: t.textTheme.labelMedium,
+                  ),
+                ),
                 ...groupedEntries(
                   d.entries,
                   showCustomer: false,
@@ -224,7 +231,7 @@ class SupplierDetailScreen extends ConsumerWidget {
         title: Text('Delete ${s.name}?'),
         content: Text(
           s.payable.isZero
-              ? 'This removes the supplier from your list.'
+              ? 'The contact will be removed. Entries stay in backups. Save the statement first if you need a copy.'
               : 'You still owe ${s.payable.abs().format()}. Settle it first.',
         ),
         actions: [

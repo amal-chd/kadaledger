@@ -5,6 +5,9 @@ import {
     BACKUP_FORMAT, BACKUP_VERSION, BackupDoc, BackupInputError, BackupV2, EXCLUDED_COLLECTIONS,
     countDocs, decodeValue, encodeValue, sanitizeVendor,
 } from './format';
+import { Money } from '../accounting/money';
+import { moveBalance } from '../ledger/balances';
+import { vendorLedgerLocked } from '../ledger/outbox';
 import type { LiveState, RestorePlan } from './restore-plan';
 
 
@@ -80,11 +83,17 @@ function safeId(id: unknown): string {
 export function decodeBackupDocs(db: Firestore, docs: BackupDoc[]): BackupDoc[] {
     const f = { ref: (p: string) => db.doc(p), geo: (lat: number, lng: number) => new GeoPoint(lat, lng) };
     const walk = (d: BackupDoc): BackupDoc => {
-        if (!d || typeof d !== 'object' || (d.data != null && typeof d.data !== 'object')) throw new BackupInputError('The backup file is damaged.');
+        if (!d || typeof d !== 'object' || !d.data || typeof d.data !== 'object' || Array.isArray(d.data)) {
+            throw new BackupInputError('The backup file is damaged.');
+        }
+        const nested = Object.entries(d.collections ?? {}).map(([name, children]) => {
+            if (!Array.isArray(children)) throw new BackupInputError('Invalid nested collection.');
+            return [safeId(name), children.map(walk)];
+        });
         return {
-        id: safeId(d?.id),
-        data: decodeValue(d.data ?? {}, f) as Record<string, unknown>,
-        ...(d.collections ? { collections: Object.fromEntries(Object.entries(d.collections).map(([k, v]) => [safeId(k), Array.isArray(v) ? v.map(walk) : []])) } : {}),
+            id: safeId(d.id),
+            data: decodeValue(d.data, f) as Record<string, unknown>,
+            ...(nested.length ? { collections: Object.fromEntries(nested) } : {}),
         };
     };
     if (!Array.isArray(docs)) throw new BackupInputError('The backup file is damaged.');
@@ -118,44 +127,60 @@ const MAX_OPS = 450; // Firestore allows 500 writes per batch; leave room for co
  * Applies a plan. Every write is a `create` (fails rather than overwrite), and
  * each group lands atomically with its balance updates.
  */
-export async function applyRestorePlan(db: Firestore, vendorId: string, plan: RestorePlan): Promise<{ batches: number }> {
+export async function applyRestorePlan(db: Firestore, vendorId: string, plan: RestorePlan, currency = 'INR'): Promise<{ batches: number }> {
+    if (plan.groups.some(group => group.writes.length + (group.balance ? 1 : 0) + 1 > MAX_OPS)) {
+        throw new BackupInputError('A record has too many linked records for an atomic restore. Contact support.');
+    }
     const vendorRef = db.collection('vendors').doc(vendorId);
     let batches = 0;
     let i = 0;
     while (i < plan.groups.length) {
-        const batch = db.batch();
-        const customerDelta = new Map<string, number>();
-        let pendingCents = 0;
+        const writes: RestorePlan['groups'][number]['writes'] = [];
+        const customerDelta = new Map<string, bigint>();
+        let pending = 0n;
         let customersDelta = 0;
-        let ops = 0;
         while (i < plan.groups.length) {
             const g = plan.groups[i];
             const need = g.writes.length + (g.balance ? 1 : 0);
-            if (ops > 0 && ops + need + customerDelta.size + 1 > MAX_OPS) break;
-            for (const w of g.writes) batch.create(db.doc(`vendors/${vendorId}/${w.path}`) as DocRef, w.data);
-            ops += g.writes.length;
+            if (writes.length && writes.length + need + customerDelta.size + 1 > MAX_OPS) break;
+            writes.push(...g.writes);
             if (g.balance) {
-                const c = Math.round(g.balance.delta * 100);
-                customerDelta.set(g.balance.customerId, (customerDelta.get(g.balance.customerId) ?? 0) + c);
-                pendingCents += c;
+                const delta = Money.parse(g.balance.delta, currency).amount;
+                const id = g.balance.customerId;
+                customerDelta.set(id, (customerDelta.get(id) ?? 0n) + delta);
+                pending += delta;
             }
             if (g.vendor) {
-                pendingCents += Math.round(g.vendor.totalPending * 100);
+                pending += Money.parse(g.vendor.totalPending, currency).amount;
                 customersDelta += g.vendor.totalCustomers;
             }
             i++;
         }
-        const now = new Date();
-        for (const [cid, c] of customerDelta) {
-            if (c) batch.update(vendorRef.collection('customers').doc(cid), { balance: FieldValue.increment(c / 100), updatedAt: now });
-        }
-        if (pendingCents || customersDelta) {
-            batch.update(vendorRef, {
-                ...(pendingCents ? { totalPending: FieldValue.increment(pendingCents / 100) } : {}),
+        const newCustomers = new Map(writes.filter(w => /^customers\/[^/]+$/.test(w.path)).map(w => [w.path.slice(10), w]));
+        await db.runTransaction(async tx => {
+            const vendor = await tx.get(vendorRef);
+            if (!vendor.exists || vendorLedgerLocked(vendor.data()) || (vendor.get('currency') || 'INR').toUpperCase() !== currency) {
+                throw new BackupInputError('Business settings changed. Stop and review the restore.');
+            }
+            const existing = [...customerDelta.keys()].filter(id => !newCustomers.has(id));
+            const snapshots = await Promise.all(existing.map(id => tx.get(vendorRef.collection('customers').doc(id))));
+            const now = new Date();
+            for (const doc of snapshots) {
+                if (!doc.exists || doc.get('ledgerTracked')) throw new BackupInputError('Customer changed during restore. Refresh and retry.');
+                tx.update(doc.ref, { ...moveBalance(doc.data()!, currency, customerDelta.get(doc.id)!), updatedAt: now });
+            }
+            for (const w of writes) {
+                const id = w.path.slice(10);
+                const data = newCustomers.get(id) === w
+                    ? { ...w.data, ...moveBalance(w.data, currency, customerDelta.get(id) ?? 0n) }
+                    : w.data;
+                tx.create(db.doc(`vendors/${vendorId}/${w.path}`), data);
+            }
+            if (pending || customersDelta) tx.update(vendorRef, {
+                ...(pending ? { totalPending: FieldValue.increment(new Money(pending, currency).toMajor()) } : {}),
                 ...(customersDelta ? { totalCustomers: FieldValue.increment(customersDelta) } : {}),
             });
-        }
-        await batch.commit();
+        });
         batches++;
     }
     return { batches };

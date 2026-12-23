@@ -21,7 +21,10 @@ export default function ChangePasswordForm({ onSaved }: { onSaved: () => void })
         if (next !== confirm) return setError('The new passwords do not match');
         setBusy(true);
         try {
-            await authApi.changePassword(localStorage.getItem('token') || '', current, next);
+            const token = localStorage.getItem('token');
+            const result = await authApi.changePassword(token || '', current, next);
+            if (!result?.success) throw new Error('Could not confirm the password change. Sign in again.');
+            if (result.access_token && token === localStorage.getItem('token')) localStorage.setItem('token', result.access_token);
             toast.success('Password changed');
             onSaved();
         } catch (err: any) {

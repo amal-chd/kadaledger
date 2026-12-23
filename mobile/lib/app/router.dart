@@ -122,10 +122,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/invoices/new',
-        builder: (_, _) => const AppFrame(
+        builder: (_, s) => AppFrame(
           section: AppSection.billing,
           maxWidth: 1080,
-          child: InvoiceCreateScreen(),
+          child: InvoiceCreateScreen(
+            customerId: s.uri.queryParameters['customer'],
+          ),
         ),
       ),
       GoRoute(

@@ -69,12 +69,12 @@ export function Hero({ label, value, pill, party, actions, figures, children, tr
                 </div>
             )}
             {label && <div className="flex items-start justify-between gap-3"><p className="text-[15px] text-white/75">{label}</p>{trailing}</div>}
-            {value !== undefined && <p className="mt-0.5 break-words font-display text-[40px] font-bold leading-tight tracking-tight sm:text-[44px]"><Amount>{value}</Amount></p>}
+            {value !== undefined && <p className="mt-0.5 break-words font-display text-[clamp(1.75rem,8vw,2.5rem)] font-bold leading-tight tracking-tight sm:text-[44px]"><Amount>{value}</Amount></p>}
             {pill && <div className="mt-2 flex flex-wrap gap-2">{pill}</div>}
             {children}
             {figures && (
                 <dl className="mt-4 grid grid-cols-2 divide-x divide-white/10 rounded-[18px] bg-white/10 py-3">
-                    {figures.map((f) => <div key={f.label} className="min-w-0 px-4"><dt className="truncate text-[13px] text-white/75">{f.label}</dt><dd className={`truncate text-[15px] font-bold tabular-nums ${f.tone ?? 'text-white'}`}>{f.value}</dd></div>)}
+                    {figures.map((f) => <div key={f.label} className="min-w-0 px-4"><dt className="break-words text-[13px] text-white/85">{f.label}</dt><dd className={`[overflow-wrap:anywhere] text-[15px] font-bold tabular-nums ${f.tone ?? 'text-white'}`}>{f.value}</dd></div>)}
                 </dl>
             )}
             {actions && <div className="mt-5 flex justify-around gap-2">{actions}</div>}
@@ -163,22 +163,22 @@ export function DayGroups<T extends { id: string; date: string }>({ entries, chi
     return <div className="space-y-4">{groups.map((g, i) => <section key={`${g.label}-${i}`}><h3 className="px-1 pb-2 text-[13px] font-semibold text-slate-500">{g.label}</h3><ul className="panel rows">{g.items.map((e) => children(e))}</ul></section>)}</div>;
 }
 
-export type LedgerEntry = { id: string; type: string; amount: number; description?: string | null; date: string; customerId?: string; customer?: { id?: string; name?: string | null; phoneNumber?: string | null } | null; reversedBy?: string; reversalOf?: string };
+export type LedgerEntry = { customerRemoved?: boolean; id: string; type: string; amount: number; description?: string | null; date: string; customerId?: string; customer?: { id?: string; name?: string | null; phoneNumber?: string | null } | null; reversedBy?: string; reversalOf?: string };
 export const entryTime = (date: string) => new Date(date).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 export const entryNote = (e: { reversedBy?: string; reversalOf?: string }) => e.reversedBy ? ' · Undone' : e.reversalOf ? ' · Reversal' : '';
 export function EntryAmount({ payment, undone, children }: { payment: boolean; undone?: boolean; children: string }) {
-    return <span className={`shrink-0 text-[15px] font-bold tabular-nums ${undone ? 'text-slate-400 line-through' : payment ? 'text-emerald-600' : 'text-red-600'}`}>{payment ? '+' : ''}{children}</span>;
+    return <span className={`shrink-0 text-[15px] font-bold tabular-nums ${undone ? 'text-slate-500 line-through' : payment ? 'text-emerald-600' : 'text-red-600'}`}>{payment && !undone ? '+' : ''}{children}</span>;
 }
 /** One khata entry in a list across customers. */
 export function EntryRow({ entry: e, money, onOpen, selected, when = entryTime(e.date) }: { entry: LedgerEntry; money: (n: number) => string; onOpen: (customerId: string) => void; selected?: boolean; when?: string }) {
     const payment = isPayment(e.type);
-    const id = e.customer?.id || e.customerId;
+    const id = e.customerRemoved ? null : e.customer?.id || e.customerId;
     return (
         <li className={selected ? 'lg:bg-brand-soft' : ''}>
             <button type="button" disabled={!id || !e.customer} onClick={() => id && onOpen(id)} aria-current={selected ? 'true' : undefined} className={rowCls}>
                 <Avatar name={e.customer?.name} entry={payment ? 'payment' : 'credit'} />
-                <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold text-ink dark:text-white">{e.customer?.name || 'Deleted customer'}</span><span className="block truncate text-[13px] text-slate-500">{e.description || (payment ? 'Payment received' : 'Credit given')} · {when}{entryNote(e)}</span></span>
-                <EntryAmount payment={payment} undone={!!e.reversedBy}>{money(Number(e.amount))}</EntryAmount>
+                <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold text-ink dark:text-white">{e.customerRemoved ? 'Removed customer' : e.customer?.name || 'Customer unavailable'}</span><span className="block truncate text-[13px] text-slate-500">{e.description || (payment ? 'Payment received' : 'Credit given')} · {when}{entryNote(e)}</span></span>
+                <EntryAmount payment={payment} undone={!!e.reversedBy || !!e.reversalOf}>{money(Number(e.amount))}</EntryAmount>
             </button>
         </li>
     );
@@ -189,9 +189,9 @@ export function DayBars({ days, money }: { days: { key: string; label: string; t
     const max = Math.max(1, ...days.flatMap((d) => [d.credit, d.payment]));
     const bar = (v: number, color: string) => <span className="relative block h-full w-2 overflow-hidden rounded-full bg-slate-500/10"><span className={`absolute inset-x-0 bottom-0 rounded-full ${color}`} style={{ height: v ? `${Math.max(7, (v / max) * 100)}%` : 0 }} /></span>;
     return (
-        <ol className="flex justify-between gap-1">
+        <ol aria-label="Daily credit and collections" tabIndex={0} className="flex justify-between gap-1 overflow-x-auto pb-2">
             {days.map((d) => (
-                <li key={d.key} title={`${d.title}: ${money(d.credit)} given, ${money(d.payment)} collected`} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+                <li key={d.key} title={`${d.title}: ${money(d.credit)} given, ${money(d.payment)} collected`} className="flex min-w-7 flex-1 flex-col items-center gap-2">
                     <span className="sr-only">{d.title}: {money(d.credit)} given, {money(d.payment)} collected</span>
                     <span aria-hidden="true" className="flex h-28 gap-1">{bar(d.credit, 'bg-[#bf2b2b] dark:bg-red-600')}{bar(d.payment, 'bg-[#14744a] dark:bg-emerald-600')}</span>
                     <span aria-hidden="true" className={`text-xs ${d.now ? 'font-bold text-ink dark:text-white' : 'text-slate-500'}`}>{d.label}</span>
@@ -253,7 +253,7 @@ export function RecordRow({ href, selected, leading, title, sub, chips, value, n
                     {chips && <span className="mt-1 flex flex-wrap gap-1.5 empty:hidden">{chips}</span>}
                 </span>
                 <span className="shrink-0 text-right">
-                    <span className={`block text-[15px] font-bold tabular-nums ${struck ? 'text-slate-400 line-through' : valueTone}`}>{value}</span>
+                    <span className={`block text-[15px] font-bold tabular-nums ${struck ? 'text-slate-500 line-through' : valueTone}`}>{value}</span>
                     {note && <span className={`block text-xs ${noteTone}`}>{note}</span>}
                 </span>
             </Link>

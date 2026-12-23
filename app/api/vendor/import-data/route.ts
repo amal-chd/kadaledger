@@ -1,3 +1,4 @@
+import { InvalidAmountError } from '@/lib/accounting/money';
 import { NextResponse } from 'next/server';
 import { getJwtPayload } from '@/lib/auth';
 import { firebaseAdmin } from '@/lib/firebase-admin';
@@ -51,26 +52,35 @@ export async function POST(req: Request) {
             );
         }
 
+        const currency = String(vendorSnap.get('currency') || 'INR').toUpperCase();
         let plan: RestorePlan;
         try {
             if (isBackupV2(body)) {
+                if (body.vendor?.data?.currency && String(body.vendor.data.currency).toUpperCase() !== currency) {
+                    throw new BackupInputError('This backup uses a different business currency.');
+                }
                 const collections: Record<string, any> = {};
                 for (const [name, docs] of Object.entries(body.collections)) {
                     if (EXCLUDED_COLLECTIONS.has(name) || !Array.isArray(docs)) continue;
                     if (!/^[A-Za-z0-9_-]{1,100}$/.test(name)) throw new BackupInputError(`Unexpected collection "${name}" in the backup.`);
-                    collections[name] = decodeBackupDocs(db, docs);
+                    if (['__proto__', 'prototype', 'constructor'].includes(name)) throw new BackupInputError('Invalid collection name.');
+                    const decoded = decodeBackupDocs(db, docs);
+                    if (name === 'attachments' && decoded.some(doc => doc.data.path !== `vendors/${vendorId}/attachments/${doc.id}`)) {
+                        throw new BackupInputError('Attachment files belong to the original business. Restore this backup there.');
+                    }
+                    collections[name] = decoded;
                 }
                 const backup = { ...body, collections };
                 const others = Object.keys(collections).filter((n) => n !== 'customers' && n !== 'transactions');
                 const live = await loadLiveState(db, vendorId, others);
-                plan = planRestoreV2(backup, live, vendorId);
+                plan = planRestoreV2(backup, live, vendorId, currency);
             } else {
                 let input: LegacyImport;
                 if (typeof body?.csv === 'string') input = legacyCsvToImport(body.csv);
                 else if (Array.isArray(body?.customers)) input = legacyBodyToImport(body);
                 else return NextResponse.json({ error: 'This is not a Kada Ledger backup file.' }, { status: 400 });
                 const live = await loadLiveState(db, vendorId, []);
-                plan = planRestoreLegacy(input, live, vendorId, new Date());
+                plan = planRestoreLegacy(input, live, vendorId, new Date(), currency);
             }
         } catch (e) {
             if (e instanceof BackupInputError) return NextResponse.json({ error: e.message }, { status: 400 });
@@ -78,17 +88,19 @@ export async function POST(req: Request) {
         }
 
         if (dryRun) {
-            return NextResponse.json({ success: true, dryRun: true, summary: plan.summary });
+            return NextResponse.json({ success: true, dryRun: true, summary: { ...plan.summary, currency } });
         }
-        await applyRestorePlan(db, vendorId, plan);
+        await applyRestorePlan(db, vendorId, plan, currency);
         return NextResponse.json({
             success: true,
-            summary: plan.summary,
+            summary: { ...plan.summary, currency },
             // kept for older clients
             imported: { customers: plan.summary.customersAdded, transactions: plan.summary.entriesAdded },
         });
     } catch (error: any) {
-        console.error('Import data error:', error);
+        if (error instanceof InvalidAmountError || error instanceof BackupInputError) {
+            return NextResponse.json({ error: 'The backup contains inconsistent amounts or records. Check the currency and entries.' }, { status: 400 });
+        }
         if (error?.code === 6 /* ALREADY_EXISTS */) {
             return NextResponse.json(
                 { error: 'Some records changed while restoring. Nothing was overwritten — run the restore again to finish.' },
