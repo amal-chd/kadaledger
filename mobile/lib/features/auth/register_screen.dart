@@ -161,7 +161,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             ...(_step == 1 ? _shop() : _signIn()),
             const SizedBox(height: 12),
             const Text(
-              'New accounts get 7 days of Pro, then Free. No automatic charge.',
+              'New accounts get 14 days of Pro, then Free. No automatic charge.',
             ),
           ],
         ),

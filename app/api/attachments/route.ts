@@ -5,6 +5,7 @@ import { firebaseAdmin } from '@/lib/firebase-admin';
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_ENTRY, safeFileName, sniffType } from '@/lib/attachments';
 import { serverError, vendorContext } from '@/lib/inventory/http';
 import { checkRateLimit } from '@/lib/rate-limit';
+import { planLimits, proRequired } from '@/lib/payments/limits';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,7 @@ export async function POST(req: Request) {
     try {
         const ctx = await vendorContext();
         if ('error' in ctx) return ctx.error;
+        if (planLimits(ctx.vendor.data()!).limited) return proRequired('attachments');
         const limit = await checkRateLimit(ctx.db, { name: 'attach', limit: 60, windowSec: 3600 }, ctx.vendorId);
         if (!limit.allowed) return NextResponse.json({ error: 'Too many uploads. Try again later.' }, { status: 429 });
 

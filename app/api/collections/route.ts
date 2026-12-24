@@ -6,6 +6,7 @@ import { partyMoney } from '@/lib/ledger/balances';
 import { collectionsOverview, followUpNoteLimit, readFollowUp, validCollectionDate } from '@/lib/collections/overview';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import { billingAccess } from '@/lib/payments/access';
+import { proRequiredBody } from '@/lib/payments/limits';
 import { getClientTimeContext, getLocalDateKey, isValidTimeZone } from '@/lib/time-context';
 
 const privateResponse = { headers: { 'Cache-Control': 'private, no-store' } };
@@ -58,7 +59,7 @@ export async function PATCH(req: Request) {
         const result = await db.runTransaction(async tx => {
             const vendorData = (await tx.get(vendor)).data();
             if (!vendorData) return { status: 404, body: { error: 'Business not found' } };
-            if (billingAccess(vendorData).planType === 'FREE') return { status: 403, body: { error: 'Editing collection follow-ups requires Kada Ledger Pro' } };
+            if (billingAccess(vendorData).planType === 'FREE') return { status: 403, body: proRequiredBody('followUps') };
             const data = (await tx.get(customer)).data();
             if (!data) return { status: 404, body: { error: 'Customer not found' } };
             if (partyMoney(data, vendorData.currency || 'INR').amount <= 0n) {

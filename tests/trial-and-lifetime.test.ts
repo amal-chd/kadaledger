@@ -5,11 +5,11 @@ import { playLifetime } from '@/lib/payments/google-play';
 const now = new Date('2026-12-01T12:00Z');
 const trial = newTrial(now);
 
-test('only new accounts receive exactly seven days, then fall back to Free', () => {
+test('only new accounts receive exactly fourteen days, then fall back to Free', () => {
     expect(billingAccess({ trialStartDate: now }, now).planType).toBe('FREE');
     expect(billingAccess(trial, now).planType).toBe('TRIAL');
-    expect(billingAccess(trial, new Date('2026-12-08T11:59:59.999Z')).planType).toBe('TRIAL');
-    expect(billingAccess(trial, new Date('2026-12-08T12:00Z')).planType).toBe('FREE');
+    expect(billingAccess(trial, new Date('2026-12-15T11:59:59.999Z')).planType).toBe('TRIAL');
+    expect(billingAccess(trial, new Date('2026-12-15T12:00Z')).planType).toBe('FREE');
     expect(billingAccess({ ...trial, ...adminGrant('MONTHLY', now) }, now).planType).toBe('MONTHLY');
     expect(billingAccess(adminGrant('YEARLY', now), now).planType).toBe('YEARLY');
     expect(billingAccess(adminGrant('FREE', now), now).planType).toBe('FREE');

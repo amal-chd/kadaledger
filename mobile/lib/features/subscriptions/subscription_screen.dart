@@ -101,7 +101,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
             _PlanCard(
               title: switch (user?.planType) {
                 'MONTHLY' || 'YEARLY' => 'Kada Ledger Pro',
-                'TRIAL' => '7-day Pro trial',
+                'TRIAL' => '14-day Pro trial',
                 'LIFETIME' => 'Lifetime access',
                 _ => 'Free plan',
               },
@@ -133,6 +133,27 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
               const Panel(
                 margin: EdgeInsets.zero,
                 children: [
+                  ListTile(
+                    leading: IconTile(Icons.receipt_long_rounded),
+                    title: Text('Unlimited invoices and items'),
+                    subtitle: Text(
+                      'Free includes 20 invoices a month and 50 items.',
+                    ),
+                  ),
+                  ListTile(
+                    leading: IconTile(Icons.account_balance_rounded),
+                    title: Text('GSTR-1 summary'),
+                    subtitle: Text(
+                      'B2B, B2C and HSN tables with CSV downloads, on the web.',
+                    ),
+                  ),
+                  ListTile(
+                    leading: IconTile(Icons.photo_camera_rounded),
+                    title: Text('Bill photos'),
+                    subtitle: Text(
+                      'Attach a photo or PDF of the bill to any entry.',
+                    ),
+                  ),
                   ListTile(
                     leading: IconTile(Icons.event_available_rounded),
                     title: Text('Follow-ups'),

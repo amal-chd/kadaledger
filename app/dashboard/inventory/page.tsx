@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
+import { UpgradePrompt } from '@/components/dashboard/upgrade-prompt';
 import { ArrowLeft, Package, PackagePlus, Pencil, Plus, Search, SlidersHorizontal, Wrench } from 'lucide-react';
 import { BILLING_TABS, EmptyState, Hero, HeroPill, IconTile, LoadError, Pills, RecordRow, RoundAction, SectionHeader, SectionTabs, Spinner, brandBtn, dayLabel, entryTime, inkBtn, pageTitle, searchField } from '@/components/dashboard/ui';
 import { SplitPanes, useWide } from '@/components/dashboard/list-detail';
@@ -123,7 +124,7 @@ function ItemForm({ currency, item, onClose, onSaved }: { currency: string; item
         openingStock: '', lowStockAlert: item?.lowStockAlert == null ? '' : String(item.lowStockAlert), service: item ? !item.trackStock : false,
     });
     const [busy, setBusy] = useState(false);
-    const [fieldError, setFieldError] = useState<{ field?: string; message: string } | null>(null);
+    const [fieldError, setFieldError] = useState<{ field?: string; message: string; pro?: boolean } | null>(null);
     const key = useRef(newIdempotencyKey());
     const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
         setF({ ...f, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value });
@@ -146,7 +147,7 @@ function ItemForm({ currency, item, onClose, onSaved }: { currency: string; item
         } catch (err) {
             const ae = err as ApiError;
             if (ae.status && ae.status < 500) key.current = newIdempotencyKey();
-            setFieldError({ field: ae.field, message: ae.message });
+            setFieldError({ field: ae.field, message: ae.message, pro: ae.proRequired });
         } finally {
             setBusy(false);
         }
@@ -172,7 +173,7 @@ function ItemForm({ currency, item, onClose, onSaved }: { currency: string; item
                     {!f.service && !item && <Field label="Opening stock"><input inputMode="decimal" value={f.openingStock} onChange={set('openingStock')} className={input} />{err('openingStock')}</Field>}
                     {!f.service && <Field label="Low-stock alert at"><input inputMode="decimal" value={f.lowStockAlert} onChange={set('lowStockAlert')} className={input} />{err('lowStockAlert')}</Field>}
                 </div>
-                {fieldError && !['name', 'hsn', 'salePrice', 'purchasePrice', 'openingStock', 'lowStockAlert'].includes(fieldError.field ?? '') && <p className="text-sm text-red-600">{fieldError.message}</p>}
+                {fieldError?.pro ? <UpgradePrompt message={fieldError.message} /> : fieldError && !['name', 'hsn', 'salePrice', 'purchasePrice', 'openingStock', 'lowStockAlert'].includes(fieldError.field ?? '') && <p className="text-sm text-red-600">{fieldError.message}</p>}
                 <button disabled={busy} className={`${brandBtn} w-full`}>{busy ? 'Saving…' : item ? 'Save changes' : 'Add item'}</button>
             </form>
         </GlassSheet>

@@ -4,7 +4,8 @@ import { useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { FileText, Image as ImageIcon, Paperclip, X } from 'lucide-react';
 import { useConfirm } from '@/contexts/confirm-context';
-import { api, fetchBlobUrl } from '@/lib/client/api';
+import { toastUpgrade } from '@/components/dashboard/upgrade-prompt';
+import { api, ApiError, fetchBlobUrl } from '@/lib/client/api';
 
 export type Attachment = { id: string; name: string; contentType: string; size: number };
 
@@ -34,7 +35,8 @@ export default function EntryAttachments({ kind, partyId, entryId, attachments, 
             toast.success('Attached');
             onChange();
         } catch (e: any) {
-            toast.error(e.message);
+            if (e instanceof ApiError && e.proRequired) toastUpgrade(e.message);
+            else toast.error(e.message);
         } finally {
             setBusy(false);
             if (input.current) input.current.value = '';

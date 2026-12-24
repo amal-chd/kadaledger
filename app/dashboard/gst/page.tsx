@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Download, FileText, Landmark, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, FileText, Landmark, Plus, Sparkles } from 'lucide-react';
 import { EmptyState, Hero, HeroPill, LoadError, Spinner, brandBtn, pageTitle, softBtn } from '@/components/dashboard/ui';
 import { api, ApiError, fetchBlobUrl } from '@/lib/client/api';
+import { UPGRADE_HREF } from '@/components/dashboard/upgrade-prompt';
 import { formatMoney } from '@/lib/client/reminder';
 import { GST_STATES } from '@/lib/gst/gst';
 
@@ -52,7 +53,9 @@ export default function GstPage() {
             </div>
 
             {error ? (
-                error.field === 'gstin' ? (
+                error.proRequired ? (
+                    <div className="panel"><EmptyState icon={Sparkles} title="Prepare GSTR-1 with Kada Ledger Pro" body="See B2B, B2C and HSN tables for any month and download each as CSV for your return."><Link href={UPGRADE_HREF} className={brandBtn}>See Pro plans</Link></EmptyState></div>
+                ) :                 error.field === 'gstin' ? (
                     <div className="panel"><EmptyState icon={Landmark} title="Add your GSTIN to prepare GST returns" body="It is in Settings, under GST details."><Link href="/dashboard/settings" className={brandBtn}>Open Settings</Link></EmptyState></div>
                 ) : <LoadError message={error.message} onRetry={load} />
             ) : !data ? <Spinner /> : (

@@ -5,11 +5,13 @@ import Script from 'next/script';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { SectionHeader } from '@/components/dashboard/ui';
-import { PRO_BENEFIT, PRO_COLLECTIONS_BENEFIT, inr } from '@/lib/payments/plan-copy';
+import { PRO_FEATURES, inr } from '@/lib/payments/plan-copy';
+import { TRIAL_DAYS } from '@/lib/payments/access';
 
 type Plan = { id: string; name: string; interval: string; price: number };
 type Billing = {
     access: { planType: string; endDate: string | null; source: string | null };
+    usage?: { limited: boolean; unlimitedUntil: string | null; invoicesPerMonth: number; items: number; invoicesThisMonth: number; activeItems: number };
     storeMembership: { source: string; endDate: string | null; autoRenews: boolean } | null;
     webHistory: { paymentId: string; status: string; amountMinor: string; amountRefundedMinor: string; currency: string; paidAt: string }[];
 };
@@ -110,7 +112,7 @@ export default function PlanBilling() {
                 {!billing && !error && <Loader2 aria-label="Loading billing" className="animate-spin" />}
                 {access && <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                        <h3 className="text-xl font-bold">{access.planType === 'TRIAL' ? '7-day Pro trial · no automatic charge' : access.planType === 'FREE' ? 'Free plan' : access.planType === 'LIFETIME' ? 'Lifetime access' : 'Kada Ledger Pro'}</h3>
+                        <h3 className="text-xl font-bold">{access.planType === 'TRIAL' ? `${TRIAL_DAYS}-day Pro trial · no automatic charge` : access.planType === 'FREE' ? 'Free plan' : access.planType === 'LIFETIME' ? 'Lifetime access' : 'Kada Ledger Pro'}</h3>
                         {access.endDate && <p className="mt-1 text-sm text-slate-500 dark:text-slate-300">Access through {readableDate(access.endDate)} · {provider(access.source)}</p>}
                     </div>
                     <button type="button" className="text-sm font-semibold text-brand-strong"
@@ -125,10 +127,10 @@ export default function PlanBilling() {
                         : 'https://apps.apple.com/account/subscriptions'}>{provider(membership.source)}</a>.
                 </p>}
                 {access?.planType === 'FREE' && <div>
-                    <h4 className="font-semibold">Included with Pro</h4>
+                    {billing?.usage && <FreeUsage usage={billing.usage} />}
+                    <h4 className="mt-5 font-semibold">Included with Pro</h4>
                     <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600 dark:text-slate-300">
-                        <li>{PRO_COLLECTIONS_BENEFIT}</li>
-                        <li>{PRO_BENEFIT}</li>
+                        {PRO_FEATURES.map((f) => <li key={f}>{f}</li>)}
                     </ul>
                     {!showCheckout && <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Pro purchases on the web are currently unavailable.</p>}
                 </div>}
@@ -153,5 +155,36 @@ export default function PlanBilling() {
                 </div>}
             </div>
         </section>
+    );
+}
+
+/** This month's use against the Free allowance, or the notice period for older accounts. */
+function FreeUsage({ usage }: { usage: NonNullable<Billing['usage']> }) {
+    if (usage.unlimitedUntil) {
+        return <p className="rounded-2xl bg-panel px-4 py-3 text-sm text-slate-600 dark:text-slate-300">
+            Your account keeps unlimited invoices, items, GSTR-1 and bill photos until {readableDate(usage.unlimitedUntil)}. After that the Free plan includes {usage.invoicesPerMonth} invoices a month and {usage.items} items.
+        </p>;
+    }
+    const meters = [
+        { label: 'Invoices this month', used: usage.invoicesThisMonth, limit: usage.invoicesPerMonth },
+        { label: 'Items', used: usage.activeItems, limit: usage.items },
+    ];
+    return (
+        <div className="grid gap-3 sm:grid-cols-2">
+            {meters.map(({ label, used, limit }) => {
+                const full = used >= limit;
+                return (
+                    <div key={label} className="rounded-2xl bg-panel px-4 py-3">
+                        <p className="flex items-baseline justify-between gap-2 text-sm">
+                            <span className="text-slate-600 dark:text-slate-300">{label}</span>
+                            <span className={`font-semibold tabular-nums ${full ? 'text-red-600 dark:text-red-300' : ''}`}>{Math.min(used, limit)} of {limit}</span>
+                        </p>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(used, limit)}>
+                            <div className={`h-full rounded-full ${full ? 'bg-red-500' : 'bg-brand'}`} style={{ width: `${Math.min(100, (used / limit) * 100)}%` }} />
+                        </div>
+                    </div>
+                );
+            })}
+        </div>
     );
 }

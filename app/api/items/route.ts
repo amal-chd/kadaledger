@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { planLimits, proRequired } from '@/lib/payments/limits';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 import { presentItem, parseQtyMilli, validateItemInput } from '@/lib/inventory/items';
 import { badJson, inputError, readJson, serverError, vendorContext } from '@/lib/inventory/http';
@@ -46,6 +47,11 @@ export async function POST(req: Request) {
         }
         const items = ctx.vendorRef.collection('items');
         const ref = key ? items.doc(`item_${key}`) : items.doc();
+        const limits = planLimits(ctx.vendor.data()!);
+        if (limits.limited && !(key && (await ref.get()).exists)) {
+            const active = (await items.where('archived', '==', false).count().get()).data().count;
+            if (active >= limits.items) return proRequired('items');
+        }
         const now = new Date();
         const item = { id: ref.id, ...fields, stockMilli: Number(opening), archived: false, createdAt: now, updatedAt: now };
 

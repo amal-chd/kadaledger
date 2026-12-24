@@ -7,7 +7,8 @@ import {
     Button, CheckList, ClosingCta, Container, DarkBand, Eyebrow, FaqList, FeatureCard, JsonLd, Screenshot,
     Section, SectionHeader, ShowcaseRow, Steps, cx,
 } from './ui';
-import { PRO_BENEFIT, PRO_COLLECTIONS_BENEFIT } from '@/lib/payments/plan-copy';
+import { FREE_FEATURES, PRO_FEATURES } from '@/lib/payments/plan-copy';
+import { FREE_LIMITS } from '@/lib/payments/free-limits';
 
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.thekadaledger.app';
 
@@ -18,7 +19,7 @@ const steps = [
 ];
 
 const faqs: [string, string][] = [
-    ['Can I start free?', 'Yes. The free plan includes your customer and supplier khata, GST invoices, inventory, reminders and PDF statements. No card is needed.'],
+    ['Can I start free?', `Yes, and no card is needed. The khata, reminders and PDF statements have no limits. Free also includes ${FREE_LIMITS.invoicesPerMonth} invoices a month and ${FREE_LIMITS.items} items; Pro removes those limits and adds the GSTR-1 summary.`],
     ['Do my customers need the app?', 'No. They get a WhatsApp or SMS message they can read, open a PDF statement you share, and pay from the UPI app they already use.'],
     ['Do I need a GSTIN?', 'No. Without one you issue plain invoices. Add your GSTIN in Settings and every new invoice becomes a tax invoice with CGST and SGST or IGST.'],
     ['Can I use the same account on Android and web?', 'Yes. Sign in with the same phone number on both. An internet connection is needed to sync your records.'],
@@ -162,19 +163,19 @@ export default function HomeContent() {
 
             {/* Plans */}
             <Section>
-                <SectionHeader eyebrow="Pricing" title="Free for the everyday. Pro when you want more." align="center" />
+                <SectionHeader eyebrow="Pricing" title="Free khata. Pro when you bill every day." align="center" />
                 <div className="mx-auto mt-12 grid max-w-4xl gap-4 md:grid-cols-2">
                     <div className="flex flex-col rounded-[28px] border border-slate-200/80 bg-white p-7 sm:p-8">
                         <p className="font-display text-2xl font-bold text-ink">Free</p>
-                        <p className="mt-1 text-slate-600">Everything a shop needs to run its khata.</p>
-                        <CheckList className="my-7 flex-1" items={['Customer and supplier khata', 'GST invoices and inventory', 'WhatsApp reminders with UPI links', 'PDF statements and reports']} />
+                        <p className="mt-1 text-slate-600">Your khata, with no limits.</p>
+                        <CheckList className="my-7 flex-1" items={FREE_FEATURES.slice(0, 3).concat(FREE_FEATURES.slice(4))} />
                         <Button href="/register" variant="secondary">Start free</Button>
                     </div>
                     <div className="relative isolate flex flex-col overflow-hidden rounded-[28px] bg-ink p-7 text-white sm:p-8">
                         <div aria-hidden="true" className="absolute -right-16 -top-16 -z-10 h-56 w-56 rounded-full bg-brand/30 blur-3xl" />
                         <p className="flex items-center gap-2 font-display text-2xl font-bold">Pro <Sparkles className="h-5 w-5 text-sun" aria-hidden="true" /></p>
-                        <p className="mt-1 text-slate-300">For shops that chase a lot of payments.</p>
-                        <CheckList dark className="my-7 flex-1" items={['Everything in Free', PRO_COLLECTIONS_BENEFIT, PRO_BENEFIT]} />
+                        <p className="mt-1 text-slate-300">For shops that bill every day.</p>
+                        <CheckList dark className="my-7 flex-1" items={['Everything in Free', ...PRO_FEATURES.slice(0, 4)]} />
                         <Button href="/pricing" variant="accent" arrow>See Pro plans</Button>
                     </div>
                 </div>

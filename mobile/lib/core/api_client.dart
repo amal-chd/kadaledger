@@ -9,10 +9,16 @@ import 'package:http_parser/http_parser.dart';
 import 'config.dart';
 
 class ApiException implements Exception {
-  ApiException(this.message, {this.status, this.retryable = false});
+  ApiException(this.message, {this.status, this.retryable = false, this.code});
 
   final String message;
   final int? status;
+
+  /// Machine-readable reason from the server, such as `PRO_REQUIRED`.
+  final String? code;
+
+  /// The server refused because this needs Kada Ledger Pro.
+  bool get proRequired => code == 'PRO_REQUIRED';
 
   /// True when the request may not have reached the server, or failed on its
   /// side; a write may be retried with the same idempotency key.
@@ -112,6 +118,7 @@ class ApiClient {
       },
       status: res.statusCode,
       retryable: res.statusCode >= 500,
+      code: data is Map ? data['code']?.toString() : null,
     );
   }
 

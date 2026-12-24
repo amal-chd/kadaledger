@@ -2,8 +2,13 @@
 
 /** Error from the API, with the field it refers to when the server names one. */
 export class ApiError extends Error {
-    constructor(message: string, public status: number, public field?: string) {
+    constructor(message: string, public status: number, public field?: string, public code?: string) {
         super(message);
+    }
+
+    /** The server refused because this needs Kada Ledger Pro. */
+    get proRequired() {
+        return this.code === 'PRO_REQUIRED';
     }
 }
 
@@ -36,7 +41,7 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
     if (res.ok && data == null) throw new ApiError('No confirmation received. Check your ledger before retrying.', 0);
     if (!res.ok) {
         const msg = res.status === 429 ? 'Too many requests — please wait a minute' : res.status >= 500 ? (data?.detail || 'Something went wrong on our side. Please try again.') : data?.error || `Request failed (${res.status})`;
-        throw new ApiError(msg, res.status, data?.field);
+        throw new ApiError(msg, res.status, data?.field, data?.code);
     }
     return data as T;
 }

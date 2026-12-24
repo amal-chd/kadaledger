@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/api_client.dart';
+import '../../core/widgets/upgrade_sheet.dart';
 import '../../core/gst_math.dart';
 import '../../core/money.dart';
 import '../../core/widgets/ledger_widgets.dart';
@@ -142,6 +143,10 @@ class _InvoiceCreateScreenState extends ConsumerState<InvoiceCreateScreen> {
       context.pushReplacement('/invoices/${inv.id}');
     } on ApiException catch (e) {
       if (!e.retryable) _key = null;
+      if (e.proRequired) {
+        if (mounted) await showUpgradeSheet(context, e.message);
+        return;
+      }
       setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
