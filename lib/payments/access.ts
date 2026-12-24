@@ -18,8 +18,11 @@ export function billingDate(value: unknown): Date | null {
     return date instanceof Date && Number.isFinite(date.getTime()) ? date : null;
 }
 
+/** New accounts get this many days of Pro before falling back to Free. */
+export const TRIAL_DAYS = 14;
+
 export function newTrial(now: Date) {
-    return { trialStartDate: now, trialEndDate: new Date(now.getTime() + 7 * 86400000) };
+    return { trialStartDate: now, trialEndDate: new Date(now.getTime() + TRIAL_DAYS * 86400000) };
 }
 
 export function billingAccess(vendor: {

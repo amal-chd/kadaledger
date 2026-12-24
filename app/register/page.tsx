@@ -49,7 +49,7 @@ export default function RegisterPage() {
         <AuthShell step={step} steps={2} back={step === 1 ? '/' : () => !busy && go(1)} title={step === 1 ? 'Name your ledger' : 'Keep it safe'} lead={step === 1 ? undefined : 'Choose how you open this ledger.'}>
             <form key={step} onSubmit={submit} noValidate className="mt-6 flex flex-1 flex-col md:flex-none">
                 {step === 1 ? <>
-                    <p className="mb-3 text-sm text-slate-600">New accounts get 7 days of Pro, then Free. No automatic charge.</p>
+                    <p className="mb-3 text-sm text-slate-600">New accounts get 14 days of Pro, then Free. No automatic charge.</p>
                     <NameOnLabel value={businessName} onChange={setBusinessName} error={tried ? nameProblem : null} />
                     <p className="mt-5 text-[15px] leading-6 text-slate-600">Use the name your customers know. It appears on reminders and invoices, and you can change it later.</p>
                     <AuthAction footer={<Link href="/login" className={authLink}>Already have an account? Sign in</Link>}>Continue</AuthAction>

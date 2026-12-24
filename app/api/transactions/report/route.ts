@@ -5,6 +5,7 @@ import { firebaseAdmin } from '@/lib/firebase-admin';
 import { getJwtPayload } from '@/lib/auth';
 import { businessTimeContext, getUtcRangeForLocalDates } from '@/lib/time-context';
 import { billingAccess } from '@/lib/payments/access';
+import { proRequired } from '@/lib/payments/limits';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 
 export async function POST(req: NextRequest) {
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
         if (body.comparePrevious === true) {
             const access = billingAccess(account);
             if (access.planType === 'FREE') {
-                return NextResponse.json({ error: 'Previous-period comparison requires Kada Ledger Pro' }, { status: 403 });
+                return proRequired('comparison');
             }
             const dayMs = 86400000;
             const first = Date.parse(`${startDate}T00:00:00Z`);

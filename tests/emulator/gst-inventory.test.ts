@@ -32,7 +32,8 @@ const BUYER = withCheck('29AAACB1234C1Z');  // Karnataka
 
 async function vendor(extra: Record<string, unknown> = {}) {
     const v = uid('v');
-    await db().doc(`vendors/${v}`).set({ businessName: 'Demo Kirana', currency: 'INR', totalPending: 0, ...extra });
+    // Pro (lifetime), so GSTR-1, attachments and unlimited billing stay available whatever the date.
+    await db().doc(`vendors/${v}`).set({ businessName: 'Demo Kirana', currency: 'INR', totalPending: 0, plan: 'LIFETIME', planStatus: 'ACTIVE', ...extra });
     await db().doc(`vendors/${v}/customers/c1`).set({ id: 'c1', name: 'Asha', balance: 0 });
     (getJwtPayload as jest.Mock).mockResolvedValue({ sub: v, phone: '0' });
     return v;

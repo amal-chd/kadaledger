@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { FREE_LIMITS } from '@/lib/payments/free-limits';
 import {
     BarChart3, BookOpenCheck, Boxes, CalendarClock, Camera, Globe2, KeyRound, Lock, QrCode, Receipt,
     ReceiptText, Smartphone, Truck, Undo2, Users,
@@ -30,7 +31,7 @@ const jsonLd = {
 
 const more = [
     { icon: BarChart3, title: 'Reports', body: 'Credit given, collected and net change for today, 7 days, this month, last month or a custom range.' },
-    { icon: Camera, title: 'Bill photos', body: 'Attach a photo or PDF of the bill to any entry (web today). Files are private to your account.' },
+    { icon: Camera, title: 'Bill photos', body: 'Attach a photo or PDF of the bill to any entry, on the app or the web. Files are private to your account. Included with Pro.' },
     { icon: KeyRound, title: 'Account security', body: 'Hashed passwords, protection against password guessing, secure session storage on your phone, change password any time.' },
     { icon: BookOpenCheck, title: 'Settle before delete', body: 'Customers and suppliers with a balance can’t be deleted by accident.' },
     { icon: Receipt, title: 'Credit limits', body: 'Set a limit per customer and see a warning when a balance goes over it.' },
@@ -87,22 +88,22 @@ export default function FeaturesPage() {
                         media={<Screenshot src="/screens/statement.webp" alt="PDF account statement with running balance" width={900} height={1274} chrome="none" className="mx-auto max-w-md" />}>
                         Calculated from your entries — including reversals — so the totals always match the khata.
                     </ShowcaseRow>
-                    <ShowcaseRow id="invoices" eyebrow="GST invoicing · web" title="GST tax invoices and GSTR-1"
+                    <ShowcaseRow id="invoices" eyebrow="GST invoicing" title="GST tax invoices and GSTR-1"
                         bullets={[
                             'HSN/SAC, CGST + SGST (same state) or IGST (other state)',
                             'Buyer GSTIN validated with its check digit; place of supply',
                             'Consecutive numbers per financial year, up to 16 characters',
                             'Prices with or without GST; round-off to the rupee; amount in words',
                             'Cancel with a reason — the number stays used, balance and stock are restored',
-                            'GSTR-1 working summary: B2B, B2C large/small, HSN and documents, with CSV',
+                            'GSTR-1 working summary on the web: B2B, B2C large/small, HSN and documents, with CSV (Pro)',
                         ]}
                         media={<Screenshot src="/screens/web-invoice.webp" alt="A GST tax invoice with CGST and SGST split" width={2000} height={1250} url="ledger.thekada.in/dashboard/invoices" />}>
-                        Add your GSTIN in Settings and every invoice becomes a tax invoice. Issuing it also adds it to the customer’s khata and reduces stock, in one step. Businesses without a GSTIN get a plain invoice.
+                        Add your GSTIN in Settings and every invoice becomes a tax invoice. Issuing it also adds it to the customer’s khata and reduces stock, in one step. Businesses without a GSTIN get a plain invoice. Free includes {FREE_LIMITS.invoicesPerMonth} invoices a month; Pro is unlimited.
                     </ShowcaseRow>
-                    <ShowcaseRow id="inventory" reverse eyebrow="Inventory · web" title="Stock that stays right"
+                    <ShowcaseRow id="inventory" reverse eyebrow="Inventory" title="Stock that stays right"
                         bullets={['Items with HSN, unit, GST rate, sale and purchase price', 'Opening stock, stock in, adjustments with a reason', 'Low-stock alerts and stock value at purchase price', 'Every change kept as a movement — stock can’t go negative']}
                         media={<Screenshot src="/screens/web-inventory.webp" alt="Inventory list with stock value and low-stock items" width={2000} height={1250} url="ledger.thekada.in/dashboard/inventory" />}>
-                        Bill from your item list and stock updates itself. Services (like delivery) are billed without stock.
+                        Bill from your item list and stock updates itself. Services (like delivery) are billed without stock. Free includes up to {FREE_LIMITS.items} items; Pro is unlimited.
                     </ShowcaseRow>
                 </div>
             </Section>

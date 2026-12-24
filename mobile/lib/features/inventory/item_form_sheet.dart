@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/api_client.dart';
+import '../../core/widgets/upgrade_sheet.dart';
 import '../../core/widgets/states.dart';
 import '../../data/billing_models.dart';
 import '../../core/input_formatters.dart';
@@ -103,6 +104,10 @@ class _ItemFormSheetState extends ConsumerState<ItemFormSheet> {
       showSnack(context, widget.item == null ? 'Item added' : 'Item updated');
     } on ApiException catch (e) {
       if (!e.retryable) _key = newIdempotencyKey();
+      if (e.proRequired) {
+        if (mounted) await showUpgradeSheet(context, e.message);
+        return;
+      }
       setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);

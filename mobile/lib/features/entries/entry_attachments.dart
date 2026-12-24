@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/api_client.dart';
+import '../../core/widgets/upgrade_sheet.dart';
 import '../../core/widgets/states.dart';
 import '../../data/models.dart';
 
@@ -95,7 +96,12 @@ class _EntryAttachmentsSectionState
       widget.onChanged?.call();
       if (mounted) showSnack(context, 'Bill attached');
     } on ApiException catch (e) {
-      if (mounted) showSnack(context, e.message, error: true);
+      if (!mounted) return;
+      if (e.proRequired) {
+        await showUpgradeSheet(context, e.message);
+      } else {
+        showSnack(context, e.message, error: true);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

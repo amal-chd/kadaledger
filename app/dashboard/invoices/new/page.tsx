@@ -10,6 +10,7 @@ import { SectionHeader, brandBtn, pageTitle, softBtn } from '@/components/dashbo
 import { fieldCls, labelCls } from '@/components/ui/glass-sheet';
 import { useDataRefresh } from '@/contexts/data-refresh-context';
 import { api, ApiError } from '@/lib/client/api';
+import { UpgradePrompt } from '@/components/dashboard/upgrade-prompt';
 import { formatMoney } from '@/lib/client/reminder';
 import { newIdempotencyKey } from '@/lib/client/khata-entry';
 import { GST_RATES, GST_STATES, computeGst, parseGstin } from '@/lib/gst/gst';
@@ -49,7 +50,7 @@ export default function NewInvoicePage() {
     const [notes, setNotes] = useState('');
     const [lines, setLines] = useState<Line[]>([emptyLine()]);
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<{ message: string; field?: string } | null>(null);
+    const [error, setError] = useState<{ message: string; field?: string; pro?: boolean } | null>(null);
     const [adding, setAdding] = useState(false);
     const { triggerRefresh } = useDataRefresh();
     const key = useRef<string | null>(null);
@@ -159,7 +160,7 @@ export default function NewInvoicePage() {
         } catch (err) {
             const ae = err as ApiError;
             if (ae.status && ae.status < 500) key.current = null;
-            setError({ message: ae.message, field: ae.field });
+            setError({ message: ae.message, field: ae.field, pro: ae.proRequired });
         } finally {
             setBusy(false);
         }
@@ -278,7 +279,7 @@ export default function NewInvoicePage() {
                         <label className="flex min-h-12 items-center justify-between gap-3 px-5">Prices include GST<input type="checkbox" className="h-5 w-5 accent-[#b84a22]" checked={taxInclusive} onChange={(e) => setTaxInclusive(e.target.checked)} /></label>
                         <label className="flex min-h-12 items-center justify-between gap-3 px-5">Round off to the rupee<input type="checkbox" className="h-5 w-5 accent-[#b84a22]" checked={roundOff} onChange={(e) => setRoundOff(e.target.checked)} /></label>
                     </div>}
-                    {error && error.field !== 'buyerGstin' && <p role="alert" className="rounded-[18px] bg-red-600/10 px-4 py-3 text-sm font-medium text-red-600">{error.message}</p>}
+                    {error?.pro ? <UpgradePrompt message={error.message} /> : error && error.field !== 'buyerGstin' && <p role="alert" className="rounded-[18px] bg-red-600/10 px-4 py-3 text-sm font-medium text-red-600">{error.message}</p>}
                     <button disabled={busy || !profile} className={`${brandBtn} !h-[52px] w-full !text-base max-lg:!hidden`}>{busy ? 'Issuing…' : 'Issue invoice'}</button>
                 </aside>
             </div>

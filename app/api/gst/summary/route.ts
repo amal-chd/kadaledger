@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { buildGstr1, gstr1Csv } from '@/lib/gst/gstr1';
 import { serverError, vendorContext } from '@/lib/inventory/http';
+import { planLimits, proRequired } from '@/lib/payments/limits';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,7 @@ export async function GET(req: Request) {
         if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
             return NextResponse.json({ error: 'month must be YYYY-MM', field: 'month' }, { status: 400 });
         }
+        if (planLimits(ctx.vendor.data()!).limited) return proRequired('gstr1');
         if (!ctx.vendor.get('gstin')) {
             return NextResponse.json({ error: 'Add your GSTIN in Settings to prepare GST returns', field: 'gstin' }, { status: 409 });
         }

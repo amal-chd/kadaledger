@@ -9,6 +9,7 @@ import { businessDate, type PostingRequest } from '@/lib/ledger/posting-rules';
 import { normalizeIdempotencyKey } from '@/lib/ledger/legacy-transaction-input';
 import { databaseUnavailableBody, firebaseAdmin, isDatabaseConfigured } from '@/lib/firebase-admin';
 import { getJwtPayload } from '@/lib/auth';
+import { invoiceUsageDoc, planLimits, proRequiredBody } from '@/lib/payments/limits';
 import { buildInvoice, type ItemRef } from '@/lib/invoicing/build-invoice';
 import { GstInputError, financialYear, formatInvoiceNumber } from '@/lib/gst/gst';
 import { validateJournalEntry } from '@/lib/accounting/journal-engine';
@@ -132,6 +133,9 @@ export async function POST(req: Request) {
             : vendorRef.collection('invoices').doc();
         const fy = financialYear(issueDate);
         const counterRef = vendorRef.collection('counters').doc(`invoice-${fy}`);
+        // Free allowance counts invoices issued in the current business month, whatever their issue date.
+        const usageRef = vendorRef.collection('counters').doc(invoiceUsageDoc(businessDate(new Date(), vendor.timezone || 'Asia/Kolkata').slice(0, 7)));
+        const limits = planLimits(vendor);
 
         const journalInput = {
             id: `je_${invoiceRef.id}`,
@@ -190,12 +194,17 @@ export async function POST(req: Request) {
             const [customerDoc, existing, counter, ...stockDocs] = await Promise.all([
                 t.get(customerRef), t.get(invoiceRef), t.get(counterRef), ...stockRefs.map((r) => t.get(r)),
             ]);
+            const usage = await t.get(usageRef);
             if (!customerDoc.exists) return { status: 404 as const, error: 'Customer not found' };
             if (existing.exists) {
                 const same = ['customerId', 'currency', 'issueDate', 'dueDate', 'notes', 'lines', 'gst', 'totalAmountMinor'] as const;
                 return same.every(key => stableJson(existing.get(key) ?? null) === stableJson(baseInvoice[key] ?? null))
                     ? { status: 200 as const, invoice: existing.data() }
                     : { status: 409 as const, error: 'Idempotency key was already used for a different invoice' };
+            }
+            const issuedThisMonth = Number(usage.get('count') ?? 0);
+            if (limits.limited && issuedThisMonth >= limits.invoicesPerMonth) {
+                return { status: 403 as const, error: proRequiredBody('invoices').error, code: 'PRO_REQUIRED' as const, feature: 'invoices' as const };
             }
             // Stock check for every stocked item (quantities summed across lines).
             const need = new Map<string, bigint>();
@@ -237,6 +246,7 @@ export async function POST(req: Request) {
             };
 
             t.set(counterRef, { next: seq + 1, financialYear: fy, updatedAt: now });
+            t.set(usageRef, { count: issuedThisMonth + 1, updatedAt: now });
             t.create(invoiceRef, withoutUndefined({ ...invoice, ledger: ledgerTracked ? 'OUTBOX' : 'LEGACY_JOURNAL' }));
             t.create(customerRef.collection('transactions').doc(invoiceRef.id), historyEntry);
             t.create(vendorRef.collection('transactions').doc(invoiceRef.id), historyEntry);
@@ -286,7 +296,10 @@ export async function POST(req: Request) {
             return { status: 201 as const, invoice };
         });
 
-        if ('error' in result) return NextResponse.json({ error: result.error }, { status: result.status });
+        if ('error' in result) {
+            const pro = 'code' in result ? { code: result.code, feature: result.feature } : {};
+            return NextResponse.json({ error: result.error, ...pro }, { status: result.status });
+        }
         return NextResponse.json(serializeFirestoreData(result.invoice), { status: result.status });
     } catch (error) {
         console.error('Create invoice error:', error);

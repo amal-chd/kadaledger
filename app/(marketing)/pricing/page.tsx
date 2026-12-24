@@ -4,28 +4,34 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, Minus, Sparkles } from 'lucide-react';
 import { Button, CheckList, ClosingCta, FaqList, PageHero, Section, SectionHeader, cx } from '@/components/marketing/ui';
-import { PRO_BENEFIT, PRO_COLLECTIONS_BENEFIT, inr } from '@/lib/payments/plan-copy';
+import { FREE_FEATURES, PRO_BENEFIT, PRO_COLLECTIONS_BENEFIT, PRO_FEATURES, inr } from '@/lib/payments/plan-copy';
+import { FREE_LIMITS } from '@/lib/payments/free-limits';
+import { TRIAL_DAYS } from '@/lib/payments/access';
 
 type Plan = { id: string; name: string; price: number; interval: string };
 const free: Plan = { id: 'FREE', name: 'Free', price: 0, interval: 'free' };
-const core = ['Khata for 1,000+ customers and your suppliers', 'Outstanding and overdue balances', 'GST invoices and inventory', 'WhatsApp reminders with UPI links', 'PDF statements and ledger reports'];
-const pro = ['Everything in Free', PRO_COLLECTIONS_BENEFIT, PRO_BENEFIT];
+const core = FREE_FEATURES;
+const pro = ['Everything in Free', ...PRO_FEATURES];
 
 /** What each plan includes, row by row. */
-const compare: [string, boolean, boolean][] = [
-    ['Customer and supplier khata', true, true],
+const compare: [string, string | boolean, string | boolean][] = [
+    ['Customers, suppliers and entries', 'Unlimited', 'Unlimited'],
     ['Due dates, overdue list and credit limits', true, true],
     ['WhatsApp and SMS reminders with UPI links', true, true],
-    ['PDF statements', true, true],
-    ['GST tax invoices and GSTR-1 summary', true, true],
-    ['Items, stock and low-stock alerts', true, true],
+    ['PDF statements and reports', true, true],
+    ['Invoices, GST or plain', `${FREE_LIMITS.invoicesPerMonth} a month`, 'Unlimited'],
+    ['Items with stock and low-stock alerts', `Up to ${FREE_LIMITS.items}`, 'Unlimited'],
     ['Android app and web dashboard', true, true],
+    ['GSTR-1 summary with CSV downloads', false, true],
+    ['Bill photos on entries', false, true],
     [PRO_COLLECTIONS_BENEFIT, false, true],
     [PRO_BENEFIT, false, true],
 ];
 
 const faqs: [string, string][] = [
-    ['Is the free plan really free?', 'Yes. There is no trial clock and no card to enter. The khata, invoices, stock, reminders and statements are all in the free plan.'],
+    ['Is the free plan really free?', `Yes, with no card to enter. The khata, reminders and statements have no limits. Free also includes ${FREE_LIMITS.invoicesPerMonth} invoices a month and ${FREE_LIMITS.items} items; Pro removes those limits.`],
+    ['What happens when I reach a limit?', 'Your records stay as they are and you can keep using the khata. New invoices or items wait until next month, or until you upgrade. Archiving items you no longer sell also frees up room.'],
+    ['Is there a trial?', `New accounts get ${TRIAL_DAYS} days of Pro, then move to Free. Nothing is charged automatically.`],
     ['How does paying on the web work?', 'Web plans are prepaid in INR through Razorpay. They run until the end of the period and do not renew on their own.'],
     ['I bought Pro in the app. Do I pay again on the web?', 'No. One account works on Android and the web. App purchases are billed and managed through the app store.'],
     ['What happens when Pro ends?', 'You go back to the free plan. Your records stay exactly as they are.'],
@@ -55,7 +61,7 @@ export default function PricingPage() {
         <>
             <PageHero align="center" crumbs={[{ name: 'Home', href: '/' }, { name: 'Pricing' }]} eyebrow="Pricing"
                 title={<>Start with a <span className="text-brand">free khata.</span></>}
-                lead="Record credit, track stock and issue invoices with one account on Android and the web. Upgrade only if you want Pro." />
+                lead="Your khata is free, with no limits. Pro is for shops that bill a lot: unlimited invoices and items, GSTR-1 and bill photos." />
 
             <Section className="-mt-10 !pt-0">
                 {message && <p className="mb-6 text-center text-sm text-slate-600" role="status">{message}</p>}
@@ -67,7 +73,7 @@ export default function PricingPage() {
                             : signedIn ? `/dashboard/settings?plan=${encodeURIComponent(plan.id)}#billing` : `/register?plan=${encodeURIComponent(plan.id)}`;
                         return (
                             <PlanCard key={plan.id} dark={!isFree} badge={best ? `Save ${saving}%` : undefined}
-                                name={plan.name} tagline={isFree ? 'Everything a shop needs to run its khata' : 'For shops that chase a lot of payments'}
+                                name={plan.name} tagline={isFree ? 'Run your khata, and bill a little' : 'For shops that bill every day'}
                                 price={<><span className="font-display text-5xl font-bold tracking-tight">{inr.format(plan.price)}</span>
                                     <span className={cx('ml-2 text-sm', isFree ? 'text-slate-500' : 'text-slate-300')}>{isFree ? 'forever' : `per ${plan.interval}`}</span></>}
                                 items={isFree ? core : pro}
@@ -80,9 +86,12 @@ export default function PricingPage() {
                         );
                     })}
                     {showProPreview && (
-                        <PlanCard dark name="Kada Ledger Pro" tagline="Stay on top of payments due"
-                            price={<span className="font-display text-2xl font-bold">Coming to the web</span>} items={pro}
-                            action={<p className="rounded-2xl bg-white/10 px-4 py-3 text-center text-sm text-slate-200">Pro purchases on the web are currently unavailable.</p>} />
+                        <PlanCard dark name="Kada Ledger Pro" tagline="For shops that bill every day"
+                            price={<span className="font-display text-2xl font-bold">Buy in the Android app</span>} items={pro}
+                            action={<>
+                                <Button href="https://play.google.com/store/apps/details?id=com.thekadaledger.app" variant="accent" arrow className="w-full">Get Pro on Android</Button>
+                                <p className="mt-3 text-center text-sm text-slate-300">Pro works on the web too once you’ve bought it. Buying on the web is coming soon.</p>
+                            </>} />
                     )}
                 </div>
                 <p className="mx-auto mt-8 max-w-xl text-center text-sm text-slate-500">
@@ -98,16 +107,16 @@ export default function PricingPage() {
                         <thead>
                             <tr className="border-b border-slate-200/80 bg-slate-50/70">
                                 <th scope="col" className="px-5 py-4 font-semibold text-slate-500 sm:px-7">Feature</th>
-                                <th scope="col" className="w-20 px-2 py-4 text-center font-display font-bold text-ink sm:w-28">Free</th>
-                                <th scope="col" className="w-20 px-2 py-4 text-center font-display font-bold text-ink sm:w-28"><span className="inline-flex items-center gap-1">Pro <Sparkles className="h-4 w-4 text-brand" aria-hidden="true" /></span></th>
+                                <th scope="col" className="w-24 px-2 py-4 text-center font-display font-bold text-ink sm:w-32">Free</th>
+                                <th scope="col" className="w-24 px-2 py-4 text-center font-display font-bold text-ink sm:w-32"><span className="inline-flex items-center gap-1">Pro <Sparkles className="h-4 w-4 text-brand" aria-hidden="true" /></span></th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {compare.map(([label, inFree, inPro]) => (
                                 <tr key={label}>
                                     <th scope="row" className="px-5 py-4 font-normal text-slate-700 sm:px-7">{label}</th>
-                                    <td className="px-2 py-4 text-center"><Mark on={inFree} /></td>
-                                    <td className="px-2 py-4 text-center"><Mark on={inPro} /></td>
+                                    <td className="px-2 py-4 text-center"><Cell value={inFree} /></td>
+                                    <td className="px-2 py-4 text-center"><Cell value={inPro} /></td>
                                 </tr>
                             ))}
                         </tbody>
@@ -147,6 +156,10 @@ function PlanCard({ name, tagline, price, items, action, dark, badge }: {
             <div>{action}</div>
         </article>
     );
+}
+
+function Cell({ value }: { value: string | boolean }) {
+    return typeof value === 'string' ? <span className="text-sm font-semibold text-ink">{value}</span> : <Mark on={value} />;
 }
 
 function Mark({ on }: { on: boolean }) {
