@@ -502,6 +502,20 @@ class Dashboard {
   }
 }
 
+/// Totals for the period just before a report's range.
+class ReportComparison {
+  const ReportComparison({
+    required this.from,
+    required this.to,
+    required this.credit,
+    required this.payment,
+  });
+  final DateTime? from;
+  final DateTime? to;
+  final Money credit;
+  final Money payment;
+}
+
 class Report {
   const Report({
     required this.entries,

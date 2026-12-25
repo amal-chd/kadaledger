@@ -358,7 +358,8 @@ class LedgerRepository {
     }, idempotencyKey: idempotencyKey);
   }
 
-  Future<String> compareReport(DateTime from, DateTime to) async {
+  /// Totals for the same number of days just before [from].
+  Future<ReportComparison> compareReport(DateTime from, DateTime to) async {
     final f = DateFormat('yyyy-MM-dd');
     final response =
         await _api.post('/api/transactions/report', {
@@ -368,9 +369,12 @@ class LedgerRepository {
             })
             as Map;
     final prior = response['comparison'] as Map;
-    final credit = Money.fromApi(prior['totalCredit'], currency).format();
-    final paid = Money.fromApi(prior['totalPayment'], currency).format();
-    return "${prior['startDate']} to ${prior['endDate']} · Credit $credit · Collected $paid";
+    return ReportComparison(
+      from: DateTime.tryParse('${prior['startDate']}'),
+      to: DateTime.tryParse('${prior['endDate']}'),
+      credit: Money.fromApi(prior['totalCredit'], currency),
+      payment: Money.fromApi(prior['totalPayment'], currency),
+    );
   }
 
   Future<ExpenseList> expenses(DateTime from, DateTime to) async =>
