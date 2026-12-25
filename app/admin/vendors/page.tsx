@@ -1,384 +1,285 @@
 'use client';
-import { sumMoney } from '@/lib/ledger/balances';
-import { toCsv } from '@/lib/backup/format';
-import { formatMoney } from '@/lib/client/reminder';
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { Search, MoreVertical, ChevronLeft, ChevronRight, Download, CheckSquare, Square } from 'lucide-react';
-import { safeFormatDate } from '@/lib/safe-date';
-import toast from 'react-hot-toast';
 
-const PLAN_OPTIONS = ['ALL', 'FREE', 'MONTHLY', 'YEARLY', 'LIFETIME'] as const;
-const STATUS_OPTIONS = ['ALL', 'ACTIVE', 'SUSPENDED'] as const;
-const SORT_OPTIONS = [
-    { value: 'createdAt', label: 'Joined Date' },
-    { value: 'pending', label: 'Pending Amount' },
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import toast from 'react-hot-toast';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, Search, SlidersHorizontal, X } from 'lucide-react';
+import { toCsv } from '@/lib/backup/format';
+import {
+    adminApi, ago, Button, cx, date, EmptyState, ErrorState, initials, inputClass, money, selectClass, num, PageHeader, PlanBadge, SkeletonRows,
+    StatusBadge, TableShell, td, th, useAdminData, useConfirm,
+} from '@/components/admin/ui';
+import { GRANT_COPY, GRANTABLE } from '@/components/admin/plan-copy';
+
+type Vendor = {
+    id: string; businessName?: string; phoneNumber?: string; email?: string; currency?: string; createdAt?: string;
+    customerCount: number; transactionCount: number; totalPending: number; lastActivityAt?: string | null;
+    subscription: { planType: string; status: string; endDate?: string | null };
+};
+type Page = { data: Vendor[]; meta: { total: number; page: number; limit: number; pages: number } };
+
+const SEGMENTS = [
+    { value: 'ALL', label: 'All shops' },
+    { value: 'NEW', label: 'New this week' },
+    { value: 'TRIAL_ENDING', label: 'Trial ending' },
+    { value: 'PAID', label: 'Paying' },
+    { value: 'EXPIRING', label: 'Renewal due' },
+    { value: 'SUSPENDED', label: 'Suspended' },
+];
+const SORTS = [
+    { value: 'createdAt', label: 'Joined' },
+    { value: 'pending', label: 'To collect' },
     { value: 'customers', label: 'Customers' },
-    { value: 'transactions', label: 'Transactions' },
-] as const;
+    { value: 'transactions', label: 'Entries' },
+];
 
 export default function VendorsPage() {
-    const router = useRouter();
-    const [vendors, setVendors] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [search, setSearch] = useState('');
-    const [planFilter, setPlanFilter] = useState<string>('ALL');
-    const [statusFilter, setStatusFilter] = useState<string>('ALL');
-    const [sortBy, setSortBy] = useState<string>('createdAt');
-    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
-    const [selectedVendors, setSelectedVendors] = useState<string[]>([]);
-    const [bulkPlan, setBulkPlan] = useState('MONTHLY');
-    const [bulkStatus, setBulkStatus] = useState<'ACTIVE' | 'SUSPENDED'>('ACTIVE');
-    const [page, setPage] = useState(1);
-    const [totalPages, setTotalPages] = useState(1);
-    const [requestError, setRequestError] = useState<string | null>(null);
-    const [refreshVersion, setRefreshVersion] = useState(0);
-    const summary = {
-        totalPending: [...new Set<string>(vendors.map(v => v.currency || 'INR'))].sort().map(code =>
-            formatMoney(sumMoney(vendors.filter(v => (v.currency || 'INR') === code).map(v => v.totalPending), code), code)
-        ),
-        active: vendors.filter((vendor) => vendor.subscription?.status === 'ACTIVE').length,
-        suspended: vendors.filter((vendor) => vendor.subscription?.status === 'SUSPENDED').length,
-    };
-    const summaryAvailable = !loading && !requestError;
+    return <Suspense fallback={null}><Vendors /></Suspense>;
+}
 
-    const exportCurrentPage = () => {
-        if (!vendors.length) return;
-        const csv = toCsv(['Business Name', 'Phone Number', 'Plan', 'Customers', 'Transactions', 'Currency', 'Net balance'],
-            vendors.map(v => [v.businessName, v.phoneNumber, v.subscription?.planType, v.customerCount, v.transactionCount,
-                v.currency || 'INR', v.totalPending]));
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `vendors-page-${page}.csv`;
+function Vendors() {
+    const router = useRouter();
+    const pathname = usePathname();
+    const params = useSearchParams();
+    const confirm = useConfirm();
+    const get = (k: string, d: string) => params.get(k) || d;
+    const filters = {
+        search: get('search', ''), segment: get('segment', 'ALL'), plan: get('plan', 'ALL'), status: get('status', 'ALL'),
+        sortBy: get('sortBy', 'createdAt'), sortOrder: get('sortOrder', 'desc'), page: get('page', '1'), limit: get('limit', '25'),
+    };
+    const [searchText, setSearchText] = useState(filters.search);
+    const [selected, setSelected] = useState<Set<string>>(new Set());
+    const [busy, setBusy] = useState(false);
+    useEffect(() => setSearchText(filters.search), [filters.search]);
+
+    const query = useMemo(() => new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== '')).toString(), [params]);
+    const { data, error, loading, reload } = useAdminData<Page>(`/api/admin/vendors?${query}`);
+    useEffect(() => setSelected(new Set()), [query]);
+
+    const set = (changes: Record<string, string>) => {
+        const next = new URLSearchParams(params.toString());
+        for (const [k, v] of Object.entries(changes)) {
+            const defaults: Record<string, string> = { segment: 'ALL', plan: 'ALL', status: 'ALL', sortBy: 'createdAt', sortOrder: 'desc', page: '1', limit: '25' };
+            if (!v || v === defaults[k]) next.delete(k); else next.set(k, v);
+        }
+        if (!('page' in changes)) next.delete('page');
+        router.replace(`${pathname}${next.size ? `?${next}` : ''}`, { scroll: false });
+    };
+
+    // Search as you type, after a short pause.
+    useEffect(() => {
+        if (searchText === filters.search) return;
+        const t = setTimeout(() => set({ search: searchText.trim() }), 300);
+        return () => clearTimeout(t);
+    }, [searchText]);
+
+    const rows = data?.data ?? [];
+    const meta = data?.meta;
+    const allOnPage = rows.length > 0 && rows.every(r => selected.has(r.id));
+    const activeFilters = [
+        filters.plan !== 'ALL' && { key: 'plan', label: `Plan: ${filters.plan.toLowerCase()}` },
+        filters.status !== 'ALL' && { key: 'status', label: `Status: ${filters.status.toLowerCase()}` },
+        filters.search && { key: 'search', label: `“${filters.search}”` },
+    ].filter(Boolean) as { key: string; label: string }[];
+
+    const sortBy = (key: string) => set(filters.sortBy === key
+        ? { sortOrder: filters.sortOrder === 'desc' ? 'asc' : 'desc' }
+        : { sortBy: key, sortOrder: 'desc' });
+
+    const bulk = async (action: 'SET_PLAN' | 'SET_STATUS', value: string) => {
+        const n = selected.size;
+        const ok = await confirm({
+            title: action === 'SET_PLAN' ? `Change ${n} shop${n > 1 ? 's' : ''} to ${value.toLowerCase()}?` : `${value === 'SUSPENDED' ? 'Suspend' : 'Reactivate'} ${n} shop${n > 1 ? 's' : ''}?`,
+            body: action === 'SET_PLAN' ? GRANT_COPY[value] : value === 'SUSPENDED'
+                ? 'They will be signed out and cannot use Kada Ledger until reactivated. Their data is kept.'
+                : 'They can sign in and use Kada Ledger again.',
+            confirmLabel: action === 'SET_PLAN' ? 'Change plan' : value === 'SUSPENDED' ? 'Suspend' : 'Reactivate',
+            danger: value === 'SUSPENDED',
+        });
+        if (!ok) return;
+        setBusy(true);
+        try {
+            await adminApi('/api/admin/vendors/bulk', { method: 'PATCH', body: JSON.stringify({ vendorIds: [...selected], action, value }) });
+            toast.success(`Updated ${n} shop${n > 1 ? 's' : ''}`);
+            setSelected(new Set());
+            reload();
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : 'Could not update');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const exportCsv = () => {
+        const list = selected.size ? rows.filter(r => selected.has(r.id)) : rows;
+        const csv = toCsv(['Shop ID', 'Shop', 'Phone', 'Email', 'Plan', 'Plan ends', 'Status', 'Customers', 'Entries', 'Currency', 'To collect', 'Last entry', 'Joined'],
+            list.map(v => [v.id, v.businessName, v.phoneNumber, v.email, v.subscription?.planType, v.subscription?.endDate ?? '', v.subscription?.status,
+                v.customerCount, v.transactionCount, v.currency || 'INR', v.totalPending, v.lastActivityAt ?? '', v.createdAt ?? '']));
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+        const a = Object.assign(document.createElement('a'), { href: url, download: `kada-shops-${new Date().toISOString().slice(0, 10)}.csv` });
         a.click();
         URL.revokeObjectURL(url);
     };
 
-    useEffect(() => {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => {
-            void fetchVendors();
-        }, 300); // Debounce search
-
-        async function fetchVendors() {
-            setLoading(true);
-            setRequestError(null);
-            setVendors([]);
-            setSelectedVendors([]);
-            try {
-                const token = localStorage.getItem('admin_token');
-                if (!token) {
-                    router.replace('/admin/login');
-                    return;
-                }
-                const params = new URLSearchParams({
-                    page: String(page),
-                    limit: '10',
-                    search,
-                    plan: planFilter,
-                    status: statusFilter,
-                    sortBy,
-                    sortOrder,
-                });
-                const res = await fetch(`/api/admin/vendors?${params.toString()}`, {
-                    headers: { Authorization: `Bearer ${token}` },
-                    signal: controller.signal,
-                });
-                if (controller.signal.aborted) return;
-
-                if (res.status === 401 || res.status === 403) {
-                    localStorage.removeItem('admin_token');
-                    router.replace('/admin/login');
-                    return;
-                }
-                const data = await res.json();
-                if (controller.signal.aborted) return;
-                if (!res.ok) {
-                    setRequestError(res.status === 503 && typeof data.error === 'string'
-                        ? data.error : 'Could not load vendors.');
-                    return;
-                }
-                if (page > data.meta.pages && page > 1) {
-                    setPage(Math.max(1, data.meta.pages));
-                    return;
-                }
-                setVendors(data.data);
-                setTotalPages(data.meta.pages);
-            } catch {
-                if (!controller.signal.aborted) setRequestError('Could not load vendors.');
-            } finally {
-                if (!controller.signal.aborted) setLoading(false);
-            }
-        }
-
-        return () => {
-            clearTimeout(timeoutId);
-            controller.abort();
-        };
-    }, [router, search, page, planFilter, statusFilter, sortBy, sortOrder, refreshVersion]);
-
-    const toggleVendorSelection = (vendorId: string) => {
-        setSelectedVendors((prev) => prev.includes(vendorId)
-            ? prev.filter((id) => id !== vendorId)
-            : [...prev, vendorId]);
-    };
-
-    const toggleSelectAllCurrentPage = () => {
-        const pageIds = vendors.map((v) => v.id);
-        const allSelected = pageIds.length > 0 && pageIds.every((id) => selectedVendors.includes(id));
-        setSelectedVendors(allSelected ? [] : pageIds);
-    };
-
-    const runBulkAction = async (action: 'SET_PLAN' | 'SET_STATUS', value: string) => {
-        if (!selectedVendors.length) {
-            toast.error('Select at least one vendor');
-            return;
-        }
-        if (!window.confirm(`Set ${action === 'SET_PLAN' ? 'plan' : 'status'} to ${value} for ${selectedVendors.length} selected businesses?`)) return;
-        try {
-            const token = localStorage.getItem('admin_token');
-            const res = await fetch('/api/admin/vendors/bulk', {
-                method: 'PATCH',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    vendorIds: selectedVendors,
-                    action,
-                    value
-                })
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                toast.error(data.error || 'Bulk update failed');
-                return;
-            }
-            toast.success(`Updated ${data.updated} vendors`);
-            setRefreshVersion((version) => version + 1);
-        } catch (error) {
-            toast.error('Bulk update failed');
-        }
-    };
+    const sortHead = (k: string, children: React.ReactNode, right?: boolean) => (
+        <th className={cx(th, right && 'text-right')} aria-sort={filters.sortBy === k ? (filters.sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+            <button type="button" onClick={() => sortBy(k)} className={cx('inline-flex items-center gap-1 hover:text-slate-900', filters.sortBy === k && 'text-slate-900')}>
+                {children}
+                {filters.sortBy === k && (filters.sortOrder === 'asc' ? <ArrowUp className="h-3 w-3" aria-hidden /> : <ArrowDown className="h-3 w-3" aria-hidden />)}
+            </button>
+        </th>
+    );
 
     return (
-        <div className="space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold text-white mb-2">Vendor Management</h1>
-                    <p className="text-slate-400">Manage all registered businesses and their subscriptions.</p>
-                </div>
-                <button onClick={exportCurrentPage} className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-medium transition-colors">
-                    <Download size={18} />
-                    Export CSV
-                </button>
+        <>
+            <PageHeader
+                title="Shops"
+                description={meta ? `${num(meta.total)} shop${meta.total === 1 ? '' : 's'} match` : 'Every business on Kada Ledger'}
+                actions={<Button onClick={exportCsv} disabled={!rows.length} icon={<Download className="h-4 w-4" aria-hidden />}>{selected.size ? `Export ${selected.size}` : 'Export page'}</Button>}
+            />
+
+            {/* Saved views */}
+            <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Views">
+                {SEGMENTS.map(s => (
+                    <button
+                        key={s.value} type="button" role="tab" aria-selected={filters.segment === s.value}
+                        onClick={() => set({ segment: s.value })}
+                        className={cx('shrink-0 rounded-full px-3 py-1.5 text-[13px] font-medium transition',
+                            filters.segment === s.value ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-100')}
+                    >{s.label}</button>
+                ))}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-[#0B0F19] border border-white/5 rounded-xl p-4">
-                    <div className="text-xs text-slate-400 uppercase">Pending on this page</div>
-                    <div className="mt-1 text-xl font-bold tabular-nums text-red-400">{summaryAvailable && summary.totalPending.length ? summary.totalPending.map((t) => <span key={t} className="block whitespace-nowrap">{t}</span>) : '—'}</div>
-                </div>
-                <div className="bg-[#0B0F19] border border-white/5 rounded-xl p-4">
-                    <div className="text-xs text-slate-400 uppercase">Active Vendors</div>
-                    <div className="text-xl font-bold text-emerald-400 mt-1">{summaryAvailable ? summary.active : '—'}</div>
-                </div>
-                <div className="bg-[#0B0F19] border border-white/5 rounded-xl p-4">
-                    <div className="text-xs text-slate-400 uppercase">Suspended Vendors</div>
-                    <div className="text-xl font-bold text-amber-400 mt-1">{summaryAvailable ? summary.suspended : '—'}</div>
-                </div>
-            </div>
+            {error && <div className="mb-4"><ErrorState message={error} onRetry={reload} /></div>}
 
-            {/* Filters */}
-            <div className="bg-[#0B0F19] border border-white/5 p-4 rounded-xl flex flex-col gap-4">
-                <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={20} />
-                    <input
-                        type="text"
-                        placeholder="Search vendors by name or phone…"
-                        aria-label="Search vendors"
-                        value={search}
-                        onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-                        className="w-full bg-[#020617] border border-white/10 rounded-lg pl-10 pr-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
-                    />
-                </div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <label className="text-xs font-medium text-slate-400">Plan
-                        <select value={planFilter} onChange={(e) => { setPage(1); setPlanFilter(e.target.value); }} className="mt-1 block w-full bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white">
-                            {[...PLAN_OPTIONS, 'TRIAL'].map((plan) => <option key={plan} value={plan}>{plan === 'ALL' ? 'All plans' : plan}</option>)}
-                        </select>
-                    </label>
-                    <label className="text-xs font-medium text-slate-400">Status
-                        <select value={statusFilter} onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }} className="mt-1 block w-full bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white">
-                            {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status === 'ALL' ? 'All statuses' : status}</option>)}
-                        </select>
-                    </label>
-                    <label className="text-xs font-medium text-slate-400">Sort by
-                        <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="mt-1 block w-full bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white">
-                            {SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                        </select>
-                    </label>
-                    <div className="text-xs font-medium text-slate-400">Order
-                        <button type="button" onClick={() => setSortOrder((p) => p === 'asc' ? 'desc' : 'asc')} aria-label={`Order: ${sortOrder === 'asc' ? 'ascending' : 'descending'}. Click to reverse.`}
-                            className="mt-1 block w-full bg-[#020617] border border-white/10 rounded-lg px-3 py-2.5 text-left text-sm text-white hover:border-white/20">
-                            {sortOrder === 'asc' ? 'Ascending ↑' : 'Descending ↓'}
-                        </button>
-                    </div>
-                </div>
-                {selectedVendors.length > 0 && (
-                    <div className="flex flex-col gap-3 rounded-lg border border-blue-500/30 bg-blue-500/5 p-3 md:flex-row md:items-center" role="region" aria-label="Bulk actions">
-                        <p className="text-sm font-semibold text-white md:mr-auto">{selectedVendors.length} selected
-                            <button type="button" onClick={() => setSelectedVendors([])} className="ml-3 text-xs font-medium text-slate-400 underline hover:text-white">Clear</button>
-                        </p>
-                        <div className="flex items-center gap-2">
-                            <select aria-label="Plan to set" value={bulkPlan} onChange={(e) => setBulkPlan(e.target.value)} className="bg-[#020617] border border-white/10 rounded-lg px-3 py-2 text-sm text-white">
-                                {PLAN_OPTIONS.filter((p) => p !== 'ALL').map((plan) => <option key={plan} value={plan}>{plan}</option>)}
+            <TableShell
+                toolbar={
+                    selected.size > 0 ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="mr-2 text-sm font-medium text-slate-900">{selected.size} selected</span>
+                            <select
+                                aria-label="Change plan for selected shops" disabled={busy} value=""
+                                onChange={e => e.target.value && bulk('SET_PLAN', e.target.value)}
+                                className={selectClass}
+                            >
+                                <option value="">Change plan…</option>
+                                {GRANTABLE.map(p => <option key={p} value={p}>{p[0] + p.slice(1).toLowerCase()}</option>)}
                             </select>
-                            <button type="button" onClick={() => runBulkAction('SET_PLAN', bulkPlan)} className="whitespace-nowrap px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold">Set plan</button>
+                            <Button size="sm" disabled={busy} onClick={() => bulk('SET_STATUS', 'ACTIVE')}>Reactivate</Button>
+                            <Button size="sm" disabled={busy} onClick={() => bulk('SET_STATUS', 'SUSPENDED')} className="!text-red-700">Suspend</Button>
+                            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())} className="ml-auto">Clear</Button>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <select aria-label="Status to set" value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value as 'ACTIVE' | 'SUSPENDED')} className="bg-[#020617] border border-white/10 rounded-lg px-3 py-2 text-sm text-white">
-                                <option value="ACTIVE">ACTIVE</option>
-                                <option value="SUSPENDED">SUSPENDED</option>
+                    ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative min-w-[220px] flex-1">
+                                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                                <input value={searchText} onChange={e => setSearchText(e.target.value)} placeholder="Name, phone or shop ID" aria-label="Search shops" className={cx(inputClass, 'pl-9')} />
+                            </div>
+                            <SlidersHorizontal className="ml-1 hidden h-4 w-4 text-slate-400 sm:block" aria-hidden />
+                            <select aria-label="Plan" value={filters.plan} onChange={e => set({ plan: e.target.value })} className={selectClass}>
+                                <option value="ALL">Any plan</option>
+                                {['FREE', 'TRIAL', 'MONTHLY', 'YEARLY', 'LIFETIME'].map(p => <option key={p} value={p}>{p[0] + p.slice(1).toLowerCase()}</option>)}
                             </select>
-                            <button type="button" onClick={() => runBulkAction('SET_STATUS', bulkStatus)} className="whitespace-nowrap px-3 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-sm font-semibold">Set status</button>
+                            <select aria-label="Status" value={filters.status} onChange={e => set({ status: e.target.value })} className={selectClass}>
+                                <option value="ALL">Any status</option>
+                                <option value="ACTIVE">Active</option>
+                                <option value="SUSPENDED">Suspended</option>
+                            </select>
+                            <select aria-label="Sort by" value={filters.sortBy} onChange={e => set({ sortBy: e.target.value })} className={selectClass}>
+                                {SORTS.map(s => <option key={s.value} value={s.value}>Sort: {s.label}</option>)}
+                            </select>
                         </div>
-                    </div>
+                    )
+                }
+                footer={meta && (
+                    <>
+                        <span>
+                            {meta.total ? `${num((meta.page - 1) * meta.limit + 1)}–${num(Math.min(meta.page * meta.limit, meta.total))} of ${num(meta.total)}` : 'No results'}
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <select aria-label="Rows per page" value={filters.limit} onChange={e => set({ limit: e.target.value })} className={cx(selectClass, 'h-8 text-[13px]')}>
+                                {['10', '25', '50', '100'].map(n => <option key={n} value={n}>{n} per page</option>)}
+                            </select>
+                            <Button size="sm" aria-label="Previous page" disabled={meta.page <= 1} onClick={() => set({ page: String(meta.page - 1) })} icon={<ChevronLeft className="h-4 w-4" aria-hidden />} />
+                            <span className="tabular-nums">Page {meta.page} of {Math.max(1, meta.pages)}</span>
+                            <Button size="sm" aria-label="Next page" disabled={meta.page >= meta.pages} onClick={() => set({ page: String(meta.page + 1) })} icon={<ChevronRight className="h-4 w-4" aria-hidden />} />
+                        </div>
+                    </>
                 )}
-            </div>
-
-            {/* Vendors Table */}
-            <div className="bg-[#0B0F19] border border-white/5 rounded-2xl overflow-hidden">
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left">
-                        <thead className="bg-white/5 text-slate-400 text-xs uppercase font-medium">
-                            <tr>
-                                <th className="px-6 py-4">
-                                    <button
-                                        onClick={toggleSelectAllCurrentPage}
-                                        className="text-slate-400 hover:text-white"
-                                    >
-                                        {vendors.length > 0 && vendors.every((v) => selectedVendors.includes(v.id))
-                                            ? <CheckSquare size={16} />
-                                            : <Square size={16} />}
-                                    </button>
-                                </th>
-                                <th className="px-6 py-4">Vendor Details</th>
-                                <th className="px-6 py-4">Subscription</th>
-                                <th className="px-6 py-4">Stats</th>
-                                <th className="px-6 py-4">Total Pending</th>
-                                <th className="px-6 py-4">Joined Date</th>
-                                <th className="px-6 py-4 text-right">Action</th>
+            >
+                {activeFilters.length > 0 && (
+                    <caption className="border-b border-slate-200 px-3 py-2 text-left">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                            {activeFilters.map(f => (
+                                <button key={f.key} type="button" onClick={() => set({ [f.key]: '' })}
+                                    className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200">
+                                    {f.label}<X className="h-3 w-3" aria-label="Remove filter" />
+                                </button>
+                            ))}
+                            <button type="button" onClick={() => set({ plan: '', status: '', search: '' })} className="px-1 text-xs font-medium text-[#a8431f] hover:underline">Clear all</button>
+                        </span>
+                    </caption>
+                )}
+                <thead className="bg-slate-50">
+                    <tr>
+                        <th className="w-10 px-4 py-2.5">
+                            <input type="checkbox" aria-label="Select all on this page" checked={allOnPage} disabled={!rows.length}
+                                onChange={() => setSelected(allOnPage ? new Set() : new Set(rows.map(r => r.id)))} className="h-4 w-4 rounded border-slate-300 accent-[#c4532b]" />
+                        </th>
+                        <th className={th}>Shop</th>
+                        <th className={th}>Plan</th>
+                        <th className={th}>Status</th>
+                        {sortHead('customers', 'Customers', true)}
+                        {sortHead('transactions', 'Entries', true)}
+                        {sortHead('pending', 'To collect', true)}
+                        <th className={th}>Last entry</th>
+                        {sortHead('createdAt', 'Joined')}
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                    {loading && !data ? <SkeletonRows cols={9} /> : rows.length === 0 ? (
+                        <tr><td colSpan={9}>
+                            <EmptyState title="No shops match" description="Try another view, or clear the search and filters."
+                                action={<Button size="sm" onClick={() => router.replace(pathname)}>Reset</Button>} />
+                        </td></tr>
+                    ) : rows.map(v => {
+                        const end = v.subscription?.endDate;
+                        return (
+                            <tr key={v.id} className={cx('group hover:bg-slate-50', selected.has(v.id) && 'bg-[#fff8f4]', loading && 'opacity-60')}>
+                                <td className="px-4 py-3">
+                                    <input type="checkbox" aria-label={`Select ${v.businessName || v.id}`} checked={selected.has(v.id)}
+                                        onChange={() => setSelected(s => { const n = new Set(s); if (n.has(v.id)) n.delete(v.id); else n.add(v.id); return n; })}
+                                        className="h-4 w-4 rounded border-slate-300 accent-[#c4532b]" />
+                                </td>
+                                <td className={cx(td, 'max-w-[280px]')}>
+                                    <Link href={`/admin/vendors/${v.id}`} className="flex items-center gap-3">
+                                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{initials(v.businessName)}</span>
+                                        <span className="min-w-0">
+                                            <span className="block truncate font-medium text-slate-900 group-hover:text-[#a8431f]">{v.businessName || 'Unnamed shop'}</span>
+                                            <span className="block truncate text-xs text-slate-500">{v.phoneNumber || v.email || v.id}</span>
+                                        </span>
+                                    </Link>
+                                </td>
+                                <td className={td}>
+                                    <div className="flex flex-col items-start gap-0.5">
+                                        <PlanBadge plan={v.subscription?.planType} />
+                                        {end && v.subscription.planType !== 'FREE' && <span className="text-[11px] text-slate-500">ends {date(end)}</span>}
+                                    </div>
+                                </td>
+                                <td className={td}><StatusBadge status={v.subscription?.status} /></td>
+                                <td className={cx(td, 'text-right tabular-nums')}>{num(v.customerCount)}</td>
+                                <td className={cx(td, 'text-right tabular-nums')}>{num(v.transactionCount)}</td>
+                                <td className={cx(td, 'text-right tabular-nums font-medium', v.totalPending > 0 ? 'text-slate-900' : v.totalPending < 0 ? 'text-emerald-700' : 'text-slate-400')}>
+                                    {money(v.totalPending, v.currency || 'INR', false, true)}
+                                </td>
+                                <td className={cx(td, 'text-slate-500')}>{v.lastActivityAt ? ago(v.lastActivityAt) : <span className="text-slate-400">Never</span>}</td>
+                                <td className={cx(td, 'text-slate-500')}>{date(v.createdAt)}</td>
                             </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5">
-                            {loading ? (
-                                <tr>
-                                    <td colSpan={7} className="px-6 py-20 text-center text-slate-500">
-                                        Loading vendors...
-                                    </td>
-                                </tr>
-                            ) : requestError ? (
-                                <tr>
-                                    <td colSpan={7} className="px-6 py-20 text-center">
-                                        <p role="alert" className="mb-3 text-slate-300">{requestError}</p>
-                                        <button
-                                            onClick={() => setRefreshVersion((version) => version + 1)}
-                                            className="text-sm font-medium text-blue-400 hover:text-blue-300"
-                                        >
-                                            Retry
-                                        </button>
-                                    </td>
-                                </tr>
-                            ) : vendors.length === 0 ? (
-                                <tr>
-                                    <td colSpan={7} className="px-6 py-20 text-center text-slate-500">
-                                        No vendors found matching your search.
-                                    </td>
-                                </tr>
-                            ) : (
-                                vendors.map((v) => (
-                                    <tr
-                                        key={v.id}
-                                        className="text-sm hover:bg-white/5 transition-colors group cursor-pointer"
-                                        onClick={() => router.push(`/admin/vendors/${v.id}`)}
-                                    >
-                                        <td className="px-6 py-4" onClick={(e) => { e.stopPropagation(); }}>
-                                            <button
-                                                onClick={() => toggleVendorSelection(v.id)}
-                                                className="text-slate-400 hover:text-white"
-                                            >
-                                                {selectedVendors.includes(v.id) ? <CheckSquare size={16} /> : <Square size={16} />}
-                                            </button>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <div>
-                                                <div className="font-bold text-white mb-1">{v.businessName || 'Unnamed Business'}</div>
-                                                <div className="text-slate-500 text-xs font-mono">{v.phoneNumber}</div>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <span className={`
-                                                inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border
-                                                ${v.subscription?.status === 'ACTIVE'
-                                                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                                    : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                                                }
-                                            `}>
-                                                {v.subscription?.planType || 'FREE'}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <div className="space-y-1">
-                                                <div className="text-slate-300 text-xs">{v.customerCount} Customers</div>
-                                                <div className="text-slate-500 text-xs">{v.transactionCount} Trans.</div>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4 text-red-400 font-bold font-mono">
-                                            {formatMoney(v.totalPending, v.currency)}
-                                        </td>
-                                        <td className="px-6 py-4 text-slate-400">
-                                            {safeFormatDate(v.createdAt, 'MMM d, yyyy')}
-                                        </td>
-                                        <td className="px-6 py-4 text-right">
-                                            <button className="p-2 hover:bg-white/10 rounded-lg text-slate-400 hover:text-white transition-colors">
-                                                <MoreVertical size={18} />
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                {/* Pagination */}
-                {!loading && vendors.length > 0 && (
-                    <div className="px-6 py-4 border-t border-white/5 flex items-center justify-between">
-                        <div className="text-sm text-slate-500">
-                            Page {page} of {totalPages}
-                        </div>
-                        <div className="flex gap-2">
-                            <button
-                                onClick={() => setPage(p => Math.max(1, p - 1))}
-                                disabled={page === 1}
-                                className="p-2 rounded-lg border border-white/10 text-slate-400 hover:text-white hover:bg-white/5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                            >
-                                <ChevronLeft size={18} />
-                            </button>
-                            <button
-                                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                                disabled={page === totalPages}
-                                className="p-2 rounded-lg border border-white/10 text-slate-400 hover:text-white hover:bg-white/5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                            >
-                                <ChevronRight size={18} />
-                            </button>
-                        </div>
-                    </div>
-                )}
-            </div>
-        </div>
+                        );
+                    })}
+                </tbody>
+            </TableShell>
+        </>
     );
 }

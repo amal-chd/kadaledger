@@ -39,3 +39,11 @@ export function adminGrant(planType: AdminPlanType, now: Date) {
         subscription: { planType, status: 'ACTIVE', startDate: now, endDate },
     };
 }
+
+/** Prices and copy used until an admin saves a plan. */
+export const PLAN_DEFAULTS = [
+    { id: 'FREE', name: 'FREE', price: 0, interval: 'free', isActive: true, description: 'Free starter plan', features: ['Basic ledger', 'Supports 1,000+ customers'] },
+    { id: 'MONTHLY', name: 'MONTHLY', price: 149, interval: 'month', isActive: true, description: 'Monthly subscription', features: ['Unlimited customers', 'Collection follow-ups'] },
+    { id: 'YEARLY', name: 'YEARLY', price: 1499, interval: 'year', isActive: true, description: 'Yearly subscription', features: ['Everything in monthly', 'Balance ageing'] },
+    { id: 'LIFETIME', name: 'LIFETIME', price: 7999, interval: 'lifetime', isActive: true, description: 'One-time lifetime access', features: ['All features forever'] },
+];

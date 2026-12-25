@@ -1,260 +1,241 @@
 'use client';
-import { formatMoney } from '@/lib/client/reminder';
-import { useState, useEffect } from 'react';
+
 import Link from 'next/link';
+import { AlertTriangle, ArrowRight, BellRing, Clock, RefreshCw, Store, TrendingUp, Users, Wallet } from 'lucide-react';
 import {
-    Users,
-    DollarSign,
-    Activity,
-    CreditCard,
-    Calendar,
-    type LucideIcon,
-} from 'lucide-react';
-import { safeFormatDate } from '@/lib/safe-date';
-import { getDeviceTimeHeaders } from '@/lib/client-time';
-import type { AdminPlanType } from '@/lib/admin-plans';
+    ago, BarChart, Button, Card, CardHeader, date, EmptyState, ErrorState, money, num, PageHeader, PLAN_LABEL, PlanBadge, Skeleton, Stat, useAdminData,
+} from '@/components/admin/ui';
+import { auditText } from '@/components/admin/audit-text';
 
-interface DashboardStats {
-    dataSource: 'emulator' | 'firestore';
+type Stats = {
+    dataSource: string;
+    generatedAt: string;
     overview: {
-        totalVendors: number;
-        totalCustomers: number;
-        byCurrency: { currency: string; totalPending: number; todaysVolume: number }[];
-        todaysCount: number;
-        withCustomers: number;
-        activeLedgersToday: number;
-        activeTrials: number; activeFree: number; newVendors: number; converted: number;
-        activePaid: number;
+        totalVendors: number; newVendors: number; newPrevWeek: number; totalCustomers: number; withCustomers: number;
+        activeToday: number; activeWeek: number; entriesToday: number; activePaid: number; activeTrials: number; activeFree: number;
+        converted: number; suspended: number; freeAtLimit: number; limitedFree: number;
+        byCurrency: { currency: string; totalPending: number; todaysVolume: number; weekVolume: number }[];
     };
-    push: {
-        sentCount: number;
-        failedCount: number;
-        activeDevices: number;
-        totalCampaigns: number;
+    planMix: Record<string, number>;
+    revenue: { mrr: number; arr: number; currency: string; paymentsLast30: number; last30: { currency: string; amount: number }[] };
+    signupsByDay: { date: string; count: number }[];
+    attention: {
+        trialsEnding: { id: string; businessName: string; phoneNumber: string; endDate: string }[]; trialsEndingCount: number;
+        paidExpiring: { id: string; businessName: string; planType: string; endDate: string }[]; paidExpiringCount: number;
     };
-    recentVendors: {
-        id: string;
-        businessName?: string;
-        phoneNumber?: string;
-        createdAt?: string;
-        subscription: { planType: AdminPlanType; status: string | null };
-    }[];
-}
+    push: { totalCampaigns: number; sentCount: number; failedCount: number; activeDevices: number };
+    recentVendors: { id: string; businessName: string; phoneNumber: string | null; createdAt: string; planType: string }[];
+    recentAudit: Record<string, unknown>[];
+};
 
-export default function AdminDashboard() {
-    const [stats, setStats] = useState<DashboardStats | null>(null);
-    const [loading, setLoading] = useState(true);
+const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
 
-    const fetchStats = async () => {
-        try {
-            const token = localStorage.getItem('admin_token');
-            if (!token) {
-                setStats(null);
-                return;
-            }
-            const res = await fetch('/api/admin/stats', {
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    ...getDeviceTimeHeaders()
-                }
-            });
-
-            if (res.ok) {
-                const data = await res.json();
-                setStats(data);
-            } else {
-                setStats(null);
-            }
-        } catch (error) {
-            console.error('Failed to fetch admin stats', error);
-            setStats(null);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchStats();
-    }, []);
-
-    if (loading) {
-        return <div className="text-white text-center py-20">Loading stats...</div>;
-    }
-
-    if (!stats) {
-        return <div className="text-white text-center py-20">Could not load the overview. <button type="button" className="underline" onClick={fetchStats}>Retry</button></div>;
-    }
+export default function AdminOverview() {
+    const { data, error, loading, reload } = useAdminData<Stats>('/api/admin/stats');
+    const o = data?.overview;
+    const delta = o ? o.newVendors - o.newPrevWeek : 0;
+    const signups30 = data?.signupsByDay.reduce((s, d) => s + d.count, 0) ?? 0;
 
     return (
-        <div className="space-y-8">
-            {/* Page Header */}
-            <div>
-                <h1 className="text-2xl font-bold text-white mb-2">Dashboard Overview</h1>
-                <p className="text-slate-400">
-                    {stats.dataSource === 'emulator' ? 'Demo data from the Firestore emulator' : 'Live data from Cloud Firestore'}
-                </p>
+        <>
+            <PageHeader
+                title="Overview"
+                description={data ? `Updated ${ago(data.generatedAt)} · ${data.dataSource === 'emulator' ? 'local test data' : 'live data'}` : 'How Kada Ledger is doing today'}
+                actions={<Button onClick={reload} loading={loading && Boolean(data)} icon={<RefreshCw className="h-4 w-4" aria-hidden />}>Refresh</Button>}
+            />
+            {error && <div className="mb-6"><ErrorState message={error} onRetry={reload} /></div>}
+
+            {/* Headline numbers */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {!o ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[112px] rounded-xl" />) : (
+                    <>
+                        <Stat
+                            label="Shops" href="/admin/vendors" icon={<Store className="h-4 w-4" />} value={num(o.totalVendors)}
+                            hint={<span><b className="font-medium text-slate-700">+{num(o.newVendors)}</b> this week{' '}
+                                <span className={delta >= 0 ? 'text-emerald-700' : 'text-red-700'}>({delta >= 0 ? '+' : ''}{delta} vs last week)</span></span>}
+                        />
+                        <Stat
+                            label="Paying shops" href="/admin/vendors?segment=PAID" icon={<TrendingUp className="h-4 w-4" />} value={num(o.activePaid)}
+                            hint={`${pct(o.activePaid, o.totalVendors)} of all shops · ${num(o.converted)} converted from trial`}
+                        />
+                        <Stat
+                            label="Monthly recurring revenue" href="/admin/revenue" icon={<Wallet className="h-4 w-4" />}
+                            value={money(data!.revenue.mrr, data!.revenue.currency, true)}
+                            hint={`${money(data!.revenue.arr, data!.revenue.currency, true)} a year at list price`}
+                        />
+                        <Stat
+                            label="Active today" icon={<Users className="h-4 w-4" />} value={num(o.activeToday)}
+                            hint={`${num(o.entriesToday)} entries today · ${num(o.activeWeek)} shops this week`}
+                        />
+                    </>
+                )}
             </div>
 
-            {/* Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <StatCard
-                    title="Total Vendors"
-                    subtitle={`${stats.overview.newVendors} joined in the past 7 days`}
-                    value={stats.overview.totalVendors}
-                    icon={Users}
-                    color="blue"
-                />
-                <StatCard
-                    title="Total Customers"
-                    value={stats.overview.totalCustomers}
-                    icon={Activity}
-                    color="purple"
-                />
-                <StatCard
-                    title="Net customer balances"
-                    value={stats.overview.byCurrency.map(row => formatMoney(row.totalPending, row.currency))}
-                    icon={DollarSign}
-                    color="amber"
-                />
-                <StatCard
-                    title="Today's credit + collections"
-                    value={stats.overview.byCurrency.map(row => formatMoney(row.todaysVolume, row.currency))}
-                    icon={CreditCard}
-                    subtitle={`${stats.overview.todaysCount} transactions`}
-                    color="emerald"
-                />
-                <StatCard
-                    title="Push Notifications Sent"
-                    value={stats.push.sentCount.toLocaleString()}
-                    icon={Calendar}
-                    subtitle={`${stats.push.failedCount} failed across the latest ${stats.push.totalCampaigns} campaigns`}
-                    color="blue"
-                />
-                <StatCard
-                    title="Registered Push Devices"
-                    value={stats.push.activeDevices.toLocaleString()}
-                    icon={Activity}
-                    color="purple"
-                />
-                <StatCard
-                    title="Active Pro trials"
-                    subtitle={`${stats.overview.activeFree} on Free`}
-                    value={stats.overview.activeTrials}
-                    icon={Users}
-                    color="blue"
-                />
-                <StatCard
-                    title="Paid-plan Vendors"
-                    subtitle={`${stats.overview.converted} started on trial`}
-                    value={stats.overview.activePaid}
-                    icon={CreditCard}
-                    color="emerald"
-                />
-            </div>
+            <div className="mt-6 grid gap-6 xl:grid-cols-3">
+                {/* Signups */}
+                <Card className="xl:col-span-2">
+                    <CardHeader title="New shops" description={data ? `${num(signups30)} in the last 30 days` : 'Last 30 days'} />
+                    {!data ? <Skeleton className="h-[260px]" /> : (
+                        <BarChart
+                            height={236}
+                            label="New shops per day, last 30 days"
+                            data={data.signupsByDay.map(d => ({
+                                key: d.date, value: d.count,
+                                label: new Date(`${d.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+                            }))}
+                        />
+                    )}
+                </Card>
 
-            <section aria-labelledby="ledger-use" className="rounded-2xl border border-white/10 p-5">
-                <h2 id="ledger-use" className="text-lg font-semibold text-white">Ledger use</h2>
-                <dl className="mt-4 grid gap-5 sm:grid-cols-3">
-                    {[
-                        ['New businesses in 7 days', stats.overview.newVendors],
-                        ['Businesses with customers', stats.overview.withCustomers],
-                        ['Businesses with entries dated today', stats.overview.activeLedgersToday],
-                    ].map(([label, value]) => <div key={label}><dt className="text-sm text-slate-400">{label}</dt><dd className="text-2xl font-semibold tabular-nums text-white">{value}</dd></div>)}
-                </dl>
-                <p className="mt-3 text-sm text-slate-400">Today uses your time zone and excludes corrections. Each business counts once per measure.</p>
-            </section>
-
-            {/* Recent Vendors Section */}
-            <div className="space-y-6">
-                <div className="flex items-center justify-between">
-                    <h2 className="text-xl font-bold text-white">Recent Vendors</h2>
-                    <Link href="/admin/vendors" className="text-sm text-blue-400 hover:text-blue-300">View All</Link>
-                </div>
-
-                <div className="bg-[#0B0F19] border border-white/5 rounded-2xl overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left">
-                            <thead className="bg-white/5 text-slate-400 text-xs uppercase font-medium">
-                                <tr>
-                                    <th className="px-6 py-4">Business</th>
-                                    <th className="px-6 py-4">Plan</th>
-                                    <th className="px-6 py-4">Joined</th>
-                                    <th className="px-6 py-4 text-right">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-white/5">
-                                {stats.recentVendors.map((vendor) => (
-                                    <tr key={vendor.id} className="text-sm hover:bg-white/5 transition-colors">
-                                        <td className="px-6 py-4">
-                                            <div>
-                                                <div className="font-medium text-white">{vendor.businessName || 'N/A'}</div>
-                                                <div className="text-slate-500 text-xs">{vendor.phoneNumber}</div>
+                {/* Plan mix */}
+                <Card>
+                    <CardHeader title="Plan mix" description={o ? `${num(o.totalVendors)} shops` : undefined} action={<Link href="/admin/plans" className="text-[13px] font-medium text-[#a8431f] hover:underline">Pricing</Link>} />
+                    {!data ? <Skeleton className="h-[164px]" /> : (
+                        <ul className="space-y-3">
+                            {(['MONTHLY', 'YEARLY', 'LIFETIME', 'TRIAL', 'FREE'] as const).map(p => {
+                                const n = data.planMix[p] ?? 0;
+                                return (
+                                    <li key={p}>
+                                        <Link href={`/admin/vendors?plan=${p}`} className="group block">
+                                            <div className="mb-1 flex items-center justify-between text-[13px]">
+                                                <span className="text-slate-700 group-hover:text-slate-900">{PLAN_LABEL[p]}</span>
+                                                <span className="tabular-nums text-slate-500"><b className="font-medium text-slate-900">{num(n)}</b> · {pct(n, o!.totalVendors)}</span>
                                             </div>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <span className={`
-                                                inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
-                                                ${vendor.subscription.status === 'ACTIVE'
-                                                    ? 'bg-emerald-500/10 text-emerald-500'
-                                                    : 'bg-amber-500/10 text-amber-500'
-                                                }
-                                            `}>
-                                                {vendor.subscription.planType}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 text-slate-400">
-                                            {safeFormatDate(vendor.createdAt, 'MMM d, yyyy')}
-                                        </td>
-                                        <td className="px-6 py-4 text-right">
-                                            <Link href={`/admin/vendors/${encodeURIComponent(vendor.id)}`} className="text-slate-400 hover:text-white transition-colors">
-                                                Manage
-                                            </Link>
-                                        </td>
-                                    </tr>
-                                ))}
-                                {stats.recentVendors.length === 0 && (
-                                    <tr>
-                                        <td colSpan={4} className="px-6 py-8 text-center text-slate-500">
-                                            No vendors found
-                                        </td>
-                                    </tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                                            <div className="h-2 rounded-full bg-slate-100">
+                                                <div className="h-2 rounded-full bg-[#c4532b] transition-[width]" style={{ width: `${o!.totalVendors ? Math.max(n ? 2 : 0, (n / o!.totalVendors) * 100) : 0}%` }} />
+                                            </div>
+                                        </Link>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                </Card>
             </div>
-        </div>
+
+            {/* Needs attention */}
+            <div className="mt-6 grid gap-6 lg:grid-cols-2">
+                <Card>
+                    <CardHeader
+                        title="Trials ending in 3 days"
+                        description="Good moment to reach out"
+                        action={data && data.attention.trialsEndingCount > 0 && <Link href="/admin/vendors?segment=TRIAL_ENDING" className="text-[13px] font-medium text-[#a8431f] hover:underline">View all {data.attention.trialsEndingCount}</Link>}
+                    />
+                    <AttentionList loading={!data} empty="No trials end in the next 3 days." rows={data?.attention.trialsEnding.map(t => ({
+                        id: t.id, name: t.businessName, meta: t.phoneNumber, right: <span className="text-amber-700">{ago(t.endDate)}</span>,
+                    }))} />
+                </Card>
+                <Card>
+                    <CardHeader
+                        title="Paid plans ending in 7 days"
+                        description="Renewals at risk"
+                        action={data && data.attention.paidExpiringCount > 0 && <Link href="/admin/vendors?segment=EXPIRING" className="text-[13px] font-medium text-[#a8431f] hover:underline">View all {data.attention.paidExpiringCount}</Link>}
+                    />
+                    <AttentionList loading={!data} empty="No paid plans end in the next 7 days." rows={data?.attention.paidExpiring.map(t => ({
+                        id: t.id, name: t.businessName, meta: PLAN_LABEL[t.planType] ?? t.planType, right: <span className="text-amber-700">{ago(t.endDate)}</span>,
+                    }))} />
+                </Card>
+            </div>
+
+            {/* Health signals */}
+            <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {!o ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[100px] rounded-xl" />) : (
+                    <>
+                        <Stat label="On trial" href="/admin/vendors?plan=TRIAL" value={num(o.activeTrials)} hint={`${num(data!.attention.trialsEndingCount)} end within 3 days`} />
+                        <Stat label="Free shops at invoice limit" value={num(o.freeAtLimit)} tone={o.freeAtLimit ? 'warn' : undefined}
+                            hint={`${num(o.limitedFree)} free shops have limits now`} />
+                        <Stat label="Suspended" href="/admin/vendors?segment=SUSPENDED" value={num(o.suspended)} tone={o.suspended ? 'bad' : undefined} hint="Cannot sign in" />
+                        <Stat label="Customers in all ledgers" value={num(o.totalCustomers)} hint={`${num(o.withCustomers)} shops have added customers`} />
+                    </>
+                )}
+            </div>
+
+            <div className="mt-6 grid gap-6 xl:grid-cols-3">
+                {/* Money in ledgers */}
+                <Card>
+                    <CardHeader title="Money in shop ledgers" description="What customers owe the shops, by currency" />
+                    {!o ? <Skeleton className="h-24" /> : o.byCurrency.length === 0 ? <EmptyState title="No balances yet" /> : (
+                        <dl className="divide-y divide-slate-100">
+                            {o.byCurrency.map(c => (
+                                <div key={c.currency} className="py-3 first:pt-0 last:pb-0">
+                                    <dt className="text-xs font-medium text-slate-500">{c.currency}</dt>
+                                    <dd className="mt-1 grid grid-cols-3 gap-2 text-sm">
+                                        <span><span className="block text-[11px] text-slate-500">To collect</span><b className="font-semibold tabular-nums text-slate-900">{money(c.totalPending, c.currency, true)}</b></span>
+                                        <span><span className="block text-[11px] text-slate-500">Today</span><span className="tabular-nums">{money(c.todaysVolume, c.currency, true)}</span></span>
+                                        <span><span className="block text-[11px] text-slate-500">7 days</span><span className="tabular-nums">{money(c.weekVolume, c.currency, true)}</span></span>
+                                    </dd>
+                                </div>
+                            ))}
+                        </dl>
+                    )}
+                </Card>
+
+                {/* Recent signups */}
+                <Card padded={false}>
+                    <div className="p-5 pb-0"><CardHeader title="Latest shops" action={<Link href="/admin/vendors" className="text-[13px] font-medium text-[#a8431f] hover:underline">All shops</Link>} /></div>
+                    {!data ? <div className="space-y-3 p-5 pt-0">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-9" />)}</div> : (
+                        <ul className="divide-y divide-slate-100">
+                            {data.recentVendors.map(v => (
+                                <li key={v.id}>
+                                    <Link href={`/admin/vendors/${v.id}`} className="flex items-center gap-3 px-5 py-2.5 hover:bg-slate-50">
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate text-sm font-medium text-slate-900">{v.businessName}</p>
+                                            <p className="truncate text-xs text-slate-500">{v.phoneNumber || 'No phone'} · {date(v.createdAt)}</p>
+                                        </div>
+                                        <PlanBadge plan={v.planType} />
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Card>
+
+                {/* Admin activity + push */}
+                <Card padded={false}>
+                    <div className="p-5 pb-0"><CardHeader title="Recent admin changes" action={<Link href="/admin/audit" className="text-[13px] font-medium text-[#a8431f] hover:underline">Activity log</Link>} /></div>
+                    {!data ? <div className="space-y-3 p-5 pt-0">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-9" />)}</div>
+                        : data.recentAudit.length === 0 ? <EmptyState title="No admin changes yet" description="Plan, status and settings changes show up here." /> : (
+                            <ul className="divide-y divide-slate-100">
+                                {data.recentAudit.slice(0, 5).map(a => (
+                                    <li key={String(a.id)} className="flex items-start gap-3 px-5 py-2.5">
+                                        <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />
+                                        <div className="min-w-0 flex-1 text-[13px]">
+                                            <p className="text-slate-800">{auditText(a)}</p>
+                                            <p className="text-xs text-slate-500">{ago(a.createdAt)}</p>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    {data && (
+                        <Link href="/admin/notifications" className="flex items-center gap-3 border-t border-slate-100 px-5 py-3 text-[13px] text-slate-600 hover:bg-slate-50">
+                            <BellRing className="h-4 w-4 text-slate-400" aria-hidden />
+                            <span className="flex-1">{num(data.push.activeDevices)} devices can get push · {num(data.push.totalCampaigns)} campaigns sent</span>
+                            <ArrowRight className="h-4 w-4 text-slate-400" aria-hidden />
+                        </Link>
+                    )}
+                </Card>
+            </div>
+        </>
     );
 }
 
-const statColors = {
-    blue: 'bg-blue-500/10 text-blue-500',
-    purple: 'bg-purple-500/10 text-purple-500',
-    amber: 'bg-amber-500/10 text-amber-500',
-    emerald: 'bg-emerald-500/10 text-emerald-500',
-};
-
-function StatCard({ title, value, icon: Icon, subtitle, color }: {
-    title: string;
-    /** Several values (one per currency) are stacked, one per line. */
-    value: string | number | string[];
-    icon: LucideIcon;
-    subtitle?: string;
-    color: keyof typeof statColors;
-}) {
+function AttentionList({ rows, loading, empty }: { rows?: { id: string; name: string; meta: string; right: React.ReactNode }[]; loading: boolean; empty: string }) {
+    if (loading) return <div className="space-y-2">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-10" />)}</div>;
+    if (!rows?.length) return <p className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-3 text-[13px] text-slate-500"><AlertTriangle className="h-4 w-4 text-slate-300" aria-hidden />{empty}</p>;
     return (
-        <div className="bg-[#0B0F19] border border-white/5 p-6 rounded-2xl hover:border-white/10 transition-colors">
-            <div className="flex items-start justify-between mb-4">
-                <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${statColors[color]}`}>
-                    <Icon size={24} />
-                </div>
-            </div>
-            <div>
-                <p className="text-slate-400 text-sm font-medium mb-1">{title}</p>
-                <h3 className="text-2xl font-bold tabular-nums text-white">{Array.isArray(value) ? (value.length ? value.map((v) => <span key={v} className="block whitespace-nowrap">{v}</span>) : '—') : value}</h3>
-                {subtitle && <p className="text-xs text-slate-500 mt-1">{subtitle}</p>}
-            </div>
-        </div>
+        <ul className="-mx-2 divide-y divide-slate-100">
+            {rows.map(r => (
+                <li key={r.id}>
+                    <Link href={`/admin/vendors/${r.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-slate-900">{r.name}</p>
+                            <p className="truncate text-xs text-slate-500">{r.meta}</p>
+                        </div>
+                        <span className="text-[13px] tabular-nums">{r.right}</span>
+                    </Link>
+                </li>
+            ))}
+        </ul>
     );
 }

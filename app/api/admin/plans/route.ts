@@ -3,16 +3,11 @@ import { getJwtSecret } from '@/lib/jwt-secret';
 import { firebaseAdmin } from '@/lib/firebase-admin';
 import jwt from 'jsonwebtoken';
 import { SyncService } from '@/lib/sync-service';
-import { ADMIN_PLAN_TYPES, normalizePlanType } from '@/lib/admin-plans';
+import { ADMIN_PLAN_TYPES, PLAN_DEFAULTS, normalizePlanType } from '@/lib/admin-plans';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 
 
-const defaults = [
-    { id: 'FREE', name: 'FREE', price: 0, interval: 'free', isActive: true, description: 'Free starter plan', features: ['Basic ledger', 'Supports 1,000+ customers'] },
-    { id: 'MONTHLY', name: 'MONTHLY', price: 149, interval: 'month', isActive: true, description: 'Monthly subscription', features: ['Unlimited customers', 'Collection follow-ups'] },
-    { id: 'YEARLY', name: 'YEARLY', price: 1499, interval: 'year', isActive: true, description: 'Yearly subscription', features: ['Everything in monthly', 'Balance ageing'] },
-    { id: 'LIFETIME', name: 'LIFETIME', price: 7999, interval: 'lifetime', isActive: true, description: 'One-time lifetime access', features: ['All features forever'] },
-];
+const defaults = PLAN_DEFAULTS;
 
 // Helper to verify Admin
 async function verifyAdmin(req: Request) {
@@ -83,6 +78,8 @@ export async function PUT(req: Request) {
         updateData.updatedAt = new Date();
 
         await planRef.set(updateData, { merge: true });
+        await db.collection('admin_audit').add({ action: 'UPDATE_PLAN', planId: id, fields: Object.keys(updateData).filter(k => !['updatedAt', 'createdAt'].includes(k)),
+            price: typeof updateData.price === 'number' ? updateData.price : null, createdAt: new Date() });
         const updatedPlan = { ...base, ...updateData };
 
         // [SYNC] Create Snapshot of Active Plans for Clients

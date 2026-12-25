@@ -1,212 +1,198 @@
 'use client';
-import { useState, useEffect } from 'react';
+
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-    LayoutDashboard,
-    Users,
-    CreditCard,
-    LogOut,
-    Menu,
-    X,
-    Settings,
-    Shield,
-    Layers,
-    Bell
+    Activity, Bell, CreditCard, History, Layers, LayoutDashboard, LogOut, Menu, MessageSquare, Search, Settings, Store, Wallet, Wrench, X,
 } from 'lucide-react';
-import Image from 'next/image';
+import { adminApi, ConfirmProvider, cx } from '@/components/admin/ui';
 
-export default function AdminLayout({
-    children,
-}: {
-    children: React.ReactNode;
-}) {
+const NAV = [
+    { group: null, items: [{ href: '/admin', label: 'Overview', icon: LayoutDashboard }] },
+    { group: 'Customers', items: [{ href: '/admin/vendors', label: 'Shops', icon: Store }] },
+    {
+        group: 'Money', items: [
+            { href: '/admin/revenue', label: 'Revenue', icon: Wallet },
+            { href: '/admin/plans', label: 'Plans & pricing', icon: Layers },
+            { href: '/admin/transactions', label: 'Ledger activity', icon: CreditCard },
+        ],
+    },
+    {
+        group: 'Engage', items: [
+            { href: '/admin/notifications', label: 'Push campaigns', icon: Bell },
+            { href: '/admin/whatsapp', label: 'WhatsApp templates', icon: MessageSquare },
+        ],
+    },
+    {
+        group: 'System', items: [
+            { href: '/admin/audit', label: 'Activity log', icon: History },
+            { href: '/admin/settings', label: 'Settings', icon: Settings },
+        ],
+    },
+];
+
+function tokenEmail(): string | null {
+    try {
+        const token = localStorage.getItem('admin_token');
+        if (!token) return null;
+        const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+        if (payload.role !== 'ADMIN' || (payload.exp && payload.exp * 1000 < Date.now())) return null;
+        return String(payload.email || 'admin');
+    } catch {
+        return null;
+    }
+}
+
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const router = useRouter();
-    const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-    const [checking, setChecking] = useState(true);
-    const [maintenanceMode, setMaintenanceMode] = useState(false);
+    const [open, setOpen] = useState(false);
+    const [email, setEmail] = useState<string | null>(null);
+    const [settings, setSettings] = useState<{ maintenanceMode?: boolean; adminName?: string } | null>(null);
+    const [source, setSource] = useState<string | null>(null);
+    const [query, setQuery] = useState('');
+    const searchRef = useRef<HTMLInputElement>(null);
+    const isLogin = pathname === '/admin/login';
 
     useEffect(() => {
-        if (pathname === '/admin/login') {
-            setChecking(false);
-            return;
-        }
-
-        // Simple auth check
-        const token = localStorage.getItem('admin_token');
-        if (!token) {
-            router.push('/admin/login');
-            return;
-        }
-
-        // Decode token to check role (basic client-side check)
-        try {
-            const payload = JSON.parse(atob(token.split('.')[1]));
-            if (payload.role !== 'ADMIN') {
-                router.push('/admin/login');
-                return;
-            }
-        } catch (e) {
+        if (isLogin) return;
+        const who = tokenEmail();
+        if (!who) {
             localStorage.removeItem('admin_token');
-            router.push('/admin/login');
+            router.replace('/admin/login');
             return;
         }
-
-        setChecking(false);
-    }, [pathname, router]);
+        setEmail(who);
+    }, [isLogin, router]);
 
     useEffect(() => {
-        if (pathname === '/admin/login') return;
+        if (isLogin || !email) return;
+        adminApi<{ maintenanceMode?: boolean; adminName?: string; dataSource?: string }>('/api/admin/settings')
+            .then(s => { setSettings(s); setSource(s?.dataSource ?? null); }).catch(() => {});
+    }, [isLogin, email, pathname]);
 
-        const fetchSettings = async () => {
-            try {
-                const token = localStorage.getItem('admin_token');
-                if (!token) return;
-                const res = await fetch('/api/admin/settings', {
-                    headers: { Authorization: `Bearer ${token}` },
-                });
-                if (!res.ok) return;
-                const data = await res.json();
-                setMaintenanceMode(Boolean(data.maintenanceMode));
-            } catch {
-                // ignore settings fetch failures in layout
+    useEffect(() => setOpen(false), [pathname]);
+
+    // "/" or ⌘K jumps to shop search from anywhere.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            const typing = e.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+            if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
+                e.preventDefault();
+                searchRef.current?.focus();
             }
         };
-        fetchSettings();
-    }, [pathname]);
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
 
-    const handleLogout = () => {
-        localStorage.removeItem('admin_token');
-        router.push('/admin/login');
+    if (isLogin) return <>{children}</>;
+    if (!email) return <div className="min-h-screen bg-slate-50" />;
+
+    const active = (href: string) => (href === '/admin' ? pathname === '/admin' : pathname.startsWith(href));
+    const logout = () => { localStorage.removeItem('admin_token'); router.replace('/admin/login'); };
+    const search = (e: React.FormEvent) => {
+        e.preventDefault();
+        const q = query.trim();
+        router.push(q ? `/admin/vendors?search=${encodeURIComponent(q)}` : '/admin/vendors');
+        searchRef.current?.blur();
     };
 
-    const navItems = [
-        { href: '/admin', label: 'Overview', icon: LayoutDashboard },
-        { href: '/admin/plans', label: 'Plans', icon: Layers },
-        { href: '/admin/vendors', label: 'Vendors', icon: Users },
-        { href: '/admin/transactions', label: 'Transactions', icon: CreditCard },
-        { href: '/admin/settings', label: 'Settings', icon: Settings },
-        { href: '/admin/notifications', label: 'Campaigns', icon: Bell },
-    ];
-
-    if (checking) {
-        return (
-            <div className="min-h-screen bg-[#020617] flex items-center justify-center">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+    const sidebar = (
+        <div className="flex h-full flex-col">
+            <div className="flex h-14 items-center gap-2.5 px-4">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#c4532b] font-display text-sm font-bold text-white">K</span>
+                <div className="leading-tight">
+                    <p className="text-sm font-semibold text-slate-900">Kada Ledger</p>
+                    <p className="text-[11px] text-slate-500">Admin console</p>
+                </div>
             </div>
-        );
-    }
-
-    if (pathname === '/admin/login') {
-        return <>{children}</>;
-    }
+            <nav aria-label="Admin" className="flex-1 space-y-5 overflow-y-auto px-3 py-3">
+                {NAV.map(section => (
+                    <div key={section.group ?? 'top'}>
+                        {section.group && <p className="mb-1 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{section.group}</p>}
+                        <ul className="space-y-0.5">
+                            {section.items.map(item => (
+                                <li key={item.href}>
+                                    <Link
+                                        href={item.href}
+                                        aria-current={active(item.href) ? 'page' : undefined}
+                                        className={cx('flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition',
+                                            active(item.href) ? 'bg-white font-medium text-slate-900 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:bg-slate-200/60 hover:text-slate-900')}
+                                    >
+                                        <item.icon className={cx('h-4 w-4', active(item.href) ? 'text-[#c4532b]' : 'text-slate-400')} aria-hidden />
+                                        {item.label}
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                ))}
+            </nav>
+            <div className="border-t border-slate-200 p-3">
+                <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-200 text-xs font-semibold text-slate-700">
+                        {(settings?.adminName || email).slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1 leading-tight">
+                        <p className="truncate text-sm font-medium text-slate-900">{settings?.adminName || 'Admin'}</p>
+                        <p className="truncate text-xs text-slate-500">{email}</p>
+                    </div>
+                    <button type="button" onClick={logout} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700" aria-label="Sign out" title="Sign out">
+                        <LogOut className="h-4 w-4" />
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
 
     return (
-        <div className="min-h-screen bg-[#020617] text-white flex">
-            {/* Mobile Sidebar Overlay */}
-            {isSidebarOpen && (
-                <div
-                    className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden"
-                    onClick={() => setIsSidebarOpen(false)}
-                />
-            )}
-
-            {/* Sidebar */}
-            <aside className={`
-                fixed lg:static inset-y-0 left-0 z-50 w-64 bg-[#0B0F19] border-r border-white/10 
-                transform transition-transform duration-300 ease-in-out
-                ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
-            `}>
-                <div className="h-full flex flex-col">
-                    {/* Header */}
-                    <div className="h-20 flex items-center px-6 border-b border-white/5">
-                        <Link href="/admin" className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-blue-600/20 flex items-center justify-center border border-blue-500/30">
-                                <Shield className="text-blue-500" size={24} />
-                            </div>
-                            <div>
-                                <h1 className="font-bold text-lg leading-tight">Admin</h1>
-                                <p className="text-xs text-slate-400">Kada Ledger</p>
-                            </div>
-                        </Link>
+        <div className="admin-ui">
+        <ConfirmProvider>
+            <div className="min-h-screen bg-slate-50 text-slate-900 [color-scheme:light]">
+                <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-slate-200 bg-slate-100/70 lg:block">{sidebar}</aside>
+                {open && (
+                    <div className="fixed inset-0 z-40 lg:hidden">
+                        <div className="absolute inset-0 bg-slate-900/30" onClick={() => setOpen(false)} />
+                        <aside className="absolute inset-y-0 left-0 w-64 border-r border-slate-200 bg-slate-50 shadow-xl">
+                            <button type="button" onClick={() => setOpen(false)} className="absolute right-2 top-3 rounded-md p-2 text-slate-500 hover:bg-slate-200" aria-label="Close menu"><X className="h-4 w-4" /></button>
+                            {sidebar}
+                        </aside>
                     </div>
-
-                    {/* Nav Items */}
-                    <nav className="flex-1 px-4 py-6 space-y-2">
-                        {navItems.map((item) => {
-                            const Icon = item.icon;
-                            const isActive = item.href === '/admin'
-                                ? pathname === '/admin'
-                                : pathname.startsWith(item.href);
-
-                            return (
-                                <Link
-                                    key={item.href}
-                                    href={item.href}
-                                    onClick={() => setIsSidebarOpen(false)}
-                                    className={`
-                                        flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 font-medium
-                                        ${isActive
-                                            ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20'
-                                            : 'text-slate-400 hover:text-white hover:bg-white/5'
-                                        }
-                                    `}
-                                >
-                                    <Icon size={20} />
-                                    {item.label}
+                )}
+                <div className="lg:pl-60">
+                    <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/85 px-4 backdrop-blur sm:px-6">
+                        <button type="button" onClick={() => setOpen(true)} className="-ml-1 rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
+                        <form onSubmit={search} role="search" className="relative w-full max-w-md">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                            <input
+                                ref={searchRef}
+                                value={query}
+                                onChange={e => setQuery(e.target.value)}
+                                placeholder="Search shops by name, phone or ID"
+                                aria-label="Search shops"
+                                className="h-9 w-full rounded-lg border-0 bg-slate-100 pl-9 pr-12 text-sm text-slate-900 placeholder:text-slate-500 outline-none ring-1 ring-inset ring-transparent focus:bg-white focus:ring-2 focus:ring-[#c4532b]"
+                            />
+                            <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-slate-300 bg-white px-1.5 text-[10px] font-medium text-slate-500 sm:block">⌘K</kbd>
+                        </form>
+                        <div className="ml-auto flex items-center gap-2">
+                            {source === 'emulator' && (
+                                <span className="hidden items-center gap-1.5 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-200 sm:flex">
+                                    <Wrench className="h-3 w-3" aria-hidden />Local test data
+                                </span>
+                            )}
+                            {settings?.maintenanceMode && (
+                                <Link href="/admin/settings" className="flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                                    <Activity className="h-3 w-3" aria-hidden />Maintenance on
                                 </Link>
-                            );
-                        })}
-                    </nav>
-
-                    {/* Footer */}
-                    <div className="p-4 border-t border-white/5">
-                        <button
-                            onClick={handleLogout}
-                            className="flex items-center gap-3 px-4 py-3 w-full rounded-xl text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors duration-200"
-                        >
-                            <LogOut size={20} />
-                            Logout
-                        </button>
-                    </div>
+                            )}
+                        </div>
+                    </header>
+                    <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
                 </div>
-            </aside>
-
-            {/* Main Content */}
-            <div className="flex-1 flex flex-col">
-                {/* Header */}
-                <header className="h-20 border-b border-white/5 flex items-center justify-between px-6 lg:px-8 bg-[#020617]/80 backdrop-blur-xl sticky top-0 z-30">
-                    <button
-                        onClick={() => setIsSidebarOpen(true)}
-                        className="p-2 -ml-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 lg:hidden transition-colors"
-                    >
-                        <Menu size={24} />
-                    </button>
-
-                    <div className="flex items-center gap-4 ml-auto">
-                        {maintenanceMode && (
-                            <span className="hidden md:inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1 text-xs font-semibold text-amber-300">
-                                Maintenance Mode
-                            </span>
-                        )}
-                        <div className="hidden sm:block text-right">
-                            <p className="text-sm font-medium text-white">Super Admin</p>
-                            <p className="text-xs text-slate-400">Kada Ledger</p>
-                        </div>
-                        <div className="w-10 h-10 rounded-full bg-slate-800 border border-white/10 flex items-center justify-center">
-                            <Users size={20} className="text-slate-400" />
-                        </div>
-                    </div>
-                </header>
-
-                {/* Page Content */}
-                <main className="flex-1 overflow-y-auto p-0">
-                    <div className="app-mobile-container py-6 lg:py-8">
-                        {children}
-                    </div>
-                </main>
             </div>
+        </ConfirmProvider>
         </div>
     );
 }

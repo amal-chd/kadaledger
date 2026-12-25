@@ -75,6 +75,7 @@ class SupplierDetailScreen extends ConsumerWidget {
                   0,
                 ),
                 child: InkHero(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -83,39 +84,46 @@ class SupplierDetailScreen extends ConsumerWidget {
                         initials: d.supplier.initials,
                         phone: d.supplier.phoneNumber,
                       ),
-                      const SizedBox(height: Space.xl),
-                      Text(
-                        d.supplier.payable.isPositive
-                            ? 'You owe'
-                            : d.supplier.payable.isNegative
-                            ? 'Advance paid'
-                            : 'All settled',
-                        style: t.textTheme.bodyLarge?.copyWith(
-                          color: InkHero.muted,
-                        ),
+                      const SizedBox(height: Space.l),
+                      // Label and due date share a row so the card stays short.
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              d.supplier.payable.isPositive
+                                  ? 'You owe'
+                                  : d.supplier.payable.isNegative
+                                  ? 'Advance paid'
+                                  : 'All settled',
+                              style: t.textTheme.bodyLarge?.copyWith(
+                                color: InkHero.muted,
+                              ),
+                            ),
+                          ),
+                          if (d.supplier.due != null)
+                            HeroPill(
+                              d.supplier.due!.label,
+                              icon: Icons.schedule_rounded,
+                              color: d.supplier.due!.overdue
+                                  ? InkHero.credit
+                                  : InkHero.warning,
+                            ),
+                        ],
                       ),
                       HeroAmount(
                         d.supplier.payable.abs(),
+                        size: 38,
                         color: d.supplier.payable.isNegative
                             ? InkHero.payment
                             : Colors.white,
                       ),
-                      if (d.supplier.due != null) ...[
-                        const SizedBox(height: Space.s),
-                        HeroPill(
-                          d.supplier.due!.label,
-                          icon: Icons.schedule_rounded,
-                          color: d.supplier.due!.overdue
-                              ? InkHero.credit
-                              : InkHero.warning,
-                        ),
-                      ],
-                      const SizedBox(height: 18),
+                      const SizedBox(height: Space.m),
                       Row(
                         children: [
                           Expanded(
                             child: RoundAction(
                               onInk: true,
+                              dense: true,
                               icon: Icons.call_rounded,
                               label: 'Call',
                               onTap: d.supplier.phoneNumber == null
@@ -131,6 +139,7 @@ class SupplierDetailScreen extends ConsumerWidget {
                           Expanded(
                             child: RoundAction(
                               onInk: true,
+                              dense: true,
                               icon: Icons.description_rounded,
                               label: 'Statement',
                               onTap: () => shareStatement(

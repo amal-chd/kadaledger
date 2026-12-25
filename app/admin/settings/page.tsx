@@ -1,198 +1,104 @@
 'use client';
+
 import { useEffect, useState } from 'react';
-import { Shield, Bell, Lock, Activity, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { Info } from 'lucide-react';
+import { adminApi, Button, Card, CardHeader, ErrorState, Field, inputClass, PageHeader, Skeleton, Switch, useAdminData, useConfirm, cx } from '@/components/admin/ui';
+
+type Settings = { maintenanceMode: boolean; maintenanceMessage: string; campaignsEnabled: boolean; adminName: string; supportEmail: string; dataSource?: string; updatedAt?: unknown };
 
 export default function SettingsPage() {
-    const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
-    const [maintenanceMode, setMaintenanceMode] = useState(false);
-    const [maintenanceMessage, setMaintenanceMessage] = useState('System maintenance in progress. Please try again later.');
-    const [campaignsEnabled, setCampaignsEnabled] = useState(true);
+    const confirm = useConfirm();
+    const { data: raw, error, loading, reload } = useAdminData<Settings>('/api/admin/settings');
+    const withDefaults = (r: Settings): Settings => ({ ...r, adminName: r.adminName ?? '', supportEmail: r.supportEmail ?? '', maintenanceMessage: r.maintenanceMessage ?? '' });
+    const data = raw ? withDefaults(raw) : null;
+    const [form, setForm] = useState<Settings | null>(null);
+    const [saving, setSaving] = useState<string | null>(null);
+    useEffect(() => { if (raw) setForm(withDefaults(raw)); }, [raw]);
 
-    // Admin Profile State
-    const [adminName, setAdminName] = useState('Super Admin');
-    const [adminEmail, setAdminEmail] = useState('admin@kadaledger.com');
-
-    const getAuthHeader = (): HeadersInit => {
-        const token = localStorage.getItem('admin_token');
-        return token ? ({ Authorization: `Bearer ${token}` } as HeadersInit) : ({} as HeadersInit);
-    };
-
-    const fetchSettings = async () => {
+    const save = async (section: string, payload: Partial<Settings>, done: string) => {
+        setSaving(section);
         try {
-            const res = await fetch('/api/admin/settings', {
-                headers: getAuthHeader(),
-            });
-            if (!res.ok) return;
-            const data = await res.json();
-            setMaintenanceMode(Boolean(data.maintenanceMode));
-            if (data.maintenanceMessage) setMaintenanceMessage(String(data.maintenanceMessage));
-            if (data.adminName) setAdminName(String(data.adminName));
-            if (data.supportEmail) setAdminEmail(String(data.supportEmail));
-            setCampaignsEnabled(data.campaignsEnabled !== false);
-        } catch (error) {
-            console.error('Failed to load admin settings', error);
+            await adminApi('/api/admin/settings', { method: 'PATCH', body: JSON.stringify(payload) });
+            toast.success(done);
+            reload();
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : 'Could not save');
         } finally {
-            setLoading(false);
+            setSaving(null);
         }
     };
 
-    useEffect(() => {
-        fetchSettings();
-    }, []);
-
-    const saveSettings = async (payload: Record<string, unknown>, successMsg: string) => {
-        setSaving(true);
-        try {
-            const res = await fetch('/api/admin/settings', {
-                method: 'PATCH',
-                headers: {
-                    ...getAuthHeader(),
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(payload),
-            });
-            if (!res.ok) {
-                toast.error('Failed to update settings');
-                return;
-            }
-            toast.success(successMsg);
-        } catch {
-            toast.error('Failed to update settings');
-        } finally {
-            setSaving(false);
-        }
+    const toggleMaintenance = async (on: boolean) => {
+        const ok = await confirm({
+            title: on ? 'Turn on maintenance mode?' : 'Turn off maintenance mode?',
+            body: on ? 'The console shows a maintenance badge and the message is stored for the apps. Shops can still sign in until the apps read this switch.' : 'The maintenance badge goes away.',
+            confirmLabel: on ? 'Turn on' : 'Turn off', danger: on,
+        });
+        if (ok) await save('maintenance', { maintenanceMode: on }, on ? 'Maintenance mode on' : 'Maintenance mode off');
     };
 
-    const handleSaveProfile = () => {
-        saveSettings({ adminName, supportEmail: adminEmail, maintenanceMessage }, 'Admin settings updated');
-    };
+    if (error && !data) return <><PageHeader title="Settings" /><ErrorState message={error} onRetry={reload} /></>;
 
-    const toggleMaintenanceObject = () => {
-        const nextValue = !maintenanceMode;
-        setMaintenanceMode(nextValue);
-        saveSettings({ maintenanceMode: nextValue }, nextValue ? 'Maintenance mode enabled' : 'Maintenance mode disabled');
-        if (nextValue) {
-            toast('Maintenance Mode Enabled', { icon: '🚧' });
-        } else {
-            toast.success('Maintenance Mode Disabled');
-        }
-    };
-
-    const toggleCampaigns = () => {
-        const nextValue = !campaignsEnabled;
-        setCampaignsEnabled(nextValue);
-        saveSettings({ campaignsEnabled: nextValue }, nextValue ? 'Campaigns enabled' : 'Campaigns disabled');
-    };
-
-    if (loading) {
-        return <div className="text-white text-center py-20">Loading settings...</div>;
-    }
+    const dirty = (keys: (keyof Settings)[]) => Boolean(form && data && keys.some(k => form[k] !== data[k]));
+    const emailOk = !form?.supportEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.supportEmail);
 
     return (
-        <div className="space-y-6 max-w-4xl">
-            <div>
-                <h1 className="text-2xl font-bold text-white mb-2">Settings</h1>
-                <p className="text-slate-400">Manage system configurations and admin preferences.</p>
-            </div>
-
-            <div className="grid gap-6">
-                {/* System Status Section */}
-                <div className="bg-[#0B0F19] border border-white/5 rounded-2xl p-6">
-                    <h2 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-                        <Activity size={20} className="text-purple-500" />
-                        System Status
-                    </h2>
-
-                    <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/5">
-                        <div>
-                            <div className="font-medium text-white">Maintenance Mode</div>
-                            <div className="text-sm text-slate-400">Shows a maintenance notice in this admin panel. Vendor apps do not read it yet.</div>
+        <>
+            <PageHeader title="Settings" description="Console and platform switches. Every change is recorded in the activity log." />
+            {!form || loading && !data ? <div className="space-y-6">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-48 rounded-xl" />)}</div> : (
+                <div className="mx-auto max-w-3xl space-y-6">
+                    <Card>
+                        <CardHeader title="Maintenance mode" description="For planned downtime." action={<Switch label="Maintenance mode" checked={data!.maintenanceMode} disabled={saving === 'maintenance'} onChange={toggleMaintenance} />} />
+                        <div className="mb-4 flex gap-2 rounded-lg bg-sky-50 px-3 py-2.5 text-[13px] text-sky-900">
+                            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                            <p>The web dashboard and apps do not read this switch yet, so shops are not blocked when it is on. It marks the console and keeps the message ready.</p>
                         </div>
-                        <button
-                            onClick={toggleMaintenanceObject}
-                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-[#0B0F19] focus:ring-purple-500 ${maintenanceMode ? 'bg-purple-600' : 'bg-slate-700'}`}
-                        >
-                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${maintenanceMode ? 'translate-x-6' : 'translate-x-1'}`} />
-                        </button>
-                    </div>
-
-                    <div className="mt-4 space-y-2">
-                        <label className="text-sm font-medium text-slate-300">Maintenance Message</label>
-                        <textarea
-                            value={maintenanceMessage}
-                            onChange={(e) => setMaintenanceMessage(e.target.value)}
-                            rows={2}
-                            className="w-full bg-[#020617] border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-blue-500 transition-colors resize-none"
-                        />
-                    </div>
-
-                    <div className="mt-4 flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/5">
-                        <div>
-                            <div className="font-medium text-white">Campaign Broadcasting</div>
-                            <div className="text-sm text-slate-400">Allow or block admin push campaigns globally</div>
+                        <Field label="Message for shops" htmlFor="s-msg" hint={`${form.maintenanceMessage.length}/300`}>
+                            <textarea id="s-msg" rows={2} maxLength={300} className={cx(inputClass, 'h-auto py-2')} value={form.maintenanceMessage} onChange={e => setForm({ ...form, maintenanceMessage: e.target.value })} />
+                        </Field>
+                        <div className="mt-4 flex justify-end">
+                            <Button variant="primary" loading={saving === 'message'} disabled={!dirty(['maintenanceMessage']) || !form.maintenanceMessage.trim()}
+                                onClick={() => save('message', { maintenanceMessage: form.maintenanceMessage }, 'Message saved')}>Save message</Button>
                         </div>
-                        <button
-                            onClick={toggleCampaigns}
-                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${campaignsEnabled ? 'bg-emerald-600' : 'bg-slate-700'}`}
-                        >
-                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${campaignsEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
-                        </button>
-                    </div>
+                    </Card>
+
+                    <Card>
+                        <CardHeader title="Push campaigns" description="When off, nobody can send campaigns from this console." action={
+                            <Switch label="Allow push campaigns" checked={data!.campaignsEnabled} disabled={saving === 'campaigns'}
+                                onChange={v => save('campaigns', { campaignsEnabled: v }, v ? 'Campaigns allowed' : 'Campaigns switched off')} />
+                        } />
+                    </Card>
+
+                    <Card>
+                        <CardHeader title="Console profile" description="Shown in the sidebar and used as the support contact." />
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field label="Display name" htmlFor="s-name">
+                                <input id="s-name" className={inputClass} maxLength={80} value={form.adminName} onChange={e => setForm({ ...form, adminName: e.target.value })} />
+                            </Field>
+                            <Field label="Support email" htmlFor="s-email" hint={!emailOk ? <span className="text-red-700">Enter a valid email address</span> : undefined}>
+                                <input id="s-email" type="email" className={inputClass} value={form.supportEmail} onChange={e => setForm({ ...form, supportEmail: e.target.value })} aria-invalid={!emailOk} />
+                            </Field>
+                        </div>
+                        <div className="mt-4 flex justify-end gap-2">
+                            {dirty(['adminName', 'supportEmail']) && <Button onClick={() => setForm({ ...form, adminName: data!.adminName, supportEmail: data!.supportEmail })}>Discard</Button>}
+                            <Button variant="primary" loading={saving === 'profile'} disabled={!dirty(['adminName', 'supportEmail']) || !emailOk || !form.adminName.trim()}
+                                onClick={() => save('profile', {
+                                    ...(form.adminName !== data!.adminName ? { adminName: form.adminName } : {}),
+                                    ...(form.supportEmail !== data!.supportEmail ? { supportEmail: form.supportEmail } : {}),
+                                }, 'Profile saved')}>Save profile</Button>
+                        </div>
+                    </Card>
+
+                    <Card>
+                        <CardHeader title="Environment" />
+                        <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                            <div><dt className="text-xs font-medium text-slate-500">Database</dt><dd className="mt-1 text-slate-900">{data!.dataSource === 'emulator' ? 'Local emulator (test data)' : 'Firestore (live)'}</dd></div>
+                            <div><dt className="text-xs font-medium text-slate-500">Admin sign-in</dt><dd className="mt-1 text-slate-900">Sessions last 7 days</dd></div>
+                        </dl>
+                    </Card>
                 </div>
-
-                {/* Admin Profile Section */}
-                <div className="bg-[#0B0F19] border border-white/5 rounded-2xl p-6">
-                    <h2 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
-                        <Shield size={20} className="text-blue-500" />
-                        Admin Profile
-                    </h2>
-
-                    <div className="grid gap-6">
-                        <div className="grid md:grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium text-slate-300">Display Name</label>
-                                <input
-                                    type="text"
-                                    value={adminName}
-                                    onChange={(e) => setAdminName(e.target.value)}
-                                    className="w-full bg-[#020617] border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-blue-500 transition-colors"
-                                />
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium text-slate-300">Email Address</label>
-                                <input
-                                    type="email"
-                                    value={adminEmail}
-                                    onChange={(e) => setAdminEmail(e.target.value)}
-                                    className="w-full bg-[#020617] border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-blue-500 transition-colors"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="pt-4 border-t border-white/5 flex justify-end">
-                            <button
-                                onClick={handleSaveProfile}
-                                disabled={saving}
-                                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-medium flex items-center gap-2 transition-colors"
-                            >
-                                <Save size={18} />
-                                {saving ? 'Saving...' : 'Save Changes'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Security Section Placeholder */}
-                <div className="bg-[#0B0F19] border border-white/5 rounded-2xl p-6 opacity-60">
-                    <h2 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-                        <Lock size={20} className="text-emerald-500" />
-                        Security (Coming Soon)
-                    </h2>
-                    <p className="text-slate-400 text-sm">Two-factor authentication and API key management will be available in the next update.</p>
-                </div>
-            </div>
-        </div>
+            )}
+        </>
     );
 }

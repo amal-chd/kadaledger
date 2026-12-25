@@ -29,6 +29,7 @@ export async function GET(req: Request) {
         const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1);
         const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '10') || 10));
         const skip = (page - 1) * limit;
+        const type = String(searchParams.get('type') || 'ALL').toUpperCase();
         const db = firebaseAdmin.firestore();
         const vendors = await db.collection('vendors').select('businessName', 'currency').get();
         // Read only dates to merge legacy ISO dates and Firestore timestamps.
@@ -36,10 +37,13 @@ export async function GET(req: Request) {
         const rows: { ref: FirebaseFirestore.DocumentReference; time: number; vendor: FirebaseFirestore.DocumentData }[] = [];
         for (let offset = 0; offset < vendors.size; offset += 12) {
             await Promise.all(vendors.docs.slice(offset, offset + 12).map(async vendor => {
-                const dates = await vendor.ref.collection('transactions').select('date').get();
+                const dates = await vendor.ref.collection('transactions').select('date', 'type').get();
                 for (const doc of dates.docs) {
+                    const kind = doc.get('type');
+                    if (type === 'CREDIT' && kind !== 'CREDIT') continue;
+                    if (type === 'PAYMENT' && kind !== 'PAYMENT' && kind !== 'DEBIT') continue;
                     const date = doc.get('date');
-                    rows.push({ ref: doc.ref, time: typeof date === 'number' ? date : date?.toMillis?.() ?? (Date.parse(date) || 0), vendor: vendor.data() });
+                    rows.push({ ref: doc.ref, time: typeof date === 'number' ? date : date?.toMillis?.() ?? (Date.parse(date) || 0), vendor: { ...vendor.data(), id: vendor.id } });
                 }
             }));
         }

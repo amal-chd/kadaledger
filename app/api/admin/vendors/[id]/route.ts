@@ -10,6 +10,9 @@ import { serializeFirestoreData } from '@/lib/firestore-utils';
 import jwt from 'jsonwebtoken';
 import { adminGrant, ADMIN_PLAN_TYPES } from '@/lib/admin-plans';
 import { normalizePhone } from '@/lib/phone';
+import { planLimits, invoiceUsageDoc } from '@/lib/payments/limits';
+import { businessDate } from '@/lib/ledger/posting-rules';
+import { toDate } from '@/lib/admin-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,58 +49,66 @@ export async function GET(
             return NextResponse.json({ error: 'Vendor not found' }, { status: 404 });
         }
 
-        const vendor = vendorDoc.data();
-        const normalizedPlanType = billingAccess(vendor!).planType;
-        const normalizedStatus = suspended(vendor ?? {})
-            ? 'SUSPENDED'
-            : 'ACTIVE';
+        const vendor = vendorDoc.data()!;
+        const ref = vendorDoc.ref;
+        const access = billingAccess(vendor);
+        const normalizedPlanType = access.planType;
+        const normalizedStatus = suspended(vendor) ? 'SUSPENDED' : 'ACTIVE';
+        const limits = planLimits(vendor);
+        const month = businessDate(new Date(), vendor.timezone || 'Asia/Kolkata').slice(0, 7);
+        const count = async (q: FirebaseFirestore.Query) => (await q.count().get()).data().count;
 
-        // Fetch recent customers (top 5)
-        const customersSnapshot = await db.collection('vendors')
-            .doc(vendorId)
-            .collection('customers')
-            .orderBy('createdAt', 'desc')
-            .limit(5)
-            .get();
-        const customers = customersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const [customersSnapshot, allCustomers, transactionsSnapshot, latestInvoices, transactionCount, invoiceCount,
+            itemCount, supplierCount, usage, payments, purchases, auditOne, auditMany, devices] = await Promise.all([
+            ref.collection('customers').orderBy('createdAt', 'desc').limit(8).get(),
+            ref.collection('customers').select('balance', 'currentBalance').get(),
+            ref.collection('transactions').orderBy('date', 'desc').limit(15).get(),
+            ref.collection('invoices').orderBy('createdAt', 'desc').limit(8).get().catch(() => null),
+            count(ref.collection('transactions')),
+            count(ref.collection('invoices')),
+            count(ref.collection('items').where('archived', '==', false)),
+            count(ref.collection('suppliers')),
+            ref.collection('counters').doc(invoiceUsageDoc(month)).get(),
+            db.collection('subscription_payments').where('vendorId', '==', vendorId).get(),
+            db.collection('store_purchases').where('vendorId', '==', vendorId).get(),
+            db.collection('admin_audit').where('vendorId', '==', vendorId).get(),
+            db.collection('admin_audit').where('vendorIds', 'array-contains', vendorId).get(),
+            db.collection('devices').where('vendorId', '==', vendorId).get(),
+        ]);
 
-        // Fetch recent transactions (top 10)
-        const transactionsSnapshot = await db.collection('vendors')
-            .doc(vendorId)
-            .collection('transactions')
-            .orderBy('date', 'desc')
-            .limit(10)
-            .get();
-        const transactions = transactionsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const totalPending = sumMoney(allCustomers.docs.map(doc => doc.get('balance') ?? doc.get('currentBalance')), vendor.currency || 'INR');
+        const byDate = (field: string) => (a: FirebaseFirestore.DocumentData, b: FirebaseFirestore.DocumentData) =>
+            (toDate(b[field])?.getTime() ?? 0) - (toDate(a[field])?.getTime() ?? 0);
 
-        // Calculate stats
-        const allCustomersSnapshot = await db.collection('vendors').doc(vendorId).collection('customers').get();
-        const allTransactionsSnapshot = await vendorDoc.ref.collection('transactions').count().get();
-
-        const customerCount = allCustomersSnapshot.size;
-        const transactionCount = allTransactionsSnapshot.data().count;
-
-        // Calculate financial stats
-        const totalPending = sumMoney(allCustomersSnapshot.docs.map(doc => doc.get('balance') ?? doc.get('currentBalance')), vendor?.currency || 'INR');
-
-        // Never send password hashes to the client, admin console included.
-        const { password: _password, storeAccountToken: _account, signInProviders: _providers, ...safeVendor } = vendor || {};
+        // Never send password hashes, store tokens or sign-in identities to the client, admin console included.
+        const { password, storeAccountToken: _account, signInProviders, ...safeVendor } = vendor;
         return NextResponse.json(serializeFirestoreData({
             ...safeVendor,
             id: vendorId,
             plan: normalizedPlanType,
-            subscription: {
-                ...(vendor?.subscription || {}),
-                planType: normalizedPlanType, endDate: billingAccess(vendor!).endDate,
-                status: normalizedStatus,
-            },
-            customers,
-            transactions,
-            stats: {
-                customerCount,
-                transactionCount,
-                totalPending
-            }
+            subscription: { ...(vendor.subscription || {}), planType: normalizedPlanType, endDate: access.endDate, status: normalizedStatus },
+            signIn: { password: Boolean(password), google: Boolean(signInProviders?.google), apple: Boolean(signInProviders?.apple) },
+            customers: customersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })),
+            transactions: transactionsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })),
+            invoices: (latestInvoices?.docs ?? []).map(doc => {
+                const i = doc.data();
+                return { id: doc.id, invoiceNumber: i.invoiceNumber, customerName: i.buyer?.name ?? i.customerName ?? null, currency: i.currency ?? null,
+                    totalMinor: String(i.totals?.totalMinor ?? i.totalMinor ?? 0), status: i.status ?? null, issueDate: i.issueDate ?? null, createdAt: i.createdAt };
+            }),
+            payments: payments.docs.map(doc => ({ id: doc.id, ...doc.data() })).sort(byDate('paidAt')),
+            storePurchases: purchases.docs.map(doc => {
+                const p = doc.data();
+                return { id: doc.id, source: p.source, planType: p.planType, status: p.status, endDate: p.endDate,
+                    autoRenews: p.autoRenews ?? null, checkedAt: p.checkedAt, superseded: p.superseded === true };
+            }).sort(byDate('checkedAt')),
+            audit: [...auditOne.docs, ...auditMany.docs].map(doc => ({ id: doc.id, ...doc.data() })).sort(byDate('createdAt')).slice(0, 30),
+            devices: devices.docs.map(doc => {
+                const d = doc.data();
+                return { id: doc.id, platform: d.platform ?? null, appVersion: d.appVersion ?? null, updatedAt: d.updatedAt ?? d.createdAt ?? null };
+            }),
+            usage: { ...limits, invoicesThisMonth: Number(usage.get('count') ?? 0), activeItems: itemCount, month },
+            lastActivityAt: toDate(transactionsSnapshot.docs[0]?.get('date')),
+            stats: { customerCount: allCustomers.size, supplierCount, transactionCount, invoiceCount, itemCount, totalPending },
         }));
 
     } catch (error) {
@@ -229,6 +240,7 @@ export async function DELETE(
         const db = firebaseAdmin.firestore();
 
         const status = await closeVendor(db, vendorId, 'ADMIN');
+        if (status === 202) await db.collection('admin_audit').add({ vendorId, action: 'CLOSE_ACCOUNT', createdAt: new Date() });
         return NextResponse.json(status === 202
             ? { success: true, retentionReview: 'PENDING' }
             : { error: 'Could not close account. Check its status and linked devices.' }, { status });

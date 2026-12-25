@@ -8,6 +8,7 @@ import { serializeFirestoreData } from '@/lib/firestore-utils';
 import jwt from 'jsonwebtoken';
 import { normalizePlanType } from '@/lib/admin-plans';
 import type { DocumentData, DocumentReference } from 'firebase-admin/firestore';
+import { toDate } from '@/lib/admin-auth';
 
 const FIRESTORE_RESOURCE_EXHAUSTED = 8;
 
@@ -67,7 +68,9 @@ export async function GET(req: Request) {
         const sortBy = String(searchParams.get('sortBy') || 'createdAt').toLowerCase();
         const sortOrder = String(searchParams.get('sortOrder') || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
         const page = Math.max(1, Number.parseInt(searchParams.get('page') || '', 10) || 1);
-        const limit = Math.max(1, Number.parseInt(searchParams.get('limit') || '', 10) || 10);
+        const limit = Math.min(100, Math.max(1, Number.parseInt(searchParams.get('limit') || '', 10) || 10));
+        const segment = String(searchParams.get('segment') || 'ALL').toUpperCase();
+        const now = Date.now();
 
         const db = firebaseAdmin.firestore();
         const vendorsSnapshot = await db.collection('vendors').get();
@@ -96,7 +99,18 @@ export async function GET(req: Request) {
         }).filter(({ data }) => {
             const matchesSearch = String(data.businessName ?? '').toLowerCase().includes(searchLower) ||
                 String(data.phoneNumber ?? '').toLowerCase().includes(searchLower);
-            return matchesSearch && (plan === 'ALL' || data.subscription.planType === plan) &&
+            const end = toDate(data.subscription.endDate)?.getTime() ?? NaN;
+            const created = data.createdAt instanceof Date ? data.createdAt.getTime() : NaN;
+            const inSegment = segment === 'ALL'
+                || (segment === 'NEW' && now - created < 7 * 86400000)
+                || (segment === 'TRIAL_ENDING' && data.subscription.planType === 'TRIAL' && end - now < 3 * 86400000)
+                || (segment === 'PAID' && ['MONTHLY', 'YEARLY', 'LIFETIME'].includes(data.subscription.planType))
+                || (segment === 'EXPIRING' && ['MONTHLY', 'YEARLY'].includes(data.subscription.planType) && end - now < 7 * 86400000)
+                || (segment === 'SUSPENDED' && data.subscription.status === 'SUSPENDED');
+            const digits = searchLower.replace(/\D/g, '');
+            const matchesId = searchLower.length >= 6 && String(data.id).toLowerCase().includes(searchLower);
+            return (matchesSearch || matchesId || (digits.length >= 3 && String(data.phoneNumber ?? '').replace(/\D/g, '').includes(digits))) &&
+                inSegment && (plan === 'ALL' || data.subscription.planType === plan) &&
                 (status === 'ALL' || data.subscription.status === status);
         });
 
@@ -125,11 +139,12 @@ export async function GET(req: Request) {
         });
         const skip = (page - 1) * limit;
         const paginatedVendors = await inBatches(vendors.slice(skip, skip + limit), async (vendor) => {
-            const [customerStats, transactionCount] = await Promise.all([
+            const [customerStats, transactionCount, latest] = await Promise.all([
                 vendor.customerStats ?? readCustomerStats(vendor.ref, vendor.data.currency),
                 vendor.transactionCount ?? countRecords(vendor.ref, 'transactions'),
+                vendor.ref.collection('transactions').orderBy('date', 'desc').select('date').limit(1).get(),
             ]);
-            return { ...vendor.data, ...customerStats, transactionCount };
+            return { ...vendor.data, ...customerStats, transactionCount, lastActivityAt: toDate(latest.docs[0]?.get('date')) };
         });
 
         return NextResponse.json({
@@ -139,7 +154,7 @@ export async function GET(req: Request) {
                 page,
                 limit,
                 pages: Math.ceil(vendors.length / limit),
-                filters: { plan, status, sortBy, sortOrder, search }
+                filters: { plan, status, segment, sortBy, sortOrder, search }
             }
         });
 

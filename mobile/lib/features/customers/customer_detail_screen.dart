@@ -400,6 +400,7 @@ class _BalanceCard extends StatelessWidget {
         ? 0.0
         : (c.balance.minor / limit.minor).clamp(0.0, 1.0);
     return InkHero(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -408,37 +409,42 @@ class _BalanceCard extends StatelessWidget {
             initials: c.initials,
             phone: c.phoneNumber,
           ),
-          const SizedBox(height: Space.xl),
-          Text(
-            c.balance.isPositive
-                ? 'To collect'
-                : c.balance.isNegative
-                ? 'Advance received'
-                : 'All settled',
-            style: t.textTheme.bodyLarge?.copyWith(color: InkHero.muted),
+          const SizedBox(height: Space.l),
+          // Label and due date share a row so the card stays short.
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  c.balance.isPositive
+                      ? 'To collect'
+                      : c.balance.isNegative
+                      ? 'Advance received'
+                      : 'All settled',
+                  style: t.textTheme.bodyLarge?.copyWith(color: InkHero.muted),
+                ),
+              ),
+              if (c.due != null)
+                HeroPill(
+                  c.due!.label,
+                  icon: Icons.schedule_rounded,
+                  color: c.due!.overdue ? InkHero.credit : InkHero.warning,
+                ),
+            ],
           ),
-          HeroAmount(c.balance.abs(), color: color),
-          if (c.due != null) ...[
-            const SizedBox(height: Space.s),
-            HeroPill(
-              c.due!.label,
-              icon: Icons.schedule_rounded,
-              color: c.due!.overdue ? InkHero.credit : InkHero.warning,
-            ),
-          ],
+          HeroAmount(c.balance.abs(), color: color, size: 38),
           if (limit != null) ...[
-            const SizedBox(height: 20),
+            const SizedBox(height: Space.s),
             ClipRRect(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
                 value: used,
-                minHeight: 6,
+                minHeight: 4,
                 color: c.isOverLimit ? InkHero.warning : Colors.white,
                 backgroundColor: Colors.white.withValues(alpha: 0.14),
                 semanticsLabel: 'Credit limit used',
               ),
             ),
-            const SizedBox(height: Space.s),
+            const SizedBox(height: 6),
             Text(
               c.isOverLimit
                   ? 'Over the ${limit.format()} credit limit by ${(c.balance - limit).format()}'
@@ -448,12 +454,13 @@ class _BalanceCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 18),
+          const SizedBox(height: Space.m),
           Row(
             children: [
               Expanded(
                 child: RoundAction(
                   onInk: true,
+                  dense: true,
                   icon: Icons.call_rounded,
                   label: 'Call',
                   onTap: onCall,
@@ -462,6 +469,7 @@ class _BalanceCard extends StatelessWidget {
               Expanded(
                 child: RoundAction(
                   onInk: true,
+                  dense: true,
                   icon: Icons.chat_rounded,
                   label: 'Remind',
                   onTap: onRemind,
@@ -471,6 +479,7 @@ class _BalanceCard extends StatelessWidget {
                 child: RoundAction(
                   key: const Key('detail.invoice'),
                   onInk: true,
+                  dense: true,
                   icon: Icons.receipt_long_rounded,
                   label: 'Invoice',
                   onTap: onInvoice,
@@ -480,6 +489,7 @@ class _BalanceCard extends StatelessWidget {
                 child: RoundAction(
                   key: const Key('detail.statement'),
                   onInk: true,
+                  dense: true,
                   icon: Icons.description_rounded,
                   label: 'Statement',
                   onTap: onStatement,

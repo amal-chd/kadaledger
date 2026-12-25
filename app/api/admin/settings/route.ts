@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getJwtSecret } from '@/lib/jwt-secret';
-import { firebaseAdmin } from '@/lib/firebase-admin';
+import { firebaseAdmin, isUsingFirestoreEmulator } from '@/lib/firebase-admin';
 import jwt from 'jsonwebtoken';
 import { serializeFirestoreData } from '@/lib/firestore-utils';
 
@@ -47,10 +47,10 @@ export async function GET(req: Request) {
         if (!snap.exists) {
             const defaults = getDefaults();
             await ref.set(defaults);
-            return NextResponse.json(serializeFirestoreData(defaults));
+            return NextResponse.json(serializeFirestoreData({ ...defaults, dataSource: isUsingFirestoreEmulator() ? 'emulator' : 'firestore' }));
         }
 
-        return NextResponse.json(serializeFirestoreData({ ...getDefaults(), ...snap.data() }));
+        return NextResponse.json(serializeFirestoreData({ ...getDefaults(), ...snap.data(), dataSource: isUsingFirestoreEmulator() ? 'emulator' : 'firestore' }));
     } catch (error) {
         console.error('Admin settings fetch error:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -87,6 +87,8 @@ export async function PATCH(req: Request) {
         const ref = db.collection('admin').doc('settings');
 
         await ref.set(updateData, { merge: true });
+        await db.collection('admin_audit').add({ action: 'UPDATE_SETTINGS', fields: Object.keys(updateData).filter(k => k !== 'updatedAt'),
+            maintenanceMode: typeof updateData.maintenanceMode === 'boolean' ? updateData.maintenanceMode : null, createdAt: updateData.updatedAt });
         const updated = await ref.get();
 
         return NextResponse.json({ success: true, settings: serializeFirestoreData(updated.data() || {}) });

@@ -309,12 +309,16 @@ class RoundAction extends StatelessWidget {
     required this.onTap,
     this.color,
     this.onInk = false,
+    this.dense = false,
   });
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
   final Color? color;
   final bool onInk;
+
+  /// Smaller circle and tighter label, for heroes that also carry a balance.
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -333,24 +337,28 @@ class RoundAction extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(20),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
+            padding: EdgeInsets.symmetric(vertical: dense ? 4 : 6),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Not Ink: that paints on a distant Material and is left
                 // behind when the list above it changes height.
                 Container(
-                  width: onInk ? 46 : 56,
-                  height: onInk ? 46 : 56,
+                  width: dense ? 40 : (onInk ? 46 : 56),
+                  height: dense ? 40 : (onInk ? 46 : 56),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: onInk
                         ? Colors.white.withValues(alpha: 0.13)
                         : s.panel,
                   ),
-                  child: Icon(icon, color: fg, size: onInk ? 21 : 24),
+                  child: Icon(
+                    icon,
+                    color: fg,
+                    size: dense ? 19 : (onInk ? 21 : 24),
+                  ),
                 ),
-                const SizedBox(height: 7),
+                SizedBox(height: dense ? 5 : 7),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
