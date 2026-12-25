@@ -56,8 +56,10 @@ export function Amount({ children }: { children: string }) {
 }
 
 /** The ink balance card at the top of a section or a record. */
-export function Hero({ label, value, pill, party, actions, figures, children, trailing }: {
+export function Hero({ label, value, pill, party, partyHeading: PartyHeading = 'h1', actions, figures, children, trailing }: {
     label?: string; value?: string; pill?: React.ReactNode; party?: { name: string; phone?: string | null }; trailing?: React.ReactNode;
+    /** The page already has its own h1 (Settings): show the name as a section heading instead. */
+    partyHeading?: 'h1' | 'h2';
     figures?: { label: string; value: string; tone?: string }[]; actions?: React.ReactNode; children?: React.ReactNode;
 }) {
     return (
@@ -65,7 +67,7 @@ export function Hero({ label, value, pill, party, actions, figures, children, tr
             {party && (
                 <div className={`flex items-center gap-3 ${label ? 'mb-5' : ''}`}>
                     <span aria-hidden="true" className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-full bg-white/15 font-bold">{initials(party.name)}</span>
-                    <div className="min-w-0"><h1 className="break-words text-[17px] font-semibold leading-snug !text-white">{party.name}</h1><p className="truncate text-sm text-white/75">{party.phone || 'No phone number'}</p></div>
+                    <div className="min-w-0"><PartyHeading className="break-words text-[17px] font-semibold leading-snug !text-white">{party.name}</PartyHeading><p className="truncate text-sm text-white/75">{party.phone || 'No phone number'}</p></div>
                 </div>
             )}
             {label && <div className="flex items-start justify-between gap-3"><p className="text-[15px] text-white/75">{label}</p>{trailing}</div>}

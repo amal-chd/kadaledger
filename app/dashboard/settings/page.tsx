@@ -65,7 +65,7 @@ export default function SettingsPage() {
     return (
         <div className="mx-auto max-w-[720px] space-y-5">
             <h1 className={pageTitle}>Settings</h1>
-            <Hero party={{ name: profile.businessName, phone: profile.phoneNumber }} />
+            <Hero party={{ name: profile.businessName, phone: profile.phoneNumber }} partyHeading="h2" />
 
             <section>
                 <SectionHeader title="Business" />

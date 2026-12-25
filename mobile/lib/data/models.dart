@@ -370,11 +370,15 @@ class DashboardCustomerSummary {
     required this.advances,
     required this.overdueCount,
     required this.oldestOverdue,
+    this.owingCount,
   });
 
   final Money receivable;
   final Money advances;
   final int overdueCount;
+
+  /// Customers with a balance to collect. Older servers leave it out.
+  final int? owingCount;
   final List<Customer> oldestOverdue;
 
   factory DashboardCustomerSummary.fromJson(Map<String, dynamic> j, String c) {
@@ -382,6 +386,7 @@ class DashboardCustomerSummary {
       receivable: Money.fromApi(null, c, minor: j['receivableMinor']),
       advances: Money.fromApi(null, c, minor: j['advancesMinor']),
       overdueCount: (j['overdueCount'] as num?)?.toInt() ?? 0,
+      owingCount: (j['owingCount'] as num?)?.toInt(),
       oldestOverdue: ((j['oldestOverdue'] as List?) ?? const [])
           .whereType<Map>()
           .map((m) => Customer.fromJson(m.cast<String, dynamic>(), c))

@@ -224,7 +224,7 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
                 {items.map((item, i) => (
                     <li key={item.name} className="flex items-center gap-1.5">
                         {i > 0 ? <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" /> : null}
-                        {item.href ? <Link href={item.href} className="hover:text-ink">{item.name}</Link> : <span aria-current="page" className="font-medium text-slate-700">{item.name}</span>}
+                        {item.href ? <Link href={item.href} className="inline-flex min-h-11 items-center hover:text-ink">{item.name}</Link> : <span aria-current="page" className="font-medium text-slate-700">{item.name}</span>}
                     </li>
                 ))}
             </ol>

@@ -155,6 +155,11 @@ class DashboardScreen extends ConsumerWidget {
                         toCollect:
                             summary?.receivable ?? split?.$1 ?? d.outstanding,
                         advances: summary?.advances ?? split?.$2,
+                        owing:
+                            summary?.owingCount ??
+                            customers
+                                ?.where((c) => c.balance.isPositive)
+                                .length,
                         hidden: hidden,
                         onToggle: () =>
                             ref.read(hideAmountsProvider.notifier).toggle(),
@@ -533,10 +538,14 @@ class _Hero extends StatelessWidget {
     required this.hidden,
     required this.onToggle,
     this.advances,
+    this.owing,
   });
   final Dashboard d;
   final Money toCollect;
   final Money? advances;
+
+  /// Customers who owe money, when known; the card falls back to all of them.
+  final int? owing;
   final bool hidden;
   final VoidCallback onToggle;
 
@@ -582,10 +591,11 @@ class _Hero extends StatelessWidget {
             child: Wrap(
               spacing: Space.m,
               children: [
-                Text(
-                  '${d.totalCustomers} ${d.totalCustomers == 1 ? 'customer' : 'customers'}',
-                  style: small,
-                ),
+                Text(switch (owing ?? d.totalCustomers) {
+                  0 when owing != null => 'Nobody owes you right now',
+                  1 => '1 customer',
+                  final n => '$n customers',
+                }, style: small),
                 if (advances != null && advances!.isPositive)
                   Text(
                     '${hidden ? '••••' : advances!.format()} in advances',

@@ -143,11 +143,14 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                             child: FilterChip(
                               label: Text(switch (f) {
                                 CustomerFilter.all => 'All (${all.length})',
-                                CustomerFilter.toCollect => 'To collect',
+                                CustomerFilter.toCollect =>
+                                  'To collect (${all.where((c) => c.balance.isPositive).length})',
                                 CustomerFilter.overdue =>
                                   'Overdue (${all.where((c) => c.due?.overdue ?? false).length})',
-                                CustomerFilter.advance => 'Advance',
-                                CustomerFilter.overLimit => 'Over limit',
+                                CustomerFilter.advance =>
+                                  'Advance (${all.where((c) => c.balance.isNegative).length})',
+                                CustomerFilter.overLimit =>
+                                  'Over limit (${all.where((c) => c.isOverLimit).length})',
                               }),
                               selected: _filter == f,
                               onSelected: (_) => setState(() => _filter = f),

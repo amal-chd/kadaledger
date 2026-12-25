@@ -641,9 +641,17 @@ class _InvoiceCreateScreenState extends ConsumerState<InvoiceCreateScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              _lines.length == 1
-                                  ? 'Total · 1 item'
-                                  : 'Total · ${_lines.length} items',
+                              switch (_lines
+                                  .where(
+                                    (l) =>
+                                        l.item != null ||
+                                        l.description.trim().isNotEmpty,
+                                  )
+                                  .length) {
+                                0 => 'Total',
+                                1 => 'Total · 1 item',
+                                final n => 'Total · $n items',
+                              },
                               style: t.textTheme.labelMedium?.copyWith(
                                 color: t.colorScheme.onSurfaceVariant,
                               ),

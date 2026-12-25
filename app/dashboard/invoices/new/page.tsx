@@ -52,6 +52,7 @@ export default function NewInvoicePage() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<{ message: string; field?: string; pro?: boolean } | null>(null);
     const [adding, setAdding] = useState(false);
+    const [loaded, setLoaded] = useState({ customers: false, items: false });
     const { triggerRefresh } = useDataRefresh();
     const key = useRef<string | null>(null);
 
@@ -63,8 +64,8 @@ export default function NewInvoicePage() {
             setCustomers(list);
             const c = wanted ? list.find((x) => x.id === wanted) : undefined;
             if (c) { setCustomerId(c.id); setBuyerGstin(c.gstin ?? ''); setPlaceOfSupply(c.gstin ? c.gstin.slice(0, 2) : c.stateCode ?? ''); }
-        }).catch(() => undefined);
-        api<Item[]>('/api/items').then(setItems).catch(() => undefined);
+        }).catch(() => undefined).finally(() => setLoaded((l) => ({ ...l, customers: true })));
+        api<Item[]>('/api/items').then(setItems).catch(() => undefined).finally(() => setLoaded((l) => ({ ...l, items: true })));
     }, []);
     // Any change to the invoice makes it a new action → new idempotency key.
     useEffect(() => { key.current = null; }, [customerId, buyerGstin, placeOfSupply, issueDate, dueDate, taxInclusive, roundOff, notes, lines]);
@@ -194,7 +195,7 @@ export default function NewInvoicePage() {
                             <label htmlFor="i-customer" className={labelCls}>Customer</label>
                             <div className="flex gap-2">
                                 <select id="i-customer" value={customerId} aria-invalid={error?.field === 'customerId' || undefined} onChange={(e) => { pickCustomer(e.target.value); setError(null); }} className={`${fieldCls} min-w-0 flex-1 ${error?.field === 'customerId' ? '!ring-2 !ring-red-500' : ''}`}>
-                                    <option value="">{customers.length ? 'Choose a customer' : 'No customers yet'}</option>
+                                    <option value="">{customers.length ? 'Choose a customer' : loaded.customers ? 'No customers yet' : 'Loading customers…'}</option>
                                     {customers.map((c) => <option key={c.id} value={c.id}>{c.name || c.phoneNumber}</option>)}
                                 </select>
                                 <button type="button" onClick={() => setAdding(true)} className={`${softBtn} !h-12 !bg-slate-100 dark:!bg-white/10`}><UserPlus className="h-4 w-4" aria-hidden="true" /> New</button>
@@ -227,7 +228,7 @@ export default function NewInvoicePage() {
                                 <li key={l.key} className={`panel grid grid-cols-6 gap-3 p-5 sm:grid-cols-12 ${flagged ? 'ring-2 ring-red-500' : ''}`} aria-label={`Line ${i + 1}`}>
                                     <label className="col-span-6 sm:col-span-7"><span className={labelCls}>Item</span>
                                         <select value={l.itemId} onChange={(e) => { pickItem(l.key, e.target.value); setError(null); }} className={fieldCls}>
-                                            <option value="">{items.length ? 'Choose an item, or type below' : 'No saved items: type below'}</option>
+                                            <option value="">{items.length ? 'Choose an item, or type below' : loaded.items ? 'No saved items: type below' : 'Loading items…'}</option>
                                             {items.map((x) => <option key={x.id} value={x.id}>{x.name}{x.trackStock ? ` (${x.stock} ${x.unit} in stock)` : ''}</option>)}
                                         </select></label>
                                     <div className="col-span-5 flex flex-col justify-end sm:col-span-4">

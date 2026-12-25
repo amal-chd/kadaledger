@@ -146,7 +146,7 @@ export default function ReportsPage() {
                             </li>
                         </ul>
                         {days.length > 0 && range.from !== range.to && <section>
-                            <SectionHeader title="By day · Up to 14 active days" />
+                            <SectionHeader title="By day · latest 14 days with entries" />
                             <div className="panel space-y-5 p-5"><Legend items={[{ label: 'Credit given', kind: 'credit' }, { label: 'Collected', kind: 'payment' }]} /><DayBars days={days} money={money} /></div>
                         </section>}
                     </div>

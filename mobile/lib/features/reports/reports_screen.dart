@@ -249,7 +249,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                               ),
                             if (r.count > 0 && _range.from != _range.to) ...[
                               const SectionHeader(
-                                'By day · Up to 14 active days',
+                                'By day · latest 14 days with entries',
                               ),
                               _DailyBars(r),
                             ],
