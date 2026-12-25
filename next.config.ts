@@ -44,6 +44,12 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async redirects() {
+    return [
+      // 20 template posts were removed on 25 Dec 2026. Send their old links to the blog.
+      { source: '/blog/growth-hack-strategy-:n(\\d+)', destination: '/blog', permanent: true },
+    ];
+  },
   // Skip static optimization for API routes
   skipTrailingSlashRedirect: true,
   // async rewrites() {
